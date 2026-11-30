@@ -200,7 +200,7 @@ function NotificationRow({
             <span className="size-1.5 shrink-0 rounded-full bg-primary" />
           )}
         </span>
-        <span className="mt-0.5 block break-words text-sm leading-snug text-secondary">
+        <span className="mt-0.5 block break-words text-sm leading-snug text-muted-foreground">
           {notification.description}
         </span>
         <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">

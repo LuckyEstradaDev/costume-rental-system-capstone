@@ -85,7 +85,7 @@ export function AlertDialogComponent({
               onCheckedChange={(checked) => setAccepted(checked === true)}
               className="mt-0.5"
             />
-            <label htmlFor={confirmationId} className="cursor-pointer text-base font-medium leading-relaxed text-secondary">
+            <label htmlFor={confirmationId} className="cursor-pointer text-base font-medium leading-relaxed text-foreground">
               {confirmationLabel}
             </label>
           </div>

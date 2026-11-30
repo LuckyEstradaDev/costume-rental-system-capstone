@@ -16,6 +16,8 @@ import {
   countSeries,
   paymentDate,
   revenueSeries,
+  revenueEvents,
+  revenueTotals,
   splitPaidPayments,
   userSeries,
   type SeriesPoint,
@@ -24,6 +26,7 @@ import {
   addDays,
   parseDateInputValue,
   previousWindow,
+  isWithinRange,
   resolveGranularity,
   resolveWindow,
   startOfDay,
@@ -56,10 +59,6 @@ const buildDelta = (current: number, previous: number | null): Delta => {
   };
 };
 
-const sumBy = (payments: PaymentItem[], status: string) =>
-  payments
-    .filter((payment) => payment.status === status)
-    .reduce((total, payment) => total + (Number(payment.totalAmount) || 0), 0);
 
 const DEFAULT_PRESET: WindowPresetId = "30d";
 
@@ -111,6 +110,7 @@ export function useDashboardFilters() {
   const rents = rentsQuery.data?.allRents ?? EMPTY_RENTS;
   const orders = ordersQuery.data?.allOrders ?? EMPTY_ORDERS;
   const payments = paymentsQuery.data ?? EMPTY_PAYMENTS;
+  const events = useMemo(() => revenueEvents(payments, orders), [payments, orders]);
   const userAggregate = usersQuery.data?.data.aggregate ?? EMPTY_AGGREGATE;
   const totalCustomers = usersQuery.data?.data.count ?? 0;
 
@@ -131,12 +131,13 @@ export function useDashboardFilters() {
       if (!latest || value > latest) latest = value;
     };
 
+    for (const event of events) consider(event.date);
     for (const payment of payments) consider(paymentDate(payment));
     for (const order of orders) consider(new Date(order.createdAt ?? 0));
     for (const rent of rents) consider(new Date(rent.createdAt ?? 0));
 
     return {earliest, latest};
-  }, [payments, orders, rents]);
+  }, [payments, orders, rents, events]);
 
   const range: DateRange = useMemo(
     () =>
@@ -193,8 +194,8 @@ export function useDashboardFilters() {
   );
 
   const revenueNet: SeriesPoint[] = useMemo(
-    () => revenueSeries(current.payments, range, granularity),
-    [current.payments, range, granularity],
+    () => revenueSeries(events, range, granularity),
+    [events, range, granularity],
   );
   const ordersSeries: SeriesPoint[] = useMemo(
     () => countSeries(collected.orders, range, granularity, paymentDate),
@@ -223,9 +224,9 @@ export function useDashboardFilters() {
   );
 
   // --- windowed measures --------------------------------------------------
-  // Revenue is the headline figure, so the card and the chart read this pair
-  // together and can never disagree. Refunded payments contribute nothing.
-  const netRevenue = sumBy(current.payments, "paid");
+  // The headline, chart and comparison use the same dated cash movements.
+  const totals = useMemo(() => revenueTotals(events, range), [events, range]);
+  const netRevenue = totals.net;
   const newCustomers = usersSeries.reduce(
     (total, point) => total + point.value,
     0,
@@ -235,7 +236,7 @@ export function useDashboardFilters() {
     () => ({
       netRevenue: buildDelta(
         netRevenue,
-        previous ? sumBy(previous.payments, "paid") : null,
+        priorRange ? revenueTotals(events, priorRange).net : null,
       ),
       orders: buildDelta(
         collected.orders.length,
@@ -251,7 +252,7 @@ export function useDashboardFilters() {
       netRevenue,
       collected.orders.length,
       collected.rents.length,
-      previous,
+      priorRange, events,
       previousCollected,
       newCustomers,
       previousNewCustomers,
@@ -316,6 +317,9 @@ export function useDashboardFilters() {
       users: usersSeries,
     },
     metrics: {
+      incompleteRefunds: payments.filter(p => p.status === "refunded" && (!p.refundedAt || isWithinRange(p.refundedAt, range)) &&
+        (!p.refundedAt || (p.refundedAmount == null && !(p.reservation?.paidAt && p.reservation.status === "refunded")))).length,
+      grossRevenue: totals.gross, refunds: totals.refunds, exchangeReturns: totals.exchangeReturns,
       netRevenue,
       ordersCount: collected.orders.length,
       rentsCount: collected.rents.length,

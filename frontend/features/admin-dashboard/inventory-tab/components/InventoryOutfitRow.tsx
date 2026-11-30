@@ -87,7 +87,7 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
     typeof data.modelURL === "string" && Boolean(data.modelURL);
 
   return (
-    <TableRow className="text-secondary">
+    <TableRow className="text-foreground">
       <TableCell>
         <div className="flex min-w-52 items-center gap-3">
           <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted/30">
@@ -101,7 +101,7 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
           </div>
           <div className="min-w-0">
             <p className="font-semibold text-primary">{data.name}</p>
-            {data.description && <p className="line-clamp-2 max-w-64 text-xs text-secondary">{data.description}</p>}
+            {data.description && <p className="line-clamp-2 max-w-64 text-xs text-muted-foreground">{data.description}</p>}
           </div>
           {hasArModel && <Badge variant="secondary">With AR</Badge>}
         </div>

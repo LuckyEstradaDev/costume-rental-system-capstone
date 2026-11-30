@@ -25,7 +25,7 @@ export default function Contact() {
           </p>
 
           <p className="mt-6 flex items-center gap-2 text-muted-foreground">
-            <Clock3 size={22} className="text-secondary" />
+            <Clock3 size={22} className="text-foreground" />
             {contactData.hours}
           </p>
 

@@ -17,7 +17,8 @@ export class OrderRepository {
     const reservation = buildReservation(payment, orderData.totalAmount);
     const order = await OrderModel.create({
       ...orderData,
-      ...(reservation ? {status: "pending" as const} : {}),
+      status: "pending",
+      exchanges: [],
     });
 
     const paymentDocument = await PaymentModel.create({

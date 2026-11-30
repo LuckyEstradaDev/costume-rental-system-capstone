@@ -249,7 +249,7 @@ function InventoryPageContent({
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-72 space-y-3 p-3">
-                <p className="text-sm font-semibold text-secondary">Item type</p>
+                <p className="text-sm font-semibold text-foreground">Item type</p>
                 <InventoryViewToggle options={viewOptions} value={view} onChange={setView} />
               </PopoverContent>
             </Popover>

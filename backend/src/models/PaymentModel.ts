@@ -82,6 +82,7 @@ export const paymentSchema = new mongoose.Schema(
     paidAt: {
       type: Date,
     },
+    refundedAmount: {type: Number, min: 0},
     refundedAt: {
       type: Date,
     },

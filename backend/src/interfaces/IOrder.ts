@@ -6,6 +6,7 @@ export type OrderStatus =
   | "reserved"
   | "ready"
   | "received"
+  | "exchanged"
   | "cancelled";
 
 export interface IOrder {

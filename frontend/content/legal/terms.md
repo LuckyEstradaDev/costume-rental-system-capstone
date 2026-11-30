@@ -46,13 +46,15 @@ Prices are shown in Philippine Peso (PHP), unless indicated otherwise. Checkout 
 
 For reservations, the 50% fee is paid first and the balance is due at pickup. Follow the payment arrangement shown during checkout. Do not submit false payment confirmations or use an unauthorized payment method.
 
-9. CANCELLATIONS AND REFUND REQUESTS
+9. CANCELLATIONS, RESERVATION REFUNDS AND OUTFIT EXCHANGES
 
 An order must be cancelled before a customer can submit a refund request through the order page. A request notifies administrators and staff. It does not itself transfer funds or guarantee approval. Staff review and process approved refunds.
 
 A paid reservation fee may be requested for refund within five days after its payment date. After five days, it is no longer eligible under this policy. For cash reservations, the period begins when staff records the fee as paid.
 
-If an order has no reservation and the full payment has been recorded, 50% of that amount is non-refundable and the remaining amount may be requested after cancellation. If both the reservation fee and remaining balance have been paid, the reservation fee is non-refundable and the paid balance may be requested after cancellation. If only the reservation fee was paid, the request is limited to that fee and its five-day window.
+Fully paid outfits are non-refundable for a change of mind. Once full payment is recorded, cancellation does not entitle you to a refund of the price or any part previously paid as a reservation fee. The five-day refund window applies only while the reservation fee is the sole payment.
+
+If you change your mind about a fully paid purchase, you can request an exchange as soon as full payment is recorded, before or after pickup. Cancelled purchases also qualify. Open your order and choose one different in-stock outfit from the same category at any price for each unit you wish to exchange. At handover, you pay the difference for a higher-priced outfit or receive the difference back in person for a lower-priced outfit. Staff check availability again at handover and record the exchange or give a reason for declining. Partial exchanges appear against the original item. The order is marked Exchanged once every unit has been exchanged.
 
 Eligibility is checked against recorded payments and payment dates. Approved refunds are recorded on the order and returned through the applicable payment method or another suitable arrangement, subject to provider processing and applicable law. Nothing here limits remedies required by Philippine law.
 

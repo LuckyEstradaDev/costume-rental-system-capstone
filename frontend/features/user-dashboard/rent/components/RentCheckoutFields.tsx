@@ -83,7 +83,7 @@ export function RentCheckoutFields({
             </h3>
             <p className="mt-1 text-base leading-relaxed text-muted-foreground" aria-live="polite">
               {returnDate
-                ? <strong className="font-semibold text-secondary">{formatReadableDate(returnDate)}</strong>
+                ? <strong className="font-semibold text-foreground">{formatReadableDate(returnDate)}</strong>
                 : "Select an event date to see your return date."}
             </p>
           </div>
@@ -96,7 +96,7 @@ export function RentCheckoutFields({
           </h3>
           <p className="text-base leading-relaxed text-muted-foreground">
             We recommend picking up your outfit{" "}
-            <strong className="font-semibold text-secondary">
+            <strong className="font-semibold text-foreground">
               at least 2 weeks before your event date
             </strong>{" "}
             to allow time for alterations.

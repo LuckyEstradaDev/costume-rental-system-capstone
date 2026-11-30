@@ -34,7 +34,7 @@ export function StepIndicator({currentStep}: {currentStep: WizardStep}) {
                 className={cn(
                   "flex size-9 items-center justify-center rounded-full border-2 text-base font-semibold transition-colors",
                   isCompleted &&
-                    "border-secondary bg-secondary text-white",
+                    "border-secondary bg-secondary text-primary",
                   isActive &&
                     "border-secondary bg-secondary text-secondary-foreground",
                   isFuture &&

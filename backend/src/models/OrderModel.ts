@@ -23,6 +23,17 @@ const orderSchema = new mongoose.Schema(
     },
 
     items: [snapshotSchema],
+    exchanges: [{
+      itemIndex: {type: Number, required: true},
+      replacement: {type: snapshotSchema, required: true},
+      status: {type: String, enum: ["requested", "exchanged", "declined"], default: "requested"},
+      requestedAt: {type: Date, default: Date.now},
+      reviewedAt: Date,
+      reviewedBy: Schema.Types.ObjectId,
+      restocked: Boolean,
+      settlementCents: Number,
+      reason: String,
+    }],
 
     isPackage: {
       type: Boolean,
@@ -36,7 +47,7 @@ const orderSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["pending", "reserved", "ready", "received", "cancelled"],
+      enum: ["pending", "reserved", "ready", "received", "cancelled", "exchanged"],
       default: "pending",
     },
 

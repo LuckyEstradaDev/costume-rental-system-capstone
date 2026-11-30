@@ -56,6 +56,7 @@ const STATUS_FILTER_OPTIONS = [
   {value: "reserved", label: formatStatusLabel("reserved")},
   {value: "ready", label: formatStatusLabel("ready")},
   {value: "received", label: formatStatusLabel("received")},
+  {value: "exchanged", label: "Exchanged"},
   {value: "active", label: formatStatusLabel("active")},
   {value: "overdue", label: formatStatusLabel("overdue")},
   {value: "returned", label: formatStatusLabel("returned")},
@@ -222,7 +223,7 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72 space-y-3 p-3">
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-secondary">
+                <p className="text-sm font-semibold text-foreground">
                   Order type
                 </p>
                 <AdminSegmented
@@ -255,7 +256,7 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
                 />
               </div>
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-secondary">
+                <p className="text-sm font-semibold text-foreground">
                   Status
                 </p>
                 <AdminSegmented
@@ -330,7 +331,7 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
       tabIndex={0}
       role="link"
       aria-label={`View ${order.referenceID || "order"} details`}
-      className="cursor-pointer border-0 text-secondary outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+      className="cursor-pointer border-0 text-foreground outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
       onClick={openDetails}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -351,7 +352,7 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
           </div>
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
-              <p className="max-w-40 truncate font-semibold text-secondary" title={identity.name}>
+              <p className="max-w-40 truncate font-semibold text-foreground" title={identity.name}>
                 {identity.name || "Order"}
               </p>
               {identity.isPackage && (
@@ -376,7 +377,7 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
       </TableCell>
       <TableCell>{onlineMethod ? METHOD_LABELS[onlineMethod] : formatStatusLabel(paymentMethod)}</TableCell>
       {showEventDate && <TableCell>{formatRentPeriod(order)}</TableCell>}
-      <TableCell className="text-right font-semibold text-secondary tabular-nums">
+      <TableCell className="text-right font-semibold text-foreground tabular-nums">
         {formatCurrency(order.totalAmount)}
       </TableCell>
     </TableRow>

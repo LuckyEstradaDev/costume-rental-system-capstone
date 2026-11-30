@@ -238,7 +238,7 @@ export default function PaymentsPage() {
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-72 space-y-3 p-3">
-                <p className="text-sm font-semibold text-secondary">
+                <p className="text-sm font-semibold text-foreground">
                   Status
                 </p>
                 <AdminSegmented
@@ -295,7 +295,7 @@ export default function PaymentsPage() {
                   key={payment._id}
                   className="border-0 text-secondary transition-colors hover:bg-muted/40"
                 >
-                  <TableCell className="font-medium whitespace-nowrap text-secondary">
+                  <TableCell className="font-medium whitespace-nowrap text-foreground">
                     {payment.referenceID}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
@@ -314,7 +314,7 @@ export default function PaymentsPage() {
                   <TableCell>
                     <StatusBadge status={payment.status} />
                   </TableCell>
-                  <TableCell className="text-right font-medium text-secondary">
+                  <TableCell className="text-right font-medium text-foreground">
                     {formatCurrency(
                       payment.totalAmount ?? payment.cash ?? 0,
                     )}

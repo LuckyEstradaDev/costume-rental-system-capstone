@@ -42,10 +42,10 @@ export default function AboutStats() {
     <div className="mt-10 grid grid-cols-3 gap-6">
       {stats.map((stat) => (
         <div key={stat.label}>
-          <p className="text-4xl font-semibold text-secondary md:text-5xl">
+          <p className="text-4xl font-semibold text-foreground md:text-5xl">
             {stat.value}
           </p>
-          <p className="mt-2 text-lg leading-snug text-secondary">
+          <p className="mt-2 text-lg leading-snug text-muted-foreground">
             {stat.label}
           </p>
         </div>

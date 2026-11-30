@@ -47,7 +47,7 @@ export class OutfitRepository {
 
   async getSoldCountByOutfitId(outfitId: string) {
     const [result] = await OrderModel.aggregate<{sold: number}>([
-      {$match: {status: "received", "items.outfitId": outfitId}},
+      {$match: {status: {$in: ["received", "exchanged"]}, "items.outfitId": outfitId}},
       {$unwind: "$items"},
       {$match: {"items.outfitId": outfitId}},
       {$group: {_id: null, sold: {$sum: "$items.quantity"}}},

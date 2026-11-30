@@ -20,6 +20,7 @@ type OrderProgressStatus =
   | "overdue"
   | "returned"
   | "received"
+  | "exchanged"
   | "cancelled";
 
 type ProgressStep = {
@@ -101,6 +102,8 @@ export function OrderProgress({
           {key: "picked-up", label: heldLabel, icon: PackageCheck},
         ];
 
+  if (status === "exchanged") baseSteps.push({key: "exchanged", label: "Exchanged", icon: RotateCcw});
+
   const stepIndex = (key: string) =>
     baseSteps.findIndex((step) => step.key === key);
   const cancelledOn = cancelledAt ? formatReadableDateTime(cancelledAt) : null;
@@ -126,6 +129,7 @@ export function OrderProgress({
       case "active":
       case "overdue":
       case "received":
+      case "exchanged":
         return "picked-up";
       case "returned":
         return "returned";

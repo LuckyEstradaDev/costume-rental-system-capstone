@@ -93,7 +93,7 @@ export function OutfitPickerStep() {
                 />
                 {complete && (
                   <div className="absolute right-2 top-2">
-                    <Badge className="border-0 bg-secondary text-base text-white">
+                    <Badge className="border-0 bg-secondary text-base text-primary">
                       <CheckCircle className="mr-1 size-3 text-current" />
                       Done
                     </Badge>

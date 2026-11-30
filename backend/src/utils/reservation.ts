@@ -5,6 +5,7 @@ export const RESERVATION_WINDOW_HOURS = 24;
 const RESERVATION_REFUND_WINDOW_DAYS = 5;
 
 export type ReservationSource = {
+  paidAt?: Date | null;
   createdAt?: Date;
   status?: string | null;
   reservation?: {

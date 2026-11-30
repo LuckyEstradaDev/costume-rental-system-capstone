@@ -92,7 +92,7 @@ export function CheckoutSummary({
           ))}
         </table>
       </div>
-      <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-secondary">
+      <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-foreground">
         {subtotal !== total && (
           <div className="flex items-center justify-between gap-4">
             <dt>Subtotal</dt>
@@ -133,7 +133,7 @@ export function CheckoutSummary({
           />
         </dl>
         {isCashReservation && (
-          <p className="text-base leading-relaxed text-secondary">
+          <p className="text-base leading-relaxed text-muted-foreground">
             Pay the reservation fee in cash within 24 hours. The remaining cash balance is due at pickup.
           </p>
         )}
@@ -157,10 +157,10 @@ function CheckoutItemRow({item, unitPrice}: {item: Snapshot; unitPrice: number})
           </span>
         </div>
       </td>
-      <td className="px-4 py-2 text-right text-sm tabular-nums text-secondary">
+      <td className="px-4 py-2 text-right text-sm tabular-nums text-foreground">
         {quantity} × {formatCurrency(unitPrice)}
       </td>
-      <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-secondary">
+      <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-foreground">
         {formatCurrency(unitPrice * quantity)}
       </td>
     </tr>

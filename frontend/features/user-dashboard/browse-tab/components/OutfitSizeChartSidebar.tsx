@@ -65,7 +65,7 @@ export function OutfitSizeChartSidebar({variants, activeSize}: OutfitSizeChartSi
                   <tr
                     key={row.size}
                     className={`transition-colors ${
-                      isSelectedRow ? "bg-secondary text-secondary-foreground" : "text-primary even:bg-muted"
+                      isSelectedRow ? "bg-accent text-accent-foreground" : "text-primary even:bg-muted"
                     }`}
                   >
                     <th scope="row" className="px-4 py-3 font-semibold">{formatSizeLabel(row.size)}</th>

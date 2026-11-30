@@ -22,7 +22,10 @@ import type {IReview} from "@/features/user-dashboard/review/types/IReview";
 import {buildOutfitPath} from "@/lib/reference-path";
 import {getOutfitArFit} from "../utils/outfitAr";
 
+import {useExchangePicker, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
+
 export function OutfitCard({outfit, priceMode = "rent"}: {outfit: IOutfit; priceMode?: "rent" | "purchase"}) {
+  const exchange = useExchangePicker();
   const price = priceMode === "rent" ? outfit.rentalPrice : outfit.price;
 
   const outfitId = outfit._id ?? "";
@@ -50,6 +53,7 @@ export function OutfitCard({outfit, priceMode = "rent"}: {outfit: IOutfit; price
       ? outfit.imageURL
       : "/assets/images/landing-page/suit.jpg";
   const detailHref =
+    exchange ? exchangePath(exchange.orderId, exchange.itemIndex) + "/" + encodeURIComponent(outfit.referenceID || outfitId) :
     buildOutfitPath(outfit.referenceID) ||
     buildOutfitPath(outfit._id) ||
     undefined;

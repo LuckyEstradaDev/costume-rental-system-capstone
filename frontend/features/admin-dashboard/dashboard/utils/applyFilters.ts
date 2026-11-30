@@ -72,32 +72,64 @@ const toSeries = (
   values: number[],
 ): SeriesPoint[] => buckets.map((bucket, i) => ({label: bucket.label, value: values[i]}));
 
-/**
- * Revenue per bucket: settled payments add their amount. A refunded payment
- * contributes nothing, since a refund mutates the original `paid` row rather
- * than recording a separate reversal. Every other status is not revenue.
- */
-export const revenueSeries = (
-  payments: PaymentItem[],
-  range: DateRange,
-  granularity: Granularity,
-): SeriesPoint[] => {
-  const {buckets, index, values} = allocateBuckets(range, granularity);
+export type RevenueEvent = {date: Date; cents: number; kind: "receipt" | "refund" | "exchangeReturn"};
 
-  for (const payment of payments) {
-    if (payment.status !== "paid") continue;
-
-    const date = paymentDate(payment);
-    if (!date) continue;
-
-    const position = index.get(startOfBucket(date, granularity).getTime());
-    if (position === undefined) continue;
-
-    values[position] += Number(payment.totalAmount) || 0;
+export function revenueEvents(payments: PaymentItem[], orders: IOrder[]) {
+  const events: RevenueEvent[] = [];
+  function record(at: string | undefined, cents: number, kind: RevenueEvent["kind"]) {
+    if (at && Number.isSafeInteger(cents) && cents > 0 && Number.isFinite(Date.parse(at))) {
+      events.push({date: new Date(at), cents, kind});
+    }
   }
+  for (const payment of payments) {
+    const total = Math.round(Number(payment.totalAmount) * 100);
+    const reservation = payment.reservation;
+    const fee = reservation?.paidAt
+      ? reservation.amount == null ? Math.round(total / 2) : Math.round(reservation.amount * 100)
+      : 0;
+    record(reservation?.paidAt, fee, "receipt");
+    if (payment.paidAt || payment.status === "paid") {
+      record(payment.paidAt ?? payment.createdAt, total - fee, "receipt");
+    }
+    if (payment.status === "refunded") {
+      const refunded = payment.refundedAmount !== undefined ? Math.round(payment.refundedAmount * 100)
+        : reservation?.status === "refunded" ? fee : 0;
+      record(payment.refundedAt, refunded, "refund");
+    }
+  }
+  for (const {date, cents} of exchangeSettlements(orders)) {
+    events.push({date, cents: Math.abs(cents), kind: cents < 0 ? "exchangeReturn" : "receipt"});
+  }
+  return events;
+}
 
-  return toSeries(buckets, values);
-};
+export function revenueTotals(events: RevenueEvent[], range: DateRange) {
+  let receipts = 0, refunds = 0, exchangeReturns = 0;
+  for (const event of events) {
+    if (!isWithinRange(event.date, range)) continue;
+    if (event.kind === "receipt") receipts += event.cents;
+    else if (event.kind === "refund") refunds += event.cents;
+    else exchangeReturns += event.cents;
+  }
+  return {gross: receipts / 100, refunds: refunds / 100, exchangeReturns: exchangeReturns / 100,
+    net: (receipts - refunds - exchangeReturns) / 100};
+}
+
+export function exchangeSettlements(orders: IOrder[]) {
+  return orders.flatMap(order => (order.exchanges ?? []).flatMap(entry =>
+    entry.status === "exchanged" && entry.reviewedAt && typeof entry.settlementCents === "number"
+      ? [{date: new Date(entry.reviewedAt), cents: entry.settlementCents}] : []));
+}
+
+export function revenueSeries(events: RevenueEvent[], range: DateRange, granularity: Granularity): SeriesPoint[] {
+  const {buckets, index, values} = allocateBuckets(range, granularity);
+  for (const event of events) {
+    if (!isWithinRange(event.date, range)) continue;
+    const position = index.get(startOfBucket(event.date, granularity).getTime());
+    if (position !== undefined) values[position] += event.kind === "receipt" ? event.cents : -event.cents;
+  }
+  return toSeries(buckets, values.map(cents => cents / 100));
+}
 
 export interface PaidPayments {
   orders: PaymentItem[];

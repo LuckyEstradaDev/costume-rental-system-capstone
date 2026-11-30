@@ -5,7 +5,10 @@ import {EmptyState} from "@/components/ui/empty-state";
 import Image from "next/image";
 import Link from "next/link";
 import {useState} from "react";
-import {useParams} from "next/navigation";
+import {useExchangePicker, matchesExchange, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
+import {api} from "@/lib/axios";
+import {isAxiosError} from "axios";
+import {useRouter, useParams} from "next/navigation";
 import {motion} from "framer-motion";
 import {Portal} from "radix-ui";
 import {ChevronLeft, MapPin, MessageSquare, ScanFace, Star} from "lucide-react";
@@ -229,6 +232,8 @@ export default function BrowseOutfitPage() {
   });
   const {isAuthenticated, openAuthModal} = useAuth();
 
+  const exchange = useExchangePicker();
+  const router = useRouter();
   const params = useParams<{slug?: string | string[]}>();
   const slug = Array.isArray(params.slug) ? params.slug[0] : params.slug;
   const {notify} = useNotification();
@@ -298,6 +303,22 @@ export default function BrowseOutfitPage() {
 
   const handleSizeSelect = (size: string) => {
     setSelectedSize(size);
+  };
+
+  const handlePick = async () => {
+    if (!exchange || !activeVariant?._id || !activeSize || !canAddToCart) return;
+    setLoading(true);
+    try {
+      await api.post("/api/users/orders/details/" + exchange.orderId + "/exchanges", {
+        itemIndex: exchange.itemIndex, outfitId: outfitID, variantId: activeVariant._id, size: activeSize,
+      });
+      router.replace("/dashboard/orders/" + exchange.orderId);
+      void queryClient.invalidateQueries({queryKey: ["user-order", exchange.orderId]});
+      void queryClient.invalidateQueries({queryKey: ["exchange-order"]});
+      notify({title: "Exchange requested", description: "Staff will review your selection.", variant: "success"});
+    } catch (error) {
+      notify({title: "Exchange request failed", description: isAxiosError(error) ? error.response?.data?.message ?? "Try again." : "Try again.", variant: "error"});
+    } finally { setLoading(false); }
   };
 
   const handleAddToCart = async () => {
@@ -386,7 +407,7 @@ export default function BrowseOutfitPage() {
 
   if (isOutfitLoading && !currentOutfit) return <BrowseOutfitSkeleton />;
 
-  if (!currentOutfit) {
+  if (!currentOutfit || (exchange && !matchesExchange(currentOutfit, exchange))) {
     return (
       <NotFoundView
         open
@@ -398,7 +419,7 @@ export default function BrowseOutfitPage() {
 
   const relatedOutfits = category
     ? (catalog ?? []).filter((outfit) =>
-        outfit.category?.trim().toLowerCase() === category &&
+        (!exchange || matchesExchange(outfit, exchange)) && outfit.category?.trim().toLowerCase() === category &&
         (!outfitID || outfit._id !== outfitID) &&
         (!currentOutfit.referenceID || outfit.referenceID !== currentOutfit.referenceID),
       ).slice(0, 4)
@@ -489,7 +510,7 @@ export default function BrowseOutfitPage() {
 
   const priceBlock = (
     <dl className="flex flex-col divide-y divide-secondary-foreground/20 rounded-lg bg-secondary sm:flex-row sm:divide-x sm:divide-y-0">
-      {currentOutfit?.rentalPrice ? (
+      {!exchange && currentOutfit?.rentalPrice ? (
         <div className="relative min-w-0 flex-1 space-y-2 overflow-hidden py-5 pl-20 pr-3">
           <CalendarBlankIcon
             aria-hidden="true"
@@ -518,6 +539,8 @@ export default function BrowseOutfitPage() {
       ) : null}
     </dl>
   );
+
+  const exchangeDifference = exchange ? (Math.round(Number(currentOutfit.price) * 100) - Math.round(exchange.originalPrice * 100)) / 100 : 0;
 
   const colorsBlock = (
     <div className="space-y-3">
@@ -655,7 +678,7 @@ export default function BrowseOutfitPage() {
   return (
     <div className="space-y-8 pb-28 md:space-y-12">
       <Link
-        href="/dashboard/browse"
+        href={exchange ? exchangePath(exchange.orderId, exchange.itemIndex) : "/dashboard/browse"}
         className="inline-flex cursor-pointer items-center gap-1 text-base text-muted-foreground hover:text-primary"
       >
         <ChevronLeft className="size-4 text-primary" /> Back to browse
@@ -703,9 +726,9 @@ export default function BrowseOutfitPage() {
               className="min-w-0 flex-1 cursor-pointer whitespace-nowrap sm:flex-none sm:px-6"
               size="lg"
               disabled={!canAddToCart || loading}
-              onClick={handleAddToCart}
+              onClick={exchange ? handlePick : handleAddToCart}
             >
-              {loading ? "Loading..." : "Add to Cart"}
+              {loading ? "Loading..." : exchange ? "Pick for exchange" : "Add to Cart"}
             </Button>
           </div>
         </div>
@@ -723,6 +746,7 @@ export default function BrowseOutfitPage() {
         />
       )}
 
+      {exchange && <p>{exchangeDifference === 0 ? "Even exchange. No payment is due." : (exchangeDifference > 0 ? "You pay " : "You receive ") + formatPrice(Math.abs(exchangeDifference)) + " at handover."}</p>}
       <ReviewsSection reviews={outfitReviews} isLoading={isReviewsLoading} />
 
       {relatedOutfits.length > 0 && (
@@ -732,7 +756,7 @@ export default function BrowseOutfitPage() {
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
             {relatedOutfits.map((outfit) => (
-              <OutfitCard key={outfit._id ?? outfit.referenceID ?? outfit.name} outfit={outfit} />
+              <OutfitCard priceMode={exchange ? "purchase" : "rent"} key={outfit._id ?? outfit.referenceID ?? outfit.name} outfit={outfit} />
             ))}
           </div>
         </section>

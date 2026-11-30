@@ -253,7 +253,7 @@ export default function AdminReviewsPage() {
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-72 space-y-3 p-3">
-                <p className="text-sm font-semibold text-secondary">
+                <p className="text-sm font-semibold text-foreground">
                   Rating
                 </p>
                 <AdminSegmented
@@ -266,7 +266,7 @@ export default function AdminReviewsPage() {
                   className="flex-wrap"
                 />
                 <fieldset className="space-y-2 border-t border-border pt-2">
-                  <legend className="pr-2 text-sm font-semibold text-secondary">Outfits</legend>
+                  <legend className="pr-2 text-sm font-semibold text-foreground">Outfits</legend>
                   <p className="text-xs text-muted-foreground">
                     {selectedOutfitIds.length ? `${selectedOutfitIds.length} selected` : "All outfits"}
                   </p>
@@ -345,19 +345,19 @@ export default function AdminReviewsPage() {
                   }
                   className="border-0"
                 >
-                  <TableCell className="font-semibold text-secondary" title={row.outfitName}>
+                  <TableCell className="font-semibold text-foreground" title={row.outfitName}>
                     <div className="flex min-w-0 items-center gap-3">
                       <OutfitThumbnail src={row.image} />
                       <span className="truncate">{row.outfitName}</span>
                     </div>
                   </TableCell>
-                  <TableCell className="truncate text-sm font-medium text-secondary">
+                  <TableCell className="truncate text-sm font-medium text-foreground">
                     {row.review.userSnapshot?.fullname ?? row.review.userID}
                   </TableCell>
                   <TableCell className="text-center">
                     <span className="inline-flex items-center gap-1.5">
                       <StarIcon className="size-3.5 fill-accent text-accent" />
-                      <span className="text-sm font-semibold tabular-nums text-secondary">
+                      <span className="text-sm font-semibold tabular-nums text-foreground">
                         {row.review.stars}
                       </span>
                       <span className="text-sm text-muted-foreground">/ 5</span>
@@ -372,7 +372,7 @@ export default function AdminReviewsPage() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="text-sm font-medium text-secondary">
+                  <TableCell className="text-sm font-medium text-foreground">
                     {row.review.comment
                       ? row.review.commentHidden ? "Hidden" : "Visible"
                       : "—"}

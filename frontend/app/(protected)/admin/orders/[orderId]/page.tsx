@@ -35,6 +35,7 @@ import {OrderDetailField, OrderDetailPanel} from "@/features/reusable/OrderDetai
 import {OrderCancellationAndRefund} from "@/features/reusable/OrderCancellationAndRefund";
 import {formatAddress} from "@/features/address/utils/formatAddress";
 import {AdminOrderStatusBadge} from "@/features/admin-dashboard/orders-tab/components/AdminOrderStatusBadge";
+import {PurchaseExchanges} from "@/features/user-dashboard/orders/components/PurchaseExchanges";
 import {
   fetchAdminOrderByIdService,
   markAdminOrderPaymentPaidService,
@@ -140,6 +141,7 @@ const getStatusActionLabel = (status: AdminOrderStatus) => {
     reserved: "Confirm reservation payment",
     ready: "Ready for fitting",
     received: "Received",
+    exchanged: "Exchanged",
     active: "Active",
     overdue: "Mark overdue",
     returned: "Mark returned",
@@ -724,6 +726,7 @@ export default function AdminOrderDetailsPage() {
             <OrderActionButton action={cancelAction} isUpdating={isUpdating} />
           )}
         </div>
+        {order.type === "purchase" && <PurchaseExchanges order={order} staff />}
         <OrderProgress
           type={order.type}
           status={order.status}
@@ -815,8 +818,8 @@ export default function AdminOrderDetailsPage() {
           <OrderDetailField label="Order type" value={isRent ? "Rental" : "Purchase"} />
           <OrderDetailField label="Order placed" value={formatReadableDateTime(order.createdAt)} />
           <OrderDetailField label="Payment method" value={formatStatusLabel(finalPaymentMethod)} />
-          {paymentReadiness.title !== "Payment complete" && paymentReadiness.title !== "Payment pending" &&
-            !(order.status === "cancelled" && paymentStatus === "refunded") && (
+          {(paymentStatus === "refunded" ||
+            (paymentReadiness.title !== "Payment complete" && paymentReadiness.title !== "Payment pending")) && (
               <OrderDetailField label="Payment status" value={<PaymentStatusBadge status={paymentStatus} />} />
             )}
           {order.payment?.paidAt && (

@@ -68,7 +68,7 @@ export function InventoryPackageRow({
   };
 
   return (
-    <TableRow className="text-secondary">
+    <TableRow className="text-foreground">
       <TableCell>
         <div className="flex min-w-52 items-center gap-3">
           <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted/30">

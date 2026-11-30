@@ -11,6 +11,7 @@ import {cn} from "@/lib/utils";
 import {CancellationPolicy} from "@/features/user-dashboard/cart/components/CancellationPolicy";
 import {OrderDetails} from "@/features/user-dashboard/orders/components/OrderDetails";
 import {OrderStatusBadge} from "@/features/user-dashboard/orders/components/OrderStatusBadge";
+import {PurchaseExchanges} from "@/features/user-dashboard/orders/components/PurchaseExchanges";
 import {
   cancelOrderService,
   fetchOrderByIdService,
@@ -160,13 +161,15 @@ export default function OrderDetailsPage() {
       : refund?.eligibility === "requested"
         ? "Refund requested"
         : undefined;
-  const showRefundAction = order?.status === "cancelled" && !refundOutcome;
+  const fullyPaid = order?.payment?.status === "paid" || Boolean(order?.payment?.paidAt);
+  const showRefundAction = order?.status === "cancelled" && !fullyPaid && !refundOutcome;
   const showActionBar = canPayNow || canCancel || showRefundAction;
   const refundWindowExpired = refund?.eligibility === "reservation-window-expired";
   const paidReservationOnly =
     order?.payment?.status !== "paid" &&
     (reservationPaid || reservation?.status === "forfeited");
   const refundStatusMessage = (() => {
+    if (fullyPaid) return "Fully paid outfits are non-refundable for a change of mind. A cancelled, fully paid purchase qualifies for an exchange for a different outfit from the same category at any price.";
     if (refund?.eligibility === "no-refundable-payment") {
       return paidReservationOnly
         ? "The reservation fee can be refunded during the first five days after payment."
@@ -232,17 +235,11 @@ export default function OrderDetailsPage() {
           className={cn(
             "flex flex-wrap items-center justify-between gap-4",
             order.type === "rent"
-              ? "rounded-lg bg-secondary px-5 py-6 text-secondary-foreground md:px-6"
+              ? "rounded-lg bg-primary text-white px-5 py-6 pmd:px-6"
               : "text-primary",
           )}
         >
           <div>
-            <p className={cn(
-              "mb-2 text-base",
-              order.type === "rent" ? "text-secondary-foreground/80" : "text-muted-foreground",
-            )}>
-              {order.type === "rent" ? "Rental order" : "Purchase order"}
-            </p>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="break-all text-2xl font-semibold sm:text-3xl">
                 {order.referenceID}
@@ -263,6 +260,7 @@ export default function OrderDetailsPage() {
           <Alert id="refund-availability" title={refundStatusMessage} variant="info" />
         )
       )}
+      {order.type === "purchase" && <PurchaseExchanges order={order} />}
       {order.status === "overdue" && (
         <section className="min-w-0">
           <p className="text-base text-destructive leading-relaxed">

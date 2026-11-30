@@ -12,7 +12,7 @@ export default function ValueProposition() {
           return (
             <Reveal key={item.title} delay={index * 60} className="h-full">
               <article className="flex h-full flex-col items-center">
-                <div className="flex size-14 items-center justify-center rounded-full bg-secondary text-white">
+                <div className="flex size-14 items-center justify-center rounded-full bg-secondary text-primary">
                   <Icon className="size-6" strokeWidth={2.2} />
                 </div>
 

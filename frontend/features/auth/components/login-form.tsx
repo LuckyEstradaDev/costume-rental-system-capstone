@@ -116,7 +116,7 @@ export function LoginForm({
                   {error}
                 </FieldDescription>
               ) : null}
-              <Link href="/forgot-password" className="text-sm text-secondary underline underline-offset-4">
+              <Link href="/forgot-password" className="text-sm text-foreground underline underline-offset-4">
                 Forgot password?
               </Link>
               <Field>

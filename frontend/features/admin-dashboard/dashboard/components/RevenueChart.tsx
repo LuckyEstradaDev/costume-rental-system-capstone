@@ -39,8 +39,7 @@ export default function RevenueChart({series}: RevenueChartProps) {
       datasets: [
         {
           label: "Net revenue",
-          // Refunded payments contribute nothing, so every bucket is already
-          // non-negative and the series can be plotted as-is.
+          // Cash returned at exchange handover can make a bucket negative.
           data: series.map((point) => point.value),
           borderColor: CHART_COLORS.revenue,
           backgroundColor: CHART_COLORS.revenue,
@@ -87,7 +86,7 @@ export default function RevenueChart({series}: RevenueChartProps) {
             },
             y: {
               beginAtZero: true,
-              min: 0,
+
               grid: {color: GRID_COLOR},
               ticks: {
                 font: {size: 11},

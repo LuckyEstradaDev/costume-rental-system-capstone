@@ -210,7 +210,7 @@ export default function ForgotPassword() {
             </FieldGroup>
             <Link
               href="/login"
-              className="inline-block text-sm text-secondary underline underline-offset-4"
+              className="inline-block text-sm text-foreground underline underline-offset-4"
             >
               Back to sign in
             </Link>

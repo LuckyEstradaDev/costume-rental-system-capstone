@@ -110,6 +110,7 @@ export class PaymentRepository {
     paymentId: string,
     updatedAt: Date | undefined,
     refundReservation: boolean,
+    refundedAmount: number,
   ) {
     return PaymentModel.updateOne(
       {
@@ -121,6 +122,7 @@ export class PaymentRepository {
         $set: {
           status: "refunded",
           refundedAt: new Date(),
+          refundedAmount,
           ...(refundReservation ? {"reservation.status": "refunded"} : {}),
         },
       },

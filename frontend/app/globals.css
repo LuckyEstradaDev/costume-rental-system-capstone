@@ -64,14 +64,14 @@
   --primary: #4a342c;
   --primary-hover: #38261f;
   --primary-foreground: #ffffff;
-  --secondary: #243B53;
+  --secondary: #D6B477;
   --secondary-hover: color-mix(in srgb, var(--secondary), black 12%);
-  --secondary-foreground: #ffffff;
+  --secondary-foreground: #40251F;
   --muted: oklch(0.97 0 0);
   --muted-foreground: #626262;
-  --accent: #D6B477;
+  --accent: #243B53;
   --accent-hover: color-mix(in srgb, var(--accent), black 12%);
-  --accent-foreground: #40251F;
+  --accent-foreground: #ffffff;
   --destructive: oklch(0.577 0.245 27.325);
   --border: #E4D8C8;
   --input: #E4D8C8;
@@ -81,7 +81,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 2px;
+  --radius: 5px;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #40251F;
   --sidebar-primary: #4A342C;
@@ -103,14 +103,14 @@
   --primary: #4a342c;
   --primary-hover: #38261f;
   --primary-foreground: #ffffff;
-  --secondary: #fef2d2;
+  --secondary: oklch(0.269 0 0);
   --secondary-hover: color-mix(in srgb, var(--secondary), black 12%);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --accent: #fef2d2;
   --accent-hover: color-mix(in srgb, var(--accent), black 12%);
-  --accent-foreground: oklch(0.985 0 0);
+  --accent-foreground: oklch(0.145 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
@@ -140,6 +140,7 @@
   }
   html {
     @apply font-sans;
+    font-size: 18px;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -167,10 +168,7 @@
     scrollbar-gutter: stable;
   }
 
-  html:has(> body[data-scroll-locked]) {
-    overflow: hidden;
-  }
-
+  /* Let the body's scroll lock propagate to the viewport so sticky headers keep their scroll container. */
   /* The viewport gutter already reserves the space managed by Radix. */
   html > body[data-scroll-locked] {
     margin-right: 0 !important;

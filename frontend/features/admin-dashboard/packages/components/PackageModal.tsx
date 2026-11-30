@@ -464,7 +464,7 @@ export function PackageModal({
                   >
                     Package details
                   </Label>
-                  <p className="mt-1 text-base text-secondary leading-relaxed">
+                    <p className="mt-1 text-base text-muted-foreground leading-relaxed">
                     Give this collection a clear name and pricing.
                   </p>
                 </div>
@@ -516,7 +516,7 @@ export function PackageModal({
                     <Label className="text-sm font-semibold text-foreground">
                       Package images
                     </Label>
-                    <p className="mt-1 text-base text-secondary leading-relaxed">
+                  <p className="mt-1 text-base text-muted-foreground leading-relaxed">
                       Add one or more images for the package.
                     </p>
                   </div>
@@ -605,7 +605,7 @@ export function PackageModal({
                 <Label className="text-sm font-semibold text-foreground">
                   Package outfits
                 </Label>
-                <p className="mt-1 text-base text-secondary leading-relaxed">
+                <p className="mt-1 text-base text-muted-foreground leading-relaxed">
                   Search inventory and select the outfits included in this
                   package.
                 </p>

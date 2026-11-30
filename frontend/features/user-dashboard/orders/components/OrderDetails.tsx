@@ -45,7 +45,7 @@ export function OrderDetails({
   reviews?: IReview[];
   onReviewSaved?: () => void;
 }) {
-  const canLeaveReview = item.status === "returned" || item.status === "received";
+  const canLeaveReview = item.status === "returned" || item.status === "received" || item.status === "exchanged";
   const resolved = useMemo(() => resolveOrderPackages(item, packages), [item, packages]);
   const packageGroups = groupItemsByPackage(item.items, resolved);
   const paymentStatus = item.payment?.status || (item.payment?.paidAt ? "paid" : "pending");
@@ -155,7 +155,7 @@ export function OrderDetails({
               )}
             </table>
           </div>
-          <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-secondary">
+          <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-foreground">
             <div className="flex items-center justify-between gap-4">
               <dt>Order total</dt>
               <dd className="font-semibold tabular-nums">{formatCurrency(item.totalAmount)}</dd>
@@ -258,10 +258,10 @@ function ReceiptItemRow({orderItem, order, href, reviews, canLeaveReview, onRevi
             </span>
           </div>
         </td>
-        <td className="px-4 py-2 text-right text-sm tabular-nums text-secondary">
+        <td className="px-4 py-2 text-right text-sm tabular-nums text-foreground">
           {quantity} × {formatCurrency(unitPrice)}
         </td>
-        <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-secondary">
+        <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-foreground">
           {formatCurrency(unitPrice * quantity)}
         </td>
       </tr>

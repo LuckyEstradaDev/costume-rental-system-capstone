@@ -140,7 +140,7 @@ export function UserHeader() {
           <>
             <NotificationDropdown />
 
-            <DropdownMenu>
+            <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"

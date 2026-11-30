@@ -109,7 +109,7 @@ export function PackageItemRow({item, mode, priceMode}: PackageItemRowProps) {
         </p>
       </div>
 
-      <div className="flex shrink-0 flex-col items-end gap-0.5 text-base font-medium text-secondary">
+      <div className="flex shrink-0 flex-col items-end gap-0.5 text-base font-medium text-foreground">
         {showRent ? (
           <span className="inline-flex items-center gap-1 text-secondary">
             <CalendarClock className="size-3" />₱{rentalPrice * item.quantity}

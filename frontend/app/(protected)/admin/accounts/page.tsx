@@ -333,7 +333,7 @@ export default function AccountsPage() {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72 space-y-3 p-3">
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-secondary">Status</p>
+                <p className="text-sm font-semibold text-foreground">Status</p>
                 <AdminSegmented size="sm" variant="pills" aria-label="Account status"
                   options={ACCOUNT_STATUS_FILTERS} value={statusFilter} onValueChange={setStatusFilter} />
               </div>
@@ -383,7 +383,7 @@ export default function AccountsPage() {
                           lastName={admin.lastName}
                         />
                         <div>
-                          <p className="text-sm font-medium leading-tight text-secondary">
+                          <p className="text-sm font-medium leading-tight text-foreground">
                              {admin.firstName} {admin.lastName}
                           </p>
                         </div>
@@ -713,7 +713,7 @@ export default function AccountsPage() {
                     className={href ? "cursor-pointer border-0 transition-colors hover:bg-muted/40" : "border-0"}
                     onClick={href ? () => router.push(href) : undefined}
                   >
-                    <TableCell className="text-sm font-medium text-secondary">
+                    <TableCell className="text-sm font-medium text-foreground">
                       <div className="flex items-center gap-2.5">
                         <UserAvatar
                           size="xs"

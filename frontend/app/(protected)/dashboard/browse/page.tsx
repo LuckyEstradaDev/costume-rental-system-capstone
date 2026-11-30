@@ -44,6 +44,7 @@ import {
   staggerContainer,
   staggerItem,
 } from "@/components/motion";
+import {useExchangePicker, matchesExchange} from "@/features/user-dashboard/orders/exchangePicker";
 import {useQuery} from "@tanstack/react-query";
 
 const SORT_OPTIONS = [
@@ -58,7 +59,9 @@ const matchesOutfitCategory = (outfit: IOutfit, category: string) =>
   (outfit.category ?? "").toLowerCase().includes(category.replace(/s$/, "").toLowerCase());
 
 export default function Dashboard() {
-  const [priceMode, setPriceMode] = useState<"rent" | "purchase">("rent");
+  const exchange = useExchangePicker();
+  const [selectedMode, setPriceMode] = useState<"rent" | "purchase">("rent");
+  const priceMode = exchange ? "purchase" : selectedMode;
   const [activeCategory, setActiveCategory] = useState("all");
   const [activeBranch, setActiveBranch] = useState<OutfitBranch | "all">("all");
   const [onlyAr, setOnlyAr] = useState(false);
@@ -72,10 +75,10 @@ export default function Dashboard() {
   });
   const packagesQuery = useQuery({
     queryKey: ["packages"],
-    queryFn: fetchPackagesService,
+    queryFn: fetchPackagesService, enabled: !exchange,
   });
 
-  const isInitialLoading = outfitsQuery.isPending || packagesQuery.isPending;
+  const isInitialLoading = outfitsQuery.isPending || (!exchange && packagesQuery.isPending);
   const isFetching = outfitsQuery.isFetching || packagesQuery.isFetching;
 
   const activeFilterCount =
@@ -86,23 +89,24 @@ export default function Dashboard() {
     searchQuery.trim() !== "" ||
     sortValue !== "newest";
 
+  const catalog = useMemo(() => (outfitsQuery.data ?? []).filter(outfit => !exchange || matchesExchange(outfit, exchange)), [outfitsQuery.data, exchange]);
   const discovery = useMemo(() => {
-    const outfits = sortArrayByLatestDate(outfitsQuery.data ?? []);
+    const outfits = sortArrayByLatestDate(catalog);
     return {
       categories: CATEGORIES.filter((category) =>
         outfits.some((outfit) => matchesOutfitCategory(outfit, category)),
       ),
       arOutfits: outfits.filter((outfit) => getOutfitArFit(outfit).canTryInAR),
     };
-  }, [outfitsQuery.data]);
+  }, [catalog]);
 
   const focusCatalog = () => {
     requestAnimationFrame(() => catalogHeadingRef.current?.focus());
   };
 
   const visibleItems = useMemo(() => {
-    const outfits = outfitsQuery.data ?? [];
-    const packages = packagesQuery.data ?? [];
+    const outfits = catalog;
+    const packages = exchange ? [] : packagesQuery.data ?? [];
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const arOutfits = onlyAr ? new Set(discovery.arOutfits) : null;
 
@@ -184,7 +188,7 @@ export default function Dashboard() {
     activeCategory,
     discovery.arOutfits,
     onlyAr,
-    outfitsQuery.data,
+    catalog, exchange,
     packagesQuery.data,
     searchQuery,
     sortValue,
@@ -198,7 +202,7 @@ export default function Dashboard() {
       animate="visible"
     >
       <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex w-full max-w-7xl justify-end px-4 pr-[max(1rem,env(safe-area-inset-right))] md:px-6 md:pr-[max(1.5rem,env(safe-area-inset-right))]">
-        <fieldset className="pointer-events-auto relative grid grid-cols-2 rounded-full border border-primary/25 bg-background p-1 text-primary">
+        {!exchange && <fieldset className="pointer-events-auto relative grid grid-cols-2 rounded-full border border-primary/25 bg-background p-1 text-primary">
           <legend className="sr-only">Browse prices</legend>
           <span
             aria-hidden="true"
@@ -221,7 +225,7 @@ export default function Dashboard() {
               </span>
             </label>
           ))}
-        </fieldset>
+        </fieldset>}
       </div>
 
       {/* ── Search + Sort + Filter row ── */}
@@ -396,7 +400,7 @@ export default function Dashboard() {
           tabIndex={-1}
           className="scroll-mt-24 text-xl font-semibold text-primary outline-none md:text-2xl"
         >
-          {onlyAr ? "Outfits with AR try-on" : activeCategory === "all" ? "Full collection" : activeCategory}
+          {onlyAr ? "Outfits with AR try-on" : activeCategory === "all" ? (exchange ? "Outfits available for exchange" : "Full collection") : activeCategory}
         </h2>
         {/* ── Outfit grid, skeleton, or empty state ── */}
         {isInitialLoading || (isFetching && visibleItems.length === 0) ? (

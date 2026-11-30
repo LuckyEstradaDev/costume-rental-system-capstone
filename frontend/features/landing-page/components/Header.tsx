@@ -71,7 +71,7 @@ export default function Header() {
             </span>
           </button>
 
-          <ul className="hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[14px] text-secondary md:flex lg:gap-x-8">
+          <ul className="hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[14px] text-foreground md:flex lg:gap-x-8">
             {navItems.map((item) => (
               <li key={item.label}>
                 <Link
@@ -98,7 +98,7 @@ export default function Header() {
 
         {isMenuOpen && (
           <div className="absolute inset-x-4 top-full z-10 rounded-xl border border-border bg-white p-4 shadow-lg md:hidden">
-            <ul className="flex flex-col gap-3 text-[14px] text-secondary">
+            <ul className="flex flex-col gap-3 text-[14px] text-foreground">
               {navItems.map((item) => (
                 <li key={item.label}>
                   <Link

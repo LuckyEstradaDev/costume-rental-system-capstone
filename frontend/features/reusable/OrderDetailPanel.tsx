@@ -40,7 +40,7 @@ export function OrderDetailField({
       <dt className="min-w-0 max-w-[45%] break-words text-sm text-muted-foreground">
         {label}
       </dt>
-      <dd className="min-w-0 flex-1 break-words text-right text-base font-medium leading-relaxed text-secondary">
+      <dd className="min-w-0 flex-1 break-words text-right text-base font-medium leading-relaxed text-foreground">
         {value}
       </dd>
     </div>
