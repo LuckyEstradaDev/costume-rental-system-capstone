@@ -117,7 +117,7 @@ export function SearchSelect({
                   setOpen(false);
                 }}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground",
+                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted hover:text-foreground",
                   option.value === value && "bg-accent/60",
                 )}
               >

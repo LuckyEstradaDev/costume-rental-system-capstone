@@ -74,7 +74,7 @@ export function PaymentTypeSelector({
         />
         <span className="min-w-0">
           <span className="block text-base font-semibold text-foreground leading-relaxed">
-            Cash on hand
+            Cash
           </span>
           <span className="mt-0.5 block text-base text-muted-foreground leading-relaxed">
             {isReservationPayment

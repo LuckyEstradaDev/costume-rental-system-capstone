@@ -40,9 +40,11 @@ export function NotFoundView({
       </div>
 
       <div className="max-w-lg space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">
-          {code}
-        </p>
+        {code && (
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">
+            {code}
+          </p>
+        )}
         <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           {title}
         </h1>

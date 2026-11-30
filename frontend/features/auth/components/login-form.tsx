@@ -123,9 +123,9 @@ export function LoginForm({
                 <Button
                   type="submit"
                   className="h-10 w-full"
-                  disabled={isLoading}
+                  loading={isLoading}
                 >
-                  {isLoading ? "Logging in…" : "Login"}
+                  Login
                 </Button>
               </Field>
             </FieldGroup>

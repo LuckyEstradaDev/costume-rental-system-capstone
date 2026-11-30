@@ -34,9 +34,9 @@ export function StepIndicator({currentStep}: {currentStep: WizardStep}) {
                 className={cn(
                   "flex size-9 items-center justify-center rounded-full border-2 text-base font-semibold transition-colors",
                   isCompleted &&
-                    "border-secondary bg-secondary text-primary",
+                    "border-primary bg-primary text-primary-foreground",
                   isActive &&
-                    "border-secondary bg-secondary text-secondary-foreground",
+                    "border-primary bg-primary text-primary-foreground",
                   isFuture &&
                     "border-border bg-background text-muted-foreground",
                 )}
@@ -46,8 +46,8 @@ export function StepIndicator({currentStep}: {currentStep: WizardStep}) {
               <span
                 className={cn(
                   "text-base font-medium",
-                  isActive && "text-secondary",
-                  isCompleted && "text-secondary",
+                  isActive && "text-foreground",
+                  isCompleted && "text-foreground",
                   isFuture && "text-muted-foreground",
                 )}
               >
@@ -57,8 +57,8 @@ export function StepIndicator({currentStep}: {currentStep: WizardStep}) {
             {index < STEPS.length - 1 && (
               <div
                 className={cn(
-                  "mx-2 mb-5 h-0.5 w-12 sm:w-20",
-                  index < activeIndex ? "bg-secondary" : "bg-border",
+                  "mx-1 mb-5 h-0.5 w-[clamp(0.5rem,4vw,3rem)] sm:mx-2 sm:w-20",
+                  index < activeIndex ? "bg-primary" : "bg-border",
                 )}
               />
             )}

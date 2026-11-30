@@ -23,6 +23,9 @@ export interface IOrder {
 
   status: OrderStatus;
 
+  readyAt?: Date;
+  receivedAt?: Date;
+
   refundRequested?: boolean;
   cancelledAt?: Date;
   cancelledFrom?: OrderStatus;

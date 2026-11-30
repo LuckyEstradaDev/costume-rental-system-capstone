@@ -51,6 +51,9 @@ const orderSchema = new mongoose.Schema(
       default: "pending",
     },
 
+    readyAt: Date,
+    receivedAt: Date,
+
     refundRequested: {
       type: Boolean,
       default: false,

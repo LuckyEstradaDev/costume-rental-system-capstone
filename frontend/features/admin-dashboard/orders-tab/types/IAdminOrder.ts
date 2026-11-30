@@ -34,6 +34,8 @@ export interface AdminOrderItem {
   refundRequested?: boolean;
   exchanges?: import("@/features/user-dashboard/orders/components/PurchaseExchanges").PurchaseExchange[];
   refund?: {amount: number; reservationRefundDeadline?: string};
+  readyAt?: string;
+  receivedAt?: string;
   cancelledAt?: string;
   cancelledFrom?: AdminOrderStatus;
   notes?: string;

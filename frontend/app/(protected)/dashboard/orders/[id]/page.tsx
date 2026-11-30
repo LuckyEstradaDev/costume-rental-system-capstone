@@ -3,15 +3,15 @@
 import Link from "next/link";
 import {useParams, useRouter} from "next/navigation";
 import {motion} from "framer-motion";
-import {ChevronLeft, CreditCard, XCircle} from "lucide-react";
+import {isAxiosError} from "axios";
+import {ArrowLeft, ChevronLeft, CreditCard, SearchX, XCircle} from "lucide-react";
 import {fadeInUp} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
 import {cn} from "@/lib/utils";
 import {CancellationPolicy} from "@/features/user-dashboard/cart/components/CancellationPolicy";
 import {OrderDetails} from "@/features/user-dashboard/orders/components/OrderDetails";
-import {OrderStatusBadge} from "@/features/user-dashboard/orders/components/OrderStatusBadge";
-import {PurchaseExchanges} from "@/features/user-dashboard/orders/components/PurchaseExchanges";
+import {canExchangeUnit, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
 import {
   cancelOrderService,
   fetchOrderByIdService,
@@ -26,7 +26,7 @@ import {
   getRemainingBalance,
 } from "@/lib/formatters";
 import {isOrderReference, normalizeReference} from "@/lib/reference-path";
-import {NotFoundView} from "@/features/reusable/NotFoundView";
+import {EmptyState} from "@/components/ui/empty-state";
 import type {UserOrderDetails} from "@/features/user-dashboard/orders/services/orderService";
 import {serverErrorMessage} from "@/features/auth/services/authService";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
@@ -35,7 +35,7 @@ import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages
 import {Alert, useNotification} from "@/components/ui/alert";
 
 const PAYABLE_METHODS = [...ONLINE_PAYMENT_METHODS, "online"];
-const orderCanvas = "min-w-0 space-y-8 md:space-y-12";
+const orderCanvas = "min-w-0 space-y-6";
 
 export default function OrderDetailsPage() {
   const router = useRouter();
@@ -49,6 +49,7 @@ export default function OrderDetailsPage() {
 
   const {
     data: order = null,
+    error,
     isLoading,
     isError,
     fetchStatus,
@@ -163,7 +164,11 @@ export default function OrderDetailsPage() {
         : undefined;
   const fullyPaid = order?.payment?.status === "paid" || Boolean(order?.payment?.paidAt);
   const showRefundAction = order?.status === "cancelled" && !fullyPaid && !refundOutcome;
-  const showActionBar = canPayNow || canCancel || showRefundAction;
+  const exchangeItemIndex = order?.type === "purchase"
+    ? order.items.findIndex((_, index) => canExchangeUnit(order, index))
+    : -1;
+  const showExchangeAction = exchangeItemIndex >= 0;
+  const showActionBar = canPayNow || canCancel || showRefundAction || showExchangeAction;
   const refundWindowExpired = refund?.eligibility === "reservation-window-expired";
   const paidReservationOnly =
     order?.payment?.status !== "paid" &&
@@ -184,15 +189,20 @@ export default function OrderDetailsPage() {
   // The package a package order belongs to is resolved from the package list.
   const {data: packages = []} = usePackages();
 
+  const backToOrdersAction = (
+    <Button asChild variant="outline">
+      <Link href="/dashboard/orders">
+        <ArrowLeft className="size-4" aria-hidden />
+        Back to orders
+      </Link>
+    </Button>
+  );
+
   if (!isValidOrderReference) {
     return (
-      <div className="space-y-8 md:space-y-12">
-        <BackToOrdersButton />
-        <NotFoundView
-          open
-          title="Order not found"
-          description="This order reference is invalid or no longer available. Use the reference from your orders list."
-        />
+      <div>
+        {backToOrdersAction}
+        <EmptyState icon={SearchX} title="Order not found" />
       </div>
     );
   }
@@ -208,17 +218,9 @@ export default function OrderDetailsPage() {
 
   if (!order) {
     return (
-      <div className="space-y-8 md:space-y-12">
-        <BackToOrdersButton />
-        <NotFoundView
-          open
-          title={isError ? "Unable to load order" : "Order not found"}
-          description={
-            isError
-              ? "We could not load this order right now. Return to your orders and try again."
-              : "The order or rent record does not exist in your orders."
-          }
-        />
+      <div>
+        {backToOrdersAction}
+        <EmptyState icon={SearchX} title={isError && (!isAxiosError(error) || error.response?.status !== 404) ? "Unable to load order" : "Order not found"} />
       </div>
     );
   }
@@ -232,19 +234,13 @@ export default function OrderDetailsPage() {
           variants={fadeInUp}
           initial="hidden"
           animate="visible"
-          className={cn(
-            "flex flex-wrap items-center justify-between gap-4",
-            order.type === "rent"
-              ? "rounded-lg bg-primary text-white px-5 py-6 pmd:px-6"
-              : "text-primary",
-          )}
+          className="rounded-lg bg-primary px-5 py-6 text-primary-foreground md:px-6"
         >
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="break-all text-2xl font-semibold sm:text-3xl">
                 {order.referenceID}
               </h1>
-              <OrderStatusBadge status={order.status} type={order.type} />
             </div>
           </div>
         </motion.div>
@@ -260,9 +256,8 @@ export default function OrderDetailsPage() {
           <Alert id="refund-availability" title={refundStatusMessage} variant="info" />
         )
       )}
-      {order.type === "purchase" && <PurchaseExchanges order={order} />}
       {order.status === "overdue" && (
-        <section className="min-w-0">
+        <section className="min-w-0 rounded-lg border border-border/50 bg-background p-5 md:p-6">
           <p className="text-base text-destructive leading-relaxed">
             This rent is overdue. Please return the outfit as soon as possible
             and settle your late return fee of{" "}
@@ -276,7 +271,7 @@ export default function OrderDetailsPage() {
           reservationPaid) &&
         order.payment?.status === "pending" &&
         order.status !== "cancelled" && (
-          <p className="text-base leading-relaxed text-secondary">
+          <p className="rounded-lg border border-border/50 bg-background p-5 text-base leading-relaxed text-foreground md:p-6">
             {reservation.status === "pending"
               ? `Pay the ${formatCurrency(reservationAmount)} reservation fee in cash within 24 hours of placing your order. The remaining ${formatCurrency(remainingBalance)} is due at pickup.`
               : reservationPaid
@@ -321,6 +316,8 @@ export default function OrderDetailsPage() {
 
       <OrderDetails
         item={order}
+        customerName={[user?.firstName, user?.lastName].filter(Boolean).join(" ")}
+        customerAddress={user?.address}
         packages={packages}
         reviews={userReviews.filter((review) => {
           return review.orderID === order._id;
@@ -369,12 +366,18 @@ export default function OrderDetailsPage() {
                   type="button"
                   size="lg"
                   className="h-11 w-full px-5 text-[0.95rem] sm:w-auto"
-                  disabled={refundRequest.isPending || !canRequestRefund}
+                  loading={refundRequest.isPending}
+                  disabled={!canRequestRefund}
                   aria-describedby={refundWindowExpired || refundStatusMessage ? "refund-availability" : undefined}
                 >
-                  {refundRequest.isPending ? "Sending request…" : "Request refund"}
+                  Request refund
                 </Button>
               </AlertDialogComponent>
+            )}
+            {showExchangeAction && (
+              <Button asChild size="lg" className="h-11 flex-1 px-3 text-[0.95rem] sm:flex-none sm:px-5">
+                <Link href={exchangePath(orderId, exchangeItemIndex)}>Request exchange</Link>
+              </Button>
             )}
             {canPayNow && (
               <AlertDialogComponent
@@ -409,23 +412,23 @@ function BackToOrdersButton() {
 
 function LoadingSkeleton() {
   return (
-    <div className="space-y-8 md:space-y-12" role="status" aria-label="Loading order details">
+    <div className="space-y-6" role="status" aria-label="Loading order details">
       <div className="flex flex-wrap justify-between gap-4">
         <div className="space-y-2">
           <Skeleton className="h-4 w-24 bg-muted" />
           <Skeleton className="h-8 w-40 bg-muted" />
         </div>
       </div>
-      <section className="min-w-0 space-y-4">
+      <section className="min-w-0 space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
         <Skeleton className="h-6 w-36" />
         <Skeleton className="h-12 w-full" />
       </section>
-      <section className="min-w-0 space-y-4">
+      <section className="min-w-0 space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
         <Skeleton className="h-6 w-36" />
         <Skeleton className="h-14 w-full" />
         <Skeleton className="h-14 w-full" />
       </section>
-      <section className="min-w-0 space-y-4">
+      <section className="min-w-0 space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
         <Skeleton className="h-6 w-40" />
         {Array.from({length: 4}, (_, field) => (
           <Skeleton key={field} className="h-10 w-full" />

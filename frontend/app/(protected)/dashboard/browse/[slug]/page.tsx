@@ -11,8 +11,8 @@ import {isAxiosError} from "axios";
 import {useRouter, useParams} from "next/navigation";
 import {motion} from "framer-motion";
 import {Portal} from "radix-ui";
-import {ChevronLeft, MapPin, MessageSquare, ScanFace, Star} from "lucide-react";
-import {CalendarBlankIcon, ShoppingBagIcon} from "@phosphor-icons/react/ssr";
+import {Archive, ChevronLeft, FileText, Layers, MapPin, MessageSquare, Palette, Ruler, ScanFace, Shirt, SlidersHorizontal, Star} from "lucide-react";
+import {ProductPricePanel} from "@/features/user-dashboard/browse-tab/components/ProductPricePanel";
 
 import {Reveal, staggerContainer, staggerItem} from "@/components/motion";
 
@@ -124,13 +124,13 @@ function ReviewItem({review}: {review: IReview}) {
 
             <div className="flex shrink-0 items-center gap-1.5">
               <StarRating value={review.stars} />
-              <span className="text-base font-medium tabular-nums text-secondary">
+              <span className="text-base font-medium tabular-nums text-foreground">
                 {review.stars}
               </span>
             </div>
           </div>
 
-          <p className="mt-3 whitespace-pre-wrap break-words text-base leading-relaxed text-secondary">
+          <p className="mt-3 whitespace-pre-wrap break-words text-base leading-relaxed text-foreground">
             {review.comment || (
               <span className="text-muted-foreground italic">
                 No written comment.
@@ -172,7 +172,7 @@ function ReviewsSection({reviews, isLoading}: {reviews: IReview[]; isLoading: bo
         {total > 0 && (
           <div className="mt-6 grid gap-5 pb-6 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-10">
             <div className="flex flex-col items-center justify-center gap-1.5">
-              <span className="text-3xl font-semibold tabular-nums text-secondary">
+              <span className="text-3xl font-semibold tabular-nums text-foreground">
                 {average.toFixed(1).replace(/\.0$/, "")}
               </span>
               <StarRating value={average} size="md" />
@@ -312,9 +312,18 @@ export default function BrowseOutfitPage() {
       await api.post("/api/users/orders/details/" + exchange.orderId + "/exchanges", {
         itemIndex: exchange.itemIndex, outfitId: outfitID, variantId: activeVariant._id, size: activeSize,
       });
-      router.replace("/dashboard/orders/" + exchange.orderId);
-      void queryClient.invalidateQueries({queryKey: ["user-order", exchange.orderId]});
-      void queryClient.invalidateQueries({queryKey: ["exchange-order"]});
+      const hasMoreToPick = exchange.picked + 1 < exchange.quantity;
+      await Promise.all([
+        queryClient.invalidateQueries({queryKey: ["user-order", exchange.orderId]}),
+        queryClient.invalidateQueries({
+          queryKey: ["exchange-order", user?._id, exchange.orderId],
+          // The last selection closes this picker. Keep its current data until navigation.
+          refetchType: hasMoreToPick ? "active" : "none",
+        }),
+      ]);
+      router.replace(hasMoreToPick
+        ? exchangePath(exchange.orderId, exchange.itemIndex)
+        : "/dashboard/orders/" + exchange.orderId);
       notify({title: "Exchange requested", description: "Staff will review your selection.", variant: "success"});
     } catch (error) {
       notify({title: "Exchange request failed", description: isAxiosError(error) ? error.response?.data?.message ?? "Try again." : "Try again.", variant: "error"});
@@ -398,7 +407,6 @@ export default function BrowseOutfitPage() {
   if (!isValidOutfitIdentifier) {
     return (
       <NotFoundView
-        open
         title="Outfit not found"
         description="This outfit reference is invalid or no longer available. Browse the collection to find another outfit."
       />
@@ -410,7 +418,6 @@ export default function BrowseOutfitPage() {
   if (!currentOutfit || (exchange && !matchesExchange(currentOutfit, exchange))) {
     return (
       <NotFoundView
-        open
         title="Outfit not found"
         description="This outfit may have been removed or is no longer available."
       />
@@ -491,7 +498,7 @@ export default function BrowseOutfitPage() {
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-base text-muted-foreground">
       <span className="inline-flex items-center gap-1.5">
         <StarRating value={averageRating ?? 0} size="sm" />
-        <span className="font-medium tabular-nums text-secondary">
+        <span className="font-medium tabular-nums text-foreground">
           {averageRating !== null ? averageRating.toFixed(1).replace(/\.0$/, "") : "0"}
         </span>
       </span>
@@ -509,42 +516,17 @@ export default function BrowseOutfitPage() {
   );
 
   const priceBlock = (
-    <dl className="flex flex-col divide-y divide-secondary-foreground/20 rounded-lg bg-secondary sm:flex-row sm:divide-x sm:divide-y-0">
-      {!exchange && currentOutfit?.rentalPrice ? (
-        <div className="relative min-w-0 flex-1 space-y-2 overflow-hidden py-5 pl-20 pr-3">
-          <CalendarBlankIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-2 left-3 h-[calc(100%-1rem)] w-14 text-secondary-foreground"
-            weight="fill"
-          />
-          <dt className="text-[21px] font-semibold leading-tight text-white">Rental</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-white">
-            {formatPrice(currentOutfit.rentalPrice)}
-          </dd>
-        </div>
-      ) : null}
-
-      {currentOutfit?.price ? (
-        <div className="relative min-w-0 flex-1 space-y-2 overflow-hidden py-5 pl-20 pr-3">
-          <ShoppingBagIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-2 left-3 h-[calc(100%-1rem)] w-14 text-secondary-foreground"
-            weight="fill"
-          />
-          <dt className="text-[21px] font-semibold leading-tight text-white">Purchase</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-white">
-            {formatPrice(currentOutfit.price)}
-          </dd>
-        </div>
-      ) : null}
-    </dl>
+    <ProductPricePanel
+      rental={!exchange && currentOutfit?.rentalPrice ? formatPrice(currentOutfit.rentalPrice) : undefined}
+      purchase={currentOutfit?.price ? formatPrice(currentOutfit.price) : undefined}
+    />
   );
 
   const exchangeDifference = exchange ? (Math.round(Number(currentOutfit.price) * 100) - Math.round(exchange.originalPrice * 100)) / 100 : 0;
 
   const colorsBlock = (
     <div className="space-y-3">
-      <p className="text-base font-semibold text-primary">Color</p>
+      <p className="flex items-center gap-2 text-base font-semibold text-primary"><Palette aria-hidden className="size-4 text-muted-foreground" /> Color</p>
       {hasVariants ? (
         <div className="flex flex-wrap gap-2">
           {variants.map((variant) => {
@@ -581,7 +563,7 @@ export default function BrowseOutfitPage() {
   const sizesBlock = (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-base font-semibold text-primary">Size</p>
+        <p className="flex items-center gap-2 text-base font-semibold text-primary"><Ruler aria-hidden className="size-4 text-muted-foreground" /> Size</p>
         <OutfitSizeChartSidebar key={outfitReference} variants={variants} activeSize={activeSize} />
       </div>
       {activeVariantSizes.length === 0 ? (
@@ -601,14 +583,14 @@ export default function BrowseOutfitPage() {
                 aria-label={`Size ${sizeLabel}${isAvailable ? "" : ", sold out"}`}
                 aria-pressed={isSelected && isAvailable}
                 className={`size-12 rounded-lg border-[3px] text-sm font-semibold transition-all duration-200 ${
-                  isAvailable ? "cursor-pointer border-secondary hover:bg-secondary hover:text-white active:scale-95" : "cursor-not-allowed border-border"
+                  isAvailable ? "cursor-pointer border-primary active:scale-95" : "cursor-not-allowed border-border"
                 } ${
                   isSelected && isAvailable
-                    ? "bg-secondary text-secondary-foreground"
+                    ? "bg-primary text-primary-foreground hover:bg-primary-hover"
                     : ""
                 } ${
                   !isSelected && isAvailable
-                      ? "bg-background text-secondary hover:-translate-y-0.5"
+                      ? "bg-background text-foreground hover:bg-muted hover:-translate-y-0.5"
                     : ""
                 } ${!isAvailable ? "bg-muted/50 text-muted-foreground" : ""}`}
               >
@@ -624,7 +606,7 @@ export default function BrowseOutfitPage() {
   const stockBlock = (
     <div className="space-y-1">
       <p className="text-base font-semibold text-primary">Stock availability</p>
-      <p className="text-base font-medium text-secondary">
+      <p className="text-base font-medium text-foreground">
         {activeSizeStock && activeSizeStock > 0 ? `${activeSizeStock} piece(s) available` : "Not available"}
       </p>
     </div>
@@ -634,8 +616,8 @@ export default function BrowseOutfitPage() {
 
   const descriptionBlock = (
     <div className="space-y-4">
-      <h2 className="text-xl font-semibold text-primary md:text-2xl">Product description</h2>
-      <p className="max-w-3xl text-base leading-relaxed text-secondary">
+      <h2 className="flex items-center gap-2 text-xl font-semibold text-primary md:text-2xl"><FileText aria-hidden className="size-5 text-muted-foreground" /> Product description</h2>
+      <p className="max-w-3xl text-base leading-relaxed text-foreground">
         {currentOutfit?.description || "No description available yet."}
       </p>
     </div>
@@ -643,32 +625,32 @@ export default function BrowseOutfitPage() {
 
   const specBlock = (
     <div className="space-y-4">
-      <h2 className="text-xl font-semibold text-primary md:text-2xl">Product specifications</h2>
+      <h2 className="flex items-center gap-2 text-xl font-semibold text-primary md:text-2xl"><SlidersHorizontal aria-hidden className="size-5 text-muted-foreground" /> Product specifications</h2>
       <dl className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4">
-          <dt className="text-base text-muted-foreground">Category</dt>
-          <dd className="text-base font-medium text-secondary">
+          <dt className="flex items-center gap-2 text-base text-muted-foreground"><Layers aria-hidden className="size-4 shrink-0" /> Category</dt>
+          <dd className="text-base font-medium text-foreground">
             {currentOutfit?.category || "Not specified"}
           </dd>
         </div>
         {branchLabel && (
           <div className="flex items-center justify-between gap-4">
-            <dt className="text-base text-muted-foreground">Branch</dt>
-            <dd className="text-base font-medium text-secondary">
+            <dt className="flex items-center gap-2 text-base text-muted-foreground"><MapPin aria-hidden className="size-4 shrink-0" /> Branch</dt>
+            <dd className="text-base font-medium text-foreground">
               {branchLabel}
             </dd>
           </div>
         )}
         <div className="flex items-center justify-between gap-4">
-          <dt className="text-base text-muted-foreground">Total stock</dt>
-          <dd className="text-base font-medium text-secondary">
+          <dt className="flex items-center gap-2 text-base text-muted-foreground"><Archive aria-hidden className="size-4 shrink-0" /> Total stock</dt>
+          <dd className="text-base font-medium text-foreground">
             {totalStock > 0 ? totalStock : "Not available"}
           </dd>
         </div>
         {currentOutfit?.fabricType && (
           <div className="flex items-center justify-between gap-4">
-            <dt className="text-base text-muted-foreground">Material</dt>
-            <dd className="text-base font-medium text-secondary">{currentOutfit.fabricType}</dd>
+            <dt className="flex items-center gap-2 text-base text-muted-foreground"><Shirt aria-hidden className="size-4 shrink-0" /> Material</dt>
+            <dd className="text-base font-medium text-foreground">{currentOutfit.fabricType}</dd>
           </div>
         )}
       </dl>
@@ -718,17 +700,18 @@ export default function BrowseOutfitPage() {
                 className="min-w-0 flex-1 cursor-pointer whitespace-nowrap sm:flex-none sm:px-6"
                 onClick={() => setARDisplay(true)}
               >
-                <ScanFace aria-hidden className="size-5 text-secondary" />
+                <ScanFace aria-hidden className="size-5 text-foreground" />
                 Try in AR
               </Button>
             )}
             <Button
               className="min-w-0 flex-1 cursor-pointer whitespace-nowrap sm:flex-none sm:px-6"
               size="lg"
-              disabled={!canAddToCart || loading}
+              loading={loading}
+              disabled={!canAddToCart}
               onClick={exchange ? handlePick : handleAddToCart}
             >
-              {loading ? "Loading..." : exchange ? "Pick for exchange" : "Add to Cart"}
+              {exchange ? "Pick for exchange" : "Add to Cart"}
             </Button>
           </div>
         </div>

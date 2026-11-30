@@ -1,4 +1,4 @@
-import {METHOD_LABELS, ONLINE_PAYMENT_METHODS} from "@/features/user-dashboard/payment/types/IPaymongo";
+import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import Image from "next/image";
 import {useRouter} from "next/navigation";
 import {useMemo, useState} from "react";
@@ -210,9 +210,9 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
             <PopoverTrigger asChild>
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 size="sm"
-                className="h-9 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+                className="h-9 gap-2"
               >
                 <SlidersHorizontal className="size-3.5" />
                 Filters
@@ -324,7 +324,6 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
   };
 
   const paymentMethod = (order.payment?.method || order.paymentMethod)?.trim().toLowerCase();
-  const onlineMethod = ONLINE_PAYMENT_METHODS.find((method) => method === paymentMethod);
 
   return (
     <TableRow
@@ -375,7 +374,7 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
       <TableCell>
         <AdminOrderStatusBadge status={order.status} type={order.type} />
       </TableCell>
-      <TableCell>{onlineMethod ? METHOD_LABELS[onlineMethod] : formatStatusLabel(paymentMethod)}</TableCell>
+      <TableCell><PaymentMethodDisplay method={paymentMethod} /></TableCell>
       {showEventDate && <TableCell>{formatRentPeriod(order)}</TableCell>}
       <TableCell className="text-right font-semibold text-foreground tabular-nums">
         {formatCurrency(order.totalAmount)}

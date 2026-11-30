@@ -271,9 +271,10 @@ export function SignupForm({
             <Button
               type="submit"
               className="h-10 w-full"
-              disabled={isLoading || !acceptedTerms}
+              loading={isLoading}
+              disabled={!acceptedTerms}
             >
-              {isLoading ? "Creating account…" : "Create Account"}
+              Create Account
             </Button>
           </Field>
         </FieldGroup>

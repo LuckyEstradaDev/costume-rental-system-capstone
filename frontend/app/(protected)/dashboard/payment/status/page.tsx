@@ -25,7 +25,7 @@ import {
   resolvePaymentMethod,
 } from "@/features/user-dashboard/payment/components/PaymentDetailsPanel";
 import {TransactionSummaryCard} from "@/features/user-dashboard/payment/components/TransactionSummaryCard";
-import {METHOD_LABELS} from "@/features/user-dashboard/payment/types/IPaymongo";
+import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import {fetchOrderByIdService} from "@/features/user-dashboard/orders/services/orderService";
 import type {IOrder} from "@/features/user-dashboard/buy/types/IOrder";
 import type {IRent} from "@/features/user-dashboard/rent/types/IRent";
@@ -198,7 +198,6 @@ function PaymentStatusContent() {
     return (
       <Shell>
         <NotFoundView
-          open
           title="Order not found"
           description="This payment page needs a valid order reference. Return to your orders to continue."
           actions={
@@ -222,7 +221,6 @@ function PaymentStatusContent() {
     return (
       <Shell>
         <NotFoundView
-          open
           title="Order not found"
           description="This order may have been removed, or the payment link is out of date."
           actions={
@@ -666,11 +664,11 @@ function PendingPaymentPanel({
   if (resolved === "gcash" || resolved === "paymaya") {
     return (
       <section className="mx-auto w-full max-w-lg space-y-8 md:space-y-12">
-        <div className="flex flex-wrap items-end justify-between gap-4 text-secondary">
+        <div className="flex flex-wrap items-end justify-between gap-4 text-foreground">
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Test payment</p>
             <h1 className="text-xl font-semibold text-primary">{paymentTitle}</h1>
-            <p className="text-sm text-muted-foreground">Pay with {METHOD_LABELS[resolved]}</p>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">Pay with <PaymentMethodDisplay method={resolved} /></p>
           </div>
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">
@@ -704,7 +702,7 @@ function PendingPaymentPanel({
       <section className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 text-center">
         <div className="space-y-1">
           <h1 className="text-lg font-semibold text-primary">{paymentTitle}</h1>
-          <p className="text-sm text-muted-foreground">Pay with QR Ph</p>
+          <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">Pay with <PaymentMethodDisplay method="qrph" /></p>
           <p className="text-3xl font-semibold tabular-nums text-foreground">
             {formatCurrency(amount)}
           </p>
@@ -721,7 +719,7 @@ function PendingPaymentPanel({
             </div>
           </>
         ) : (
-          <Button type="button" size="lg" disabled={isProcessing} onClick={() => void handlePayment()}>
+          <Button type="button" size="lg" loading={isProcessing} onClick={() => void handlePayment()}>
             <QrCode aria-hidden="true" />
             Generate QR code
           </Button>
@@ -740,7 +738,7 @@ function PendingPaymentPanel({
     <div className="space-y-3">
       <div>
         <h2 className="text-lg font-semibold text-primary">{paymentTitle}</h2>
-        <p className="text-sm text-muted-foreground">Pay with {METHOD_LABELS[resolved]}</p>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">Pay with <PaymentMethodDisplay method={resolved} /></p>
       </div>
       {isReservation && !isBalancePayment && (
         <div className="text-base leading-relaxed">
@@ -770,7 +768,7 @@ function PendingPaymentPanel({
       <PaymentDetailsPanel method={method} values={paymentDetails} updateField={updateField} />
 
       <div className="flex justify-end">
-        <Button onClick={() => void handlePayment()} type="button" disabled={isProcessing}>
+        <Button onClick={() => void handlePayment()} type="button" loading={isProcessing}>
           <CreditCard className="size-4" />
           {isBalancePayment ? "Pay remaining balance" : isReservation ? "Pay reservation" : "Pay now"}
         </Button>

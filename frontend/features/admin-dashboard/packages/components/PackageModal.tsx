@@ -5,6 +5,7 @@ import {EmptyState} from "@/components/ui/empty-state";
 import Image from "next/image";
 import {motion, useReducedMotion} from "framer-motion";
 import {useEffect, useMemo, useRef, useState} from "react";
+import {isAxiosError} from "axios";
 import {
   ChevronDown,
   ChevronUp,
@@ -26,8 +27,8 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import ComboboxComponent from "@/components/Combobox";
-import type {IOutfit} from "../../inventory-tab/types/IOutfit";
-import {getOutfitBranchLabel} from "../../inventory-tab/constants/constants";
+import type {IOutfit, OutfitBranch} from "../../inventory-tab/types/IOutfit";
+import {getOutfitBranchLabel, OUTFIT_BRANCHES} from "../../inventory-tab/constants/constants";
 import {OutfitBranchBadge} from "@/features/reusable/OutfitBranchBadge";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {
@@ -80,6 +81,7 @@ export function PackageModal({
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [mode, setMode] = useState<"rental" | "purchase" | "both">("both");
+  const [branch, setBranch] = useState<OutfitBranch | "">("");
   const [images, setImages] = useState<ImageDraft[]>([]);
   const [existingImageUrls, setExistingImageUrls] = useState<string[]>([]);
   const [search, setSearch] = useState("");
@@ -140,6 +142,8 @@ export function PackageModal({
 
     setName(packageItem?.name ?? "");
     setMode(packageItem?.mode ?? "both");
+    setBranch(packageItem?.branch ?? "");
+    setSearch("");
     setExistingImageUrls(packageItem?.imageURL ?? []);
     setPackageItems(
       (packageItem?.items ?? []).map((item) => ({
@@ -159,6 +163,7 @@ export function PackageModal({
     () => ({
       name,
       mode,
+      branch,
       imageIds: images.map((image) => image.id),
       existingImageUrls,
       items: packageItems.map((item) => ({
@@ -171,6 +176,7 @@ export function PackageModal({
     [
       name,
       mode,
+      branch,
       images,
       existingImageUrls,
       packageItems,
@@ -181,6 +187,7 @@ export function PackageModal({
     () => ({
       name: packageItem?.name ?? "",
       mode: packageItem?.mode ?? ("both" as const),
+      branch: packageItem?.branch ?? "",
       imageIds: [] as string[],
       existingImageUrls: packageItem?.imageURL ?? [],
       items: (packageItem?.items ?? []).map((item) => ({
@@ -206,9 +213,11 @@ export function PackageModal({
   );
 
   const filteredOutfits = useMemo(() => {
+    if (!branch) return [];
+
     const normalizedSearch = search.trim().toLowerCase();
     return outfits.filter((outfit) => {
-      if (!outfit._id || selectedIds.has(outfit._id)) return false;
+      if (!outfit._id || outfit.branch !== branch || selectedIds.has(outfit._id)) return false;
       if (!normalizedSearch) return true;
 
       return [
@@ -220,7 +229,20 @@ export function PackageModal({
         .filter((field): field is string => Boolean(field))
         .some((field) => field.toLowerCase().includes(normalizedSearch));
     });
-  }, [outfits, search, selectedIds]);
+  }, [branch, outfits, search, selectedIds]);
+
+  const handleBranchChange = (label: string) => {
+    const nextBranch = OUTFIT_BRANCHES.find((option) => option.label === label)?.value;
+    if (!nextBranch || nextBranch === branch) return;
+
+    setBranch(nextBranch);
+    setSearch("");
+    setOpenOutfitSettings({});
+    setPackageItems((items) => items.filter((item) => {
+      const outfit = outfitsById.get(item._id);
+      return !outfit || outfit.branch === nextBranch;
+    }));
+  };
 
   const purchaseTotal = useMemo(
     () =>
@@ -283,7 +305,7 @@ export function PackageModal({
 
   const addOutfit = (outfit: IOutfit) => {
     const outfitId = outfit._id;
-    if (!outfitId) return;
+    if (!outfitId || !branch || outfit.branch !== branch) return;
     setPackageItems((currentItems) =>
       currentItems.some((item) => item._id === outfitId)
         ? currentItems
@@ -369,6 +391,14 @@ export function PackageModal({
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submittingRef.current || isSubmitting) return;
+    if (!branch || packageItems.some((item) => outfitsById.get(item._id)?.branch !== branch)) {
+      notify({
+        title: "Check the package branch",
+        description: "Choose a branch and include only outfits from that branch.",
+        variant: "error",
+      });
+      return;
+    }
 
     submittingRef.current = true;
     setIsSaving(true);
@@ -385,6 +415,7 @@ export function PackageModal({
       const packageData = {
         name,
         mode,
+        branch,
         imageURL: [...existingImageUrls, ...uploadedImageUrls],
         items: packageItems.map((item) => ({
           ...item,
@@ -404,7 +435,9 @@ export function PackageModal({
       console.error(error);
       notify({
         title: "Save failed",
-        description: "Unable to save the package. Please try again.",
+        description: isAxiosError<{message?: string}>(error)
+          ? error.response?.data?.message ?? "Unable to save the package. Please try again."
+          : "Unable to save the package. Please try again.",
         variant: "error",
       });
     } finally {
@@ -417,6 +450,7 @@ export function PackageModal({
     images.forEach((image) => URL.revokeObjectURL(image.previewUrl));
     setName("");
     setMode("both");
+    setBranch("");
     setImages([]);
     setExistingImageUrls([]);
     setSearch("");
@@ -474,6 +508,19 @@ export function PackageModal({
                   onChange={(event) => setName(event.target.value)}
                   placeholder="e.g. Royal Court Collection"
                 />
+                <div className="space-y-2">
+                  <Label htmlFor="package-branch">Branch (required)</Label>
+                  <ComboboxComponent
+                    id="package-branch"
+                    items={OUTFIT_BRANCHES.map((option) => option.label)}
+                    value={getOutfitBranchLabel(branch) ?? ""}
+                    placeholder="Select a branch"
+                    onChange={handleBranchChange}
+                  />
+                  <p className="text-base text-muted-foreground">
+                    Changing the branch removes outfits from other branches.
+                  </p>
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="package-mode">Package availability</Label>
                   <ComboboxComponent
@@ -615,6 +662,7 @@ export function PackageModal({
                 onValueChange={setSearch}
                 placeholder="Search"
                 aria-label="Search outfits"
+                disabled={!branch}
                 wrapperClassName="w-full sm:w-64"
               />
 
@@ -651,13 +699,13 @@ export function PackageModal({
                 ) : (
                   <EmptyState
                     icon={EmptyIcon}
-                    title={outfits.length ? "No available outfits match your search" : "No outfits are available yet"}
+                    title={!branch ? "Choose a branch to see outfits" : search.trim() ? "No outfits in this branch match your search" : "No outfits available to add from this branch"}
                     className="min-h-0 py-6"
                   />
                 )}
               </div>
 
-              <div className="space-y-2 pt-1">
+              <div className="space-y-2 pt-1" hidden={!branch}>
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-medium">
                     Selected outfits
@@ -849,7 +897,7 @@ export function PackageModal({
             >
               Cancel
             </Button>
-            <Button type="submit" className="gap-2" loading={isSubmitting}>
+            <Button type="submit" className="gap-2" loading={isSubmitting} disabled={!branch || !packageItems.length}>
               {!isSubmitting && <PackagePlus className="size-4" />}
               {isSubmitting
                 ? "Saving…"

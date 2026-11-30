@@ -79,9 +79,11 @@ export default function CustomerAccountPage() {
               description={customer.deactivated ? "Restore access to this customer account." : "Block sign-in and account access for this customer."}
               actionLabel={action}
               isLoading={statusMutation.isPending}
-              action={() => statusMutation.mutate(!customer.deactivated)}
+              action={async () => {
+                await statusMutation.mutateAsync(!customer.deactivated);
+              }}
             >
-              <Button type="button" variant={customer.deactivated ? "outline" : "destructive"} disabled={statusMutation.isPending}>
+              <Button type="button" variant={customer.deactivated ? "outline" : "destructive"} loading={statusMutation.isPending}>
                 {action} account
               </Button>
             </AlertDialogComponent>

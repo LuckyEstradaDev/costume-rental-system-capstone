@@ -78,6 +78,8 @@ const rentSchema = new mongoose.Schema(
       default: "pending",
     },
 
+    readyAt: Date,
+
     refundRequested: {
       type: Boolean,
       default: false,

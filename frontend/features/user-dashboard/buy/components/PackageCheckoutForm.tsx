@@ -162,15 +162,13 @@ export function PackageCheckoutForm({
             continueToPayment ? "Continue to payment" : "Place Package Order"
           }
         >
-          <Button type="button" size="lg" disabled={isSubmitting}>
+          <Button type="button" size="lg" loading={isSubmitting}>
             {continueToPayment ? (
               <CreditCard className="size-4" />
             ) : (
               <Package className="size-4" />
             )}
-            {isSubmitting
-              ? "Processing"
-              : continueToPayment
+            {continueToPayment
                 ? "Continue to payment"
                 : "Place Package Order"}
           </Button>

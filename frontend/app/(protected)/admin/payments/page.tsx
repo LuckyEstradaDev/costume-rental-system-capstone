@@ -1,5 +1,6 @@
 "use client";
 
+import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import type {ReactNode} from "react";
 import {ReceiptText, SlidersHorizontal, WalletCards} from "lucide-react";
 import {Bank, Hourglass} from "@/components/ui/stat-icons";
@@ -48,25 +49,6 @@ const PAYMENT_STATUS_OPTIONS = [
   {value: "refunded", label: formatStatusLabel("refunded")},
   {value: "failed", label: formatStatusLabel("failed")},
 ] as const;
-
-function formatPaymentMethod(method?: string | null) {
-  switch (method?.trim().toLowerCase()) {
-    case "qrph":
-    case "qr ph":
-      return "QRPH";
-    case "gcash":
-      return "Gcash";
-    case "paymaya":
-    case "maya":
-      return "Maya";
-    case "card":
-      return "Card";
-    case "cash":
-      return "Cash";
-    default:
-      return method ?? "Unknown";
-  }
-}
 
 function SectionHeading({children}: {children: ReactNode}) {
   return (
@@ -226,9 +208,9 @@ export default function PaymentsPage() {
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="default"
                   size="sm"
-                  className="h-9 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+                  className="h-9 gap-2"
                 >
                   <SlidersHorizontal className="size-4" />
                   Filters
@@ -293,7 +275,7 @@ export default function PaymentsPage() {
               {filteredPayments.map((payment) => (
                 <TableRow
                   key={payment._id}
-                  className="border-0 text-secondary transition-colors hover:bg-muted/40"
+                  className="border-0 text-foreground transition-colors hover:bg-muted/40"
                 >
                   <TableCell className="font-medium whitespace-nowrap text-foreground">
                     {payment.referenceID}
@@ -305,7 +287,7 @@ export default function PaymentsPage() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell>{formatPaymentMethod(payment.method)}</TableCell>
+                  <TableCell><PaymentMethodDisplay method={payment.method} /></TableCell>
                   <TableCell className="whitespace-nowrap">
                     {formatReadableDate(
                       payment.paidAt || payment.createdAt,

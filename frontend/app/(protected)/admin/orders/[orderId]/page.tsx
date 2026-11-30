@@ -1,10 +1,23 @@
 "use client";
 
+import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import {useState} from "react";
 import Image from "next/image";
 import {useParams, useRouter} from "next/navigation";
 import {
   ArrowLeft,
+  Banknote,
+  CalendarClock,
+  CalendarDays,
+  CircleCheck,
+  ClipboardList,
+  Clock3,
+  Coins,
+  CreditCard,
+  MapPin,
+  MessageSquare,
+  UserRound,
+  SearchX,
   CheckCircle2,
   Package,
   Pencil,
@@ -29,10 +42,9 @@ import {
   getRemainingBalance,
 } from "@/lib/formatters";
 import {isOrderReference, normalizeReference} from "@/lib/reference-path";
-import {NotFoundView} from "@/features/reusable/NotFoundView";
-import {OrderProgress} from "@/features/reusable/OrderProgress";
+import {EmptyState} from "@/components/ui/empty-state";
+import {getOrderProgressDates, OrderProgress} from "@/features/reusable/OrderProgress";
 import {OrderDetailField, OrderDetailPanel} from "@/features/reusable/OrderDetailPanel";
-import {OrderCancellationAndRefund} from "@/features/reusable/OrderCancellationAndRefund";
 import {formatAddress} from "@/features/address/utils/formatAddress";
 import {AdminOrderStatusBadge} from "@/features/admin-dashboard/orders-tab/components/AdminOrderStatusBadge";
 import {PurchaseExchanges} from "@/features/user-dashboard/orders/components/PurchaseExchanges";
@@ -231,7 +243,6 @@ export default function AdminOrderDetailsPage() {
     data: order = null,
     isLoading,
     isError,
-    error,
   } = useQuery({
     queryKey: ["admin-order", orderId],
     queryFn: () => fetchAdminOrderByIdService(orderId),
@@ -462,11 +473,10 @@ export default function AdminOrderDetailsPage() {
 
   if (!isValidOrderReference) {
     return (
-      <NotFoundView
-        title="Order not found"
-        description="This order reference is invalid or no longer available. Use the reference from the orders list."
-        actions={backToOrdersAction}
-      />
+      <div>
+        {backToOrdersAction}
+        <EmptyState icon={SearchX} title="Order not found" />
+      </div>
     );
   }
 
@@ -476,16 +486,10 @@ export default function AdminOrderDetailsPage() {
 
   if (!order || isError) {
     return (
-      <NotFoundView
-        title="Order not found"
-        description={
-          errorMessage ||
-          (error
-            ? "Unable to load this order right now."
-            : "This order may have been removed, or the link is out of date.")
-        }
-        actions={backToOrdersAction}
-      />
+      <div>
+        {backToOrdersAction}
+        <EmptyState icon={SearchX} title={isError ? "Unable to load order" : "Order not found"} />
+      </div>
     );
   }
 
@@ -691,7 +695,6 @@ export default function AdminOrderDetailsPage() {
             <h1 className="break-all text-2xl font-semibold text-primary sm:text-3xl">
               {order.referenceID}
             </h1>
-            <AdminOrderStatusBadge status={order.status} type={order.type} />
           </div>
         </div>
       </div>
@@ -703,7 +706,7 @@ export default function AdminOrderDetailsPage() {
       )}
 
       <section className="overflow-hidden rounded-lg border border-border/50 bg-background">
-        <div className="bg-secondary px-5 py-6 text-white md:px-6">
+        <div className="bg-primary px-5 py-6 text-white md:px-6">
           {paymentReadiness.title !== "Order cancelled" && (
             <h2 className="text-3xl font-semibold md:text-4xl">{paymentReadiness.title}</h2>
           )}
@@ -717,16 +720,16 @@ export default function AdminOrderDetailsPage() {
 
       <section className="space-y-6 rounded-lg border border-border/50 bg-background p-5 md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-xl font-semibold text-primary md:text-2xl">
               Order progress
             </h2>
+            <AdminOrderStatusBadge status={order.status} type={order.type} />
           </div>
           {cancelAction && (
             <OrderActionButton action={cancelAction} isUpdating={isUpdating} />
           )}
         </div>
-        {order.type === "purchase" && <PurchaseExchanges order={order} staff />}
         <OrderProgress
           type={order.type}
           status={order.status}
@@ -741,17 +744,12 @@ export default function AdminOrderDetailsPage() {
             Boolean(reservation?.paidAt) ||
             (reservation?.method === "cash" && reservation.status === "approved")
           }
+          dates={getOrderProgressDates(order)}
           nowrap
         />
       </section>
 
-      {order.status === "cancelled" && (
-        <OrderCancellationAndRefund
-          cancelledAt={order.cancelledAt}
-          isRefunded={paymentStatus === "refunded"}
-          refundedAt={order.payment?.refundedAt ?? order.payment?.updatedAt}
-        />
-      )}
+      {order.type === "purchase" && <PurchaseExchanges order={order} staff />}
 
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
         <section className="col-span-full rounded-lg border border-border/50 bg-background p-5 md:p-6">
@@ -785,7 +783,7 @@ export default function AdminOrderDetailsPage() {
               )}
             </table>
           </div>
-          <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-secondary">
+          <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-foreground">
             {recordedReservationPayment && (
               <>
                 <div className="flex items-center justify-between gap-4">
@@ -806,57 +804,48 @@ export default function AdminOrderDetailsPage() {
         </section>
 
         <OrderDetailPanel title="Customer details" singleColumn>
-          <OrderDetailField label="Customer" value={getCustomerName(order)} />
-          <OrderDetailField label="Customer address" value={formatAddress(order.address ?? order.user?.address) || "Not provided"} />
+          <OrderDetailField icon={UserRound} label="Customer" value={getCustomerName(order)} />
+          <OrderDetailField icon={MapPin} label="Customer address" value={formatAddress(order.address ?? order.user?.address) || "Not provided"} />
           <OrderDetailField
-            label="Customer notes"
+            icon={MessageSquare} label="Customer notes"
             value={order.notes?.trim() || "No notes provided"}
           />
         </OrderDetailPanel>
 
         <OrderDetailPanel title="Transaction details" singleColumn>
-          <OrderDetailField label="Order type" value={isRent ? "Rental" : "Purchase"} />
-          <OrderDetailField label="Order placed" value={formatReadableDateTime(order.createdAt)} />
-          <OrderDetailField label="Payment method" value={formatStatusLabel(finalPaymentMethod)} />
+          <OrderDetailField icon={ClipboardList} label="Order type" value={isRent ? "Rental" : "Purchase"} />
+          <OrderDetailField icon={CreditCard} label="Payment method" value={<PaymentMethodDisplay method={finalPaymentMethod ?? order.paymentMethod} />} />
           {(paymentStatus === "refunded" ||
             (paymentReadiness.title !== "Payment complete" && paymentReadiness.title !== "Payment pending")) && (
-              <OrderDetailField label="Payment status" value={<PaymentStatusBadge status={paymentStatus} />} />
+              <OrderDetailField icon={CircleCheck} label="Payment status" value={<PaymentStatusBadge status={paymentStatus} />} />
             )}
-          {order.payment?.paidAt && (
-            <OrderDetailField label="Paid at" value={formatReadableDateTime(order.payment.paidAt)} />
-          )}
           {order.payment?.cash !== undefined && (
-            <OrderDetailField label="Cash received" value={formatCurrency(order.payment.cash)} />
+            <OrderDetailField icon={Banknote} label="Cash received" value={formatCurrency(order.payment.cash)} />
           )}
           {order.payment?.change !== undefined && (
-            <OrderDetailField label="Change" value={formatCurrency(order.payment.change)} />
+            <OrderDetailField icon={Coins} label="Change" value={formatCurrency(order.payment.change)} />
           )}
         </OrderDetailPanel>
 
         {isRent && (
           <OrderDetailPanel title="Rental schedule" singleColumn className={!isReservation ? "col-span-full" : undefined}>
-            <OrderDetailField label="Event date" value={order.eventDate ? formatReadableDate(order.eventDate) : "Not set"} />
-            <OrderDetailField label="Pickup time" value={order.pickupTime ? formatReadableDateTime(order.pickupTime) : "Not picked up yet"} />
-            <OrderDetailField label="Due date" value={order.duedate ? formatReadableDateTime(order.duedate) : "Not available yet"} />
-            <OrderDetailField label="Return time" value={order.returnTime ? formatReadableDateTime(order.returnTime) : "Not returned yet"} />
+            <OrderDetailField icon={CalendarDays} label="Event date" value={order.eventDate ? formatReadableDate(order.eventDate) : "Not set"} />
+            <OrderDetailField icon={CalendarClock} label="Due date" value={order.duedate ? formatReadableDateTime(order.duedate) : "Not available yet"} />
           </OrderDetailPanel>
         )}
 
         {isReservation && (
           <OrderDetailPanel title="Reservation details" singleColumn className={!isRent ? "col-span-full" : undefined}>
-            <OrderDetailField label="Reservation method" value={formatStatusLabel(reservation?.method)} />
-            <OrderDetailField label="Reservation status" value={<PaymentStatusBadge status={reservation?.status} />} />
+            <OrderDetailField icon={CreditCard} label="Reservation method" value={<PaymentMethodDisplay method={reservation?.method} />} />
+            <OrderDetailField icon={CircleCheck} label="Reservation status" value={<PaymentStatusBadge status={reservation?.status} />} />
             {!isLegacyCashReservation && !recordedReservationPayment && (
-              <OrderDetailField label="Reservation fee" value={formatCurrency(reservationAmount)} />
+              <OrderDetailField icon={Banknote} label="Reservation fee" value={formatCurrency(reservationAmount)} />
             )}
             {reservation?.deadlineAt && (
-              <OrderDetailField label="Payment deadline" value={formatReadableDateTime(reservation.deadlineAt)} />
-            )}
-            {reservation?.paidAt && (
-              <OrderDetailField label="Paid at" value={formatReadableDateTime(reservation.paidAt)} />
+              <OrderDetailField icon={Clock3} label="Payment deadline" value={formatReadableDateTime(reservation.deadlineAt)} />
             )}
             {reservation?.refundableUntil && (
-              <OrderDetailField label="Recorded refund deadline" value={formatReadableDateTime(reservation.refundableUntil)} />
+              <OrderDetailField icon={Clock3} label="Recorded refund deadline" value={formatReadableDateTime(reservation.refundableUntil)} />
             )}
           </OrderDetailPanel>
         )}
@@ -881,7 +870,7 @@ export default function AdminOrderDetailsPage() {
                 <DepositSummary deposit={order.securityDeposit} />
               ) : (
                 <div>
-                  <p className="text-base font-medium text-secondary">
+                  <p className="text-base font-medium text-foreground">
                     Deposit not recorded
                   </p>
                   <p className="mt-1 text-base leading-relaxed text-muted-foreground">
@@ -959,16 +948,16 @@ function AdminOrderItemRow({item}: AdminOrderItemRowProps) {
               className="object-cover"
             />
           </div>
-          <span className="text-base font-semibold text-secondary">{item.name}</span>
+          <span className="text-base font-semibold text-foreground">{item.name}</span>
           <span className="text-sm text-muted-foreground">
             {[item.category, item.size, item.color].filter(Boolean).join(" · ")}
           </span>
         </div>
       </td>
-      <td className="px-4 py-2 text-right text-sm tabular-nums text-secondary">
+      <td className="px-4 py-2 text-right text-sm tabular-nums text-foreground">
         {item.quantity} × {formatCurrency(unitPrice)}
       </td>
-      <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-secondary">
+      <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-foreground">
         {formatCurrency(itemTotal)}
       </td>
     </tr>

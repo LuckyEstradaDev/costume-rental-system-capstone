@@ -238,10 +238,10 @@ function InventoryPageContent({
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="default"
                   size="sm"
                   aria-label="Filters"
-                  className="h-9 shrink-0 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+                  className="h-9 shrink-0 gap-2"
                 >
                   <SlidersHorizontal className="size-4" />
                   <span className="hidden sm:inline">Filters</span>
@@ -470,7 +470,7 @@ function InventoryErrorState({
           onRetry();
         }}
         loading={isRetrying}
-        className="mt-4 rounded-lg bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+        className="mt-4 rounded-lg bg-background"
       >
         {isRetrying ? "Retrying…" : "Try again"}
       </Button>

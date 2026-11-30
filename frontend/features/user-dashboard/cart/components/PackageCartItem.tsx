@@ -111,12 +111,12 @@ export function PackageItemRow({item, mode, priceMode}: PackageItemRowProps) {
 
       <div className="flex shrink-0 flex-col items-end gap-0.5 text-base font-medium text-foreground">
         {showRent ? (
-          <span className="inline-flex items-center gap-1 text-secondary">
+          <span className="inline-flex items-center gap-1 text-foreground">
             <CalendarClock className="size-3" />₱{rentalPrice * item.quantity}
           </span>
         ) : null}
         {showBuy ? (
-          <span className="inline-flex items-center gap-1 text-secondary">
+          <span className="inline-flex items-center gap-1 text-foreground">
             <CreditCard className="size-3" />₱{item.price * item.quantity}
           </span>
         ) : null}
@@ -277,7 +277,7 @@ export function PackageCartItem({
           <Button
             variant="ghost"
             size="sm"
-            className="cursor-pointer ml-1 size-8 rounded-md p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            className="cursor-pointer ml-1 size-8 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-destructive"
           >
             <Trash2 className="size-4" />
           </Button>

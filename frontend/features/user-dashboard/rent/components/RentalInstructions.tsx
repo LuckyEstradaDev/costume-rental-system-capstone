@@ -21,7 +21,7 @@ export function RentalInstructions() {
       description:
         <>
           A penalty applies when an outfit is returned after the agreed return date or time.
-          <strong className="mt-2 block text-base font-semibold text-secondary">
+          <strong className="mt-2 block text-base font-semibold text-foreground">
             Purchase price − rental price = overdue penalty
           </strong>
         </>,
@@ -32,7 +32,7 @@ export function RentalInstructions() {
       description:
         <>
           A penalty applies for damage beyond normal wear and tear.
-          <strong className="mt-2 block text-base font-semibold text-secondary">
+          <strong className="mt-2 block text-base font-semibold text-foreground">
             Purchase price − rental price = damage penalty
           </strong>
         </>,

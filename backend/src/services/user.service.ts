@@ -217,10 +217,14 @@ export const updateOrderOrRentStatusService = async (
 
     const updateData: {
       status: OrderStatus;
+      readyAt?: Date;
+      receivedAt?: Date;
       cancelledAt?: Date;
       cancelledFrom?: OrderStatus;
     } = {
       status,
+      ...(status === "ready" ? {readyAt: new Date()} : {}),
+      ...(status === "received" ? {receivedAt: new Date()} : {}),
       ...(status === "cancelled"
         ? {cancelledAt: new Date(), cancelledFrom: order.status}
         : {}),
@@ -305,6 +309,7 @@ export const updateOrderOrRentStatusService = async (
 
   const updateData: {
     status: RentStatus;
+    readyAt?: Date;
     cancelledAt?: Date;
     cancelledFrom?: RentStatus;
     pickupTime?: Date;
@@ -312,6 +317,7 @@ export const updateOrderOrRentStatusService = async (
     duedate?: Date;
   } = {
     status,
+    ...(status === "ready" ? {readyAt: new Date()} : {}),
     ...(status === "cancelled"
       ? {cancelledAt: new Date(), cancelledFrom: rent.status}
       : {}),

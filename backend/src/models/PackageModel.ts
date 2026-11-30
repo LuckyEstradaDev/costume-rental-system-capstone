@@ -13,6 +13,11 @@ const packageSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    branch: {
+      type: String,
+      enum: ["main", "stadium"],
+      required: true,
+    },
     imageURL: {
       type: [String],
       required: true,

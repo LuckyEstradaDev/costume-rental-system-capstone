@@ -1,9 +1,10 @@
 "use client";
 
+import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import Image from "next/image";
 import Link from "next/link";
 import {type ReactNode, useMemo} from "react";
-import {Pencil} from "lucide-react";
+import {Banknote, CalendarClock, CalendarDays, CircleCheck, Clock3, CreditCard, MapPin, MessageSquare, Pencil, UserRound} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {StatusBadge} from "@/components/ui/status-badge";
 import {
@@ -11,9 +12,10 @@ import {
   formatCurrency,
   formatReadableDate,
   formatReadableDateTime,
-  formatStatusLabel,
   getRemainingBalance,
 } from "@/lib/formatters";
+import {formatAddress} from "@/features/address/utils/formatAddress";
+import type {UserAddress} from "@/features/address/types";
 import {buildOutfitPath} from "@/lib/reference-path";
 import {getSafeOrderImageSrc} from "../utils/image";
 import {
@@ -26,9 +28,10 @@ import {ReviewModal} from "../../review/components/ReviewModal";
 import {StarRating} from "../../review/components/StarRating";
 import {IReview} from "../../review/types/IReview";
 import {IOrder} from "../../buy/types/IOrder";
-import {OrderProgress} from "@/features/reusable/OrderProgress";
+import {PurchaseExchanges} from "./PurchaseExchanges";
+import {OrderStatusBadge} from "./OrderStatusBadge";
+import {getOrderProgressDates, OrderProgress} from "@/features/reusable/OrderProgress";
 import {OrderDetailField, OrderDetailPanel} from "@/features/reusable/OrderDetailPanel";
-import {OrderCancellationAndRefund} from "@/features/reusable/OrderCancellationAndRefund";
 import {IRent} from "../../rent/types/IRent";
 
 const getOrderItemUnitPrice = (order: IRent | IOrder, orderItem: Snapshot) =>
@@ -37,15 +40,20 @@ const getOrderItemUnitPrice = (order: IRent | IOrder, orderItem: Snapshot) =>
 export function OrderDetails({
   item,
   packages,
+  customerName,
+  customerAddress,
   reviews = [],
   onReviewSaved,
 }: {
   item: IRent | IOrder;
   packages: PackageSource[];
+  customerName?: string;
+  customerAddress?: UserAddress | null;
   reviews?: IReview[];
   onReviewSaved?: () => void;
 }) {
   const canLeaveReview = item.status === "returned" || item.status === "received" || item.status === "exchanged";
+  const address = item.type === "rent" ? item.address ?? customerAddress : customerAddress;
   const resolved = useMemo(() => resolveOrderPackages(item, packages), [item, packages]);
   const packageGroups = groupItemsByPackage(item.items, resolved);
   const paymentStatus = item.payment?.status || (item.payment?.paidAt ? "paid" : "pending");
@@ -73,9 +81,12 @@ export function OrderDetails({
       : finalPaymentMethod;
 
   return (
-    <div className="min-w-0 space-y-8 md:space-y-12">
-      <section className="min-w-0">
-        <h2 className="mb-4 text-xl font-semibold text-primary md:text-2xl">Order progress</h2>
+    <div className="min-w-0 space-y-6">
+      <section className="min-w-0 rounded-lg border border-border/50 bg-background p-5 md:p-6">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <h2 className="text-xl font-semibold text-primary md:text-2xl">Order progress</h2>
+          <OrderStatusBadge status={item.status} type={item.type} />
+        </div>
         <OrderProgress
           type={item.type}
           status={item.status}
@@ -90,21 +101,15 @@ export function OrderDetails({
             Boolean(reservation?.paidAt) ||
             (reservation?.method === "cash" && reservation.status === "approved")
           }
+          dates={getOrderProgressDates(item)}
           nowrap
         />
       </section>
 
-      {item.status === "cancelled" && (
-        <OrderCancellationAndRefund
-          open
-          cancelledAt={item.cancelledAt}
-          isRefunded={item.payment?.status === "refunded"}
-          refundedAt={item.payment?.refundedAt ?? item.payment?.updatedAt}
-        />
-      )}
+      {item.type === "purchase" && <PurchaseExchanges order={item} />}
 
-      <div className="grid min-w-0 gap-8 md:gap-12 xl:grid-cols-2">
-        <section className="col-span-full min-w-0">
+      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
+        <section className="col-span-full min-w-0 rounded-lg border border-border/50 bg-background p-5 md:p-6">
           <h2 className="mb-4 text-xl font-semibold text-primary md:text-2xl">Order contents</h2>
           <div className="overflow-x-auto" role="region" aria-label="Order items" tabIndex={0}>
             <table className="w-full whitespace-nowrap text-left">
@@ -175,36 +180,33 @@ export function OrderDetails({
           </dl>
         </section>
 
-        <OrderDetailPanel open title="Transaction details" singleColumn className="col-span-full">
-          <OrderDetailField label="Order placed" value={formatReadableDateTime(item.createdAt)} />
-          <OrderDetailField label="Payment method" value={formatStatusLabel(finalPaymentMethod)} />
-          <OrderDetailField label="Payment status" value={<PaymentStatusBadge status={paymentStatus} />} />
-          {item.payment?.paidAt && (
-            <OrderDetailField label="Paid at" value={formatReadableDateTime(item.payment.paidAt)} />
-          )}
+        <OrderDetailPanel title="Customer details" singleColumn>
+          <OrderDetailField icon={UserRound} label="Customer" value={customerName || "Not provided"} />
+          <OrderDetailField icon={MapPin} label="Customer address" value={formatAddress(address) || "Not provided"} />
+          <OrderDetailField icon={MessageSquare} label="Customer notes" value={item.notes?.trim() || "No notes provided"} />
+        </OrderDetailPanel>
+
+        <OrderDetailPanel title="Transaction details" singleColumn>
+          <OrderDetailField icon={CreditCard} label="Payment method" value={<PaymentMethodDisplay method={finalPaymentMethod} />} />
+          <OrderDetailField icon={CircleCheck} label="Payment status" value={<PaymentStatusBadge status={paymentStatus} />} />
         </OrderDetailPanel>
 
         {item.type === "rent" && (
-          <OrderDetailPanel open title="Rental schedule" singleColumn className={!isReservation ? "col-span-full" : undefined}>
-            <OrderDetailField label="Event date" value={item.eventDate ? formatReadableDate(item.eventDate) : "Not set"} />
-            <OrderDetailField label="Pickup time" value={item.pickupTime ? formatReadableDateTime(item.pickupTime) : "Not picked up yet"} />
-            <OrderDetailField label="Due date" value={item.duedate ? formatReadableDateTime(item.duedate) : "Not available yet"} />
-            <OrderDetailField label="Return time" value={item.returnTime ? formatReadableDateTime(item.returnTime) : "Not returned yet"} />
+          <OrderDetailPanel title="Rental schedule" singleColumn className={!isReservation ? "col-span-full" : undefined}>
+            <OrderDetailField icon={CalendarDays} label="Event date" value={item.eventDate ? formatReadableDate(item.eventDate) : "Not set"} />
+            <OrderDetailField icon={CalendarClock} label="Due date" value={item.duedate ? formatReadableDateTime(item.duedate) : "Not available yet"} />
           </OrderDetailPanel>
         )}
 
         {isReservation && (
-          <OrderDetailPanel open title="Reservation details" singleColumn className={item.type !== "rent" ? "col-span-full" : undefined}>
-            <OrderDetailField label="Reservation method" value={formatStatusLabel(reservation?.method)} />
-            <OrderDetailField label="Reservation status" value={<PaymentStatusBadge status={reservation?.status} />} />
+          <OrderDetailPanel title="Reservation details" singleColumn className={item.type !== "rent" ? "col-span-full" : undefined}>
+            <OrderDetailField icon={CreditCard} label="Reservation method" value={<PaymentMethodDisplay method={reservation?.method} />} />
+            <OrderDetailField icon={CircleCheck} label="Reservation status" value={<PaymentStatusBadge status={reservation?.status} />} />
             {!isLegacyCashReservation && !recordedReservationPayment && (
-              <OrderDetailField label="Reservation fee" value={formatCurrency(reservationAmount)} />
+              <OrderDetailField icon={Banknote} label="Reservation fee" value={formatCurrency(reservationAmount)} />
             )}
             {reservation?.deadlineAt && (
-              <OrderDetailField label="Payment deadline" value={formatReadableDateTime(reservation.deadlineAt)} />
-            )}
-            {reservation?.paidAt && (
-              <OrderDetailField label="Paid at" value={formatReadableDateTime(reservation.paidAt)} />
+              <OrderDetailField icon={Clock3} label="Payment deadline" value={formatReadableDateTime(reservation.deadlineAt)} />
             )}
           </OrderDetailPanel>
         )}
