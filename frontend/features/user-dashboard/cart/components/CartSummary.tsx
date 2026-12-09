@@ -1,7 +1,7 @@
 "use client";
 
-import {AlertDialogComponent} from "@/components/AlertDialog";
 import {useRouter} from "next/navigation";
+import {isAxiosError} from "axios";
 import {Package, ShoppingBag, type LucideIcon} from "lucide-react";
 import {Alert, useNotification} from "@/components/ui/alert";
 import {Button} from "@/components/ui/button";
@@ -55,17 +55,16 @@ function SummaryMobileBar({
       <div className="px-1">
         <CheckoutModeSelector compact checkoutMode={checkoutMode} onCheckoutModeChange={onCheckoutModeChange} />
       </div>
-      <AlertDialogComponent
-        action={onProceedToCheckout}
-        title="Proceed to checkout?"
-        description="Continue to checkout with the items you selected."
-        actionLabel="Proceed to checkout"
+      <Button
+        type="button"
+        size="lg"
+        className="w-full"
+        disabled={checkoutDisabled}
+        onClick={onProceedToCheckout}
       >
-        <Button size="lg" className="w-full" disabled={checkoutDisabled}>
-          <CheckoutIcon className="size-4" />
-          Proceed to Checkout
-        </Button>
-      </AlertDialogComponent>
+        <CheckoutIcon className="size-4" />
+        Proceed to Checkout
+      </Button>
     </div>
   );
 }
@@ -90,15 +89,35 @@ export function SingleOutfitSummary({items, checkoutMode, onCheckoutModeChange}:
     }
 
     for (const item of items) {
-      const data = await fetchOutfitById(item.outfitId);
+      let data;
+      try {
+        data = await fetchOutfitById(item.outfitId);
+      } catch (error) {
+        const deleted = isAxiosError(error) && error.response?.status === 404;
+        notify({
+          title: deleted ? "Outfit unavailable" : "Checkout failed",
+          description: deleted
+            ? `“${item.name}” is no longer available. Remove it from your cart.`
+            : `Could not check availability for “${item.name}”. Try again.`,
+          variant: "error",
+        });
+        return;
+      }
 
-      const variant = data?.variants?.find((variant) => variant._id === item.variantId);
+      const variant = data.variants.find((variant) => variant._id === item.variantId);
 
       const size = variant?.sizes?.find((variantSize) => variantSize.size === item.size);
 
-      const stock = size?.stock ?? 0;
+      if (!size || variant?.color !== item.color) {
+        notify({
+          title: "Outfit updated",
+          description: `“${item.name}” was updated. Remove it from your cart and select it again from Browse.`,
+          variant: "error",
+        });
+        return;
+      }
 
-      if (item.quantity > stock) {
+      if (item.quantity > size.stock) {
         notify({
           title: "Checkout failed",
           description: "Insufficient stock.",

@@ -8,6 +8,7 @@ import {RentRepository} from "../repositories/RentRepository.js";
 import {NotificationRepository} from "../repositories/NotificationRepository.js";
 import {notificationBuilder} from "../utils/notificationBuilder.js";
 import {normalizeNotes} from "../utils/notes.js";
+import {validateCheckoutOutfits, validateCheckoutPackages} from "./checkoutAvailability.service.js";
 
 let rentRepo = new RentRepository();
 const notifRepo = new NotificationRepository();
@@ -29,6 +30,7 @@ const computeDueDate = (eventDate?: Date, rentalDays?: number) => {
 };
 
 export const createRentService = async (data: IRent, paymentData: IPayment) => {
+  await validateCheckoutOutfits(data.items, "rental");
   const rentalDays = data.rentalDays ?? RENTAL_RETURN_WINDOW_DAYS;
   const dueDate = data.duedate ?? computeDueDate(data.eventDate, rentalDays);
   const notes = normalizeNotes(data.notes);
@@ -58,7 +60,7 @@ export const updateRentByID = async (
   return rentRepo.findByIdAndUpdate(id, updateData);
 };
 
-export const packageRentService = (
+export const packageRentService = async (
   packageData: IPackageCart,
   paymentData: IPayment,
   rentalDays: number,
@@ -66,6 +68,7 @@ export const packageRentService = (
   address?: IUserAddressInterface,
   notes?: string,
 ) => {
+  await validateCheckoutPackages(packageData.packageItems, "rental");
   //flatten
   const items: Snapshot[] = packageData.packageItems.flatMap(
     (item) => item.items,
@@ -73,12 +76,7 @@ export const packageRentService = (
   //total amount
 
   const totalAmount = packageData.packageItems.reduce((total, packageItem) => {
-    const packageTotal =
-      packageItem.mode === "rental"
-        ? packageItem.rentalTotal
-        : packageItem.purchaseTotal;
-
-    return total + (packageTotal ?? 0);
+    return total + (packageItem.rentalTotal ?? 0);
   }, 0);
   //build rent
 

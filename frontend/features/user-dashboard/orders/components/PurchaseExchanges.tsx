@@ -1,6 +1,9 @@
+import {useId, useState} from "react";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {isAxiosError} from "axios";
+import {AlertDialogComponent} from "@/components/AlertDialog";
 import {Button} from "@/components/ui/button";
+import {Checkbox} from "@/components/ui/checkbox";
 import {Input} from "@/components/ui/input";
 import {api} from "@/lib/axios";
 import {formatCurrency, formatReadableDateTime} from "@/lib/formatters";
@@ -10,6 +13,10 @@ import {getColorValue} from "@/features/admin-dashboard/inventory-tab/constants/
 import {countPickedUnits} from "../exchangePicker";
 import {getSafeOrderImageSrc} from "../utils/image";
 import type {Snapshot} from "../../cart/types/ISnapshot";
+
+type ExchangeDecision =
+  | {decision: "complete"; restock: boolean; settlementCents: number}
+  | {decision: "decline"; reason: string};
 
 export interface PurchaseExchange {
   _id: string;
@@ -33,7 +40,7 @@ export function PurchaseExchanges({order, staff = false}: Props) {
   const client = useQueryClient();
   const exchanges = order.exchanges ?? [];
   const mutation = useMutation({
-    mutationFn: async ({id, body}: {id: string; body: Record<string, unknown>}) => {
+    mutationFn: async ({id, body}: {id: string; body: ExchangeDecision}) => {
       const path = `/api/users/orders/details/${order.referenceID}/exchanges`;
       await api.patch(`${path}/${id}`, body);
     },
@@ -49,9 +56,6 @@ export function PurchaseExchanges({order, staff = false}: Props) {
     {exchanges.map(entry => {
       const original = order.items[entry.itemIndex];
       const target = entry.replacement;
-      const pendingDecision = mutation.isPending && mutation.variables?.id === entry._id
-        ? mutation.variables.body.decision
-        : null;
       const picked = countPickedUnits(order, entry.itemIndex);
       const difference = entry.status === "requested" && original
         ? Math.round(target.price * 100) - Math.round(original.price * 100)
@@ -63,38 +67,119 @@ export function PurchaseExchanges({order, staff = false}: Props) {
           <ArrowRight aria-label="Exchanges to" className="ml-10 size-6 rotate-90 text-primary md:ml-0 md:rotate-0" />
           <ExchangeOutfit label="Replacement outfit" item={target} />
         </div>
-        <p className="text-base text-foreground">
-          {target.quantity} {target.quantity === 1 ? "unit" : "units"} in this request
-          {original && <> · {picked} of {original.quantity} replacements picked for this outfit</>}
-        </p>
-        <p className="text-muted-foreground">{formatReadableDateTime(entry.reviewedAt ?? entry.requestedAt)} {entry.reason}</p>
+        {original && original.quantity > 1 && (
+          <p className="text-base text-foreground">
+            Replacements selected for {picked} of {original.quantity} outfits.
+          </p>
+        )}
+        <p className="text-muted-foreground">{formatReadableDateTime(entry.reviewedAt ?? entry.requestedAt)}</p>
+        {entry.reason && <p>Reason for decline: {entry.reason}</p>}
         {difference !== undefined && <p>{difference === 0 ? "Even exchange" : entry.status === "requested"
-          ? (difference > 0 ? "Due from customer: " : "Due back to customer: ") + amount
+          ? (difference > 0 ? "Customer pays " : "Customer receives ") + amount
           : (difference > 0 ? "Collected: " : "Returned to customer: ") + amount}</p>}
-        {staff && entry.status === "requested" && <form className="space-y-2" onSubmit={event => {
-          event.preventDefault();
-          const values = new FormData(event.currentTarget);
-          const decision = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
-          mutation.mutate({id: entry._id, body: {decision, reason: values.get("reason"), restock: values.has("restock"), settlementCents: values.has("settled") ? difference : 0}});
-        }}>
-          {!!difference && <label className="flex items-center gap-2"><input name="settled" type="checkbox" required />
-            {difference > 0 ? "I collected " : "I returned "}{amount} in person</label>}
-          {order.status === "received" && <label className="flex items-center gap-2"><input name="restock" type="checkbox" />Return original unit to sellable stock</label>}
-          <Input name="reason" maxLength={500} aria-label="Reason for declining" placeholder="Reason if declining" />
-          <div className="flex flex-wrap gap-2">
-            <Button value="complete" loading={pendingDecision === "complete"} disabled={mutation.isPending || (order.status !== "cancelled" && order.status !== "received")}>
-              Confirm handover
-            </Button>
-            <Button variant="outline" formNoValidate value="decline" loading={pendingDecision === "decline"} disabled={mutation.isPending}>
-              Decline
-            </Button>
-          </div>
-          {order.status !== "received" && order.status !== "cancelled" && <p>Record pickup at handover before confirming the exchange.</p>}
-        </form>}
+        {entry.status === "requested" && original && difference !== undefined && difference !== 0 && (
+          <p className="text-muted-foreground">
+            The original outfit cost {formatCurrency(original.price)} and the replacement costs {formatCurrency(target.price)}.
+            {" "}{difference > 0 ? "The customer pays the difference." : "The customer gets the difference back."}
+          </p>
+        )}
+        {staff && entry.status === "requested" && (
+          <ExchangeReviewActions
+            orderStatus={order.status}
+            difference={difference}
+            amount={amount}
+            busy={mutation.isPending}
+            submit={async (body) => {
+              await mutation.mutateAsync({id: entry._id, body});
+            }}
+          />
+        )}
       </section>;
     })}
-    {mutation.isError && <p role="alert" className="text-destructive">{isAxiosError(mutation.error) ? mutation.error.response?.data?.message ?? "Unable to update exchange." : "Unable to update exchange."}</p>}
   </section>;
+}
+
+function ExchangeReviewActions({
+  orderStatus,
+  difference,
+  amount,
+  busy,
+  submit,
+}: {
+  orderStatus: string;
+  difference?: number;
+  amount: string;
+  busy: boolean;
+  submit: (decision: ExchangeDecision) => Promise<void>;
+}) {
+  const restockId = useId();
+  const reasonId = useId();
+  const [restock, setRestock] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const canConfirm = orderStatus === "received" || orderStatus === "cancelled";
+  const settlementLabel = difference
+    ? (difference > 0 ? "I collected " : "I returned ") + amount + " in person."
+    : undefined;
+  const errorMessage = error && <p role="alert" className="text-destructive">{error}</p>;
+
+  const submitDecision = async (decision: ExchangeDecision) => {
+    setError("");
+    try {
+      await submit(decision);
+    } catch (error) {
+      setError(
+        (isAxiosError(error) && error.response?.data?.message) ||
+          "Unable to update exchange. Try again.",
+      );
+      throw error;
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      {orderStatus === "received" && (
+        <div className="flex items-center gap-2">
+          <Checkbox id={restockId} checked={restock} disabled={busy} onCheckedChange={(checked) => setRestock(checked === true)} />
+          <label htmlFor={restockId}>Return the original outfit to sellable stock</label>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <AlertDialogComponent
+          title="Confirm exchange handover?"
+          description="Confirm that the customer received the replacement outfit."
+          actionLabel="Confirm handover"
+          actionDisabled={busy || !canConfirm}
+          confirmationLabel={settlementLabel}
+          content={errorMessage}
+          action={() => submitDecision({
+            decision: "complete",
+            restock: orderStatus === "received" && restock,
+            settlementCents: difference ?? 0,
+          })}
+        >
+          <Button type="button" disabled={busy || !canConfirm} onClick={() => setError("")}>Confirm handover</Button>
+        </AlertDialogComponent>
+        <AlertDialogComponent
+          title="Decline this exchange?"
+          description="Tell the customer why their exchange was declined."
+          actionLabel="Decline exchange"
+          actionDisabled={busy || !reason.trim()}
+          action={() => submitDecision({decision: "decline", reason: reason.trim()})}
+          content={
+            <div className="space-y-2">
+              <label htmlFor={reasonId}>Reason for declining</label>
+              <Input id={reasonId} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} disabled={busy} required />
+              {errorMessage}
+            </div>
+          }
+        >
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setError("")}>Decline</Button>
+        </AlertDialogComponent>
+      </div>
+      {!canConfirm && <p>Record pickup before confirming the exchange.</p>}
+    </div>
+  );
 }
 
 function ExchangeOutfit({label, item}: {label: string; item?: Snapshot}) {

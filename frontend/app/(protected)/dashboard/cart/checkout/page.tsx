@@ -1,19 +1,16 @@
 "use client";
 
-import {useMemo, useState} from "react";
+import {useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {ChevronLeft, Package} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {fetchOutfitById} from "@/features/admin-dashboard/inventory-tab/services/outfitService";
-import {normalizeOutfitBranch} from "@/features/admin-dashboard/inventory-tab/constants/constants";
 import type {AddressFormValue} from "@/features/address/types";
 import {useAuth} from "@/features/auth/hooks/useAuth";
 import {BuyCheckoutForm} from "@/features/user-dashboard/buy/components/BuyCheckoutForm";
 import {PackageCheckoutForm} from "@/features/user-dashboard/buy/components/PackageCheckoutForm";
 import {CheckoutSummary} from "@/features/user-dashboard/cart/components/CheckoutSummary";
 import {useCheckoutItems} from "@/features/user-dashboard/cart/hooks/useCheckoutItems";
-import type {Snapshot} from "@/features/user-dashboard/cart/types/ISnapshot";
 import type {
   CheckoutFormState,
   PaymentType,
@@ -21,7 +18,6 @@ import type {
 import type {IPackageCartItem} from "@/features/user-dashboard/package/types/IPackageCartItem";
 import {PackageRentCheckoutForm} from "@/features/user-dashboard/rent/components/PackageRentCheckoutForm";
 import {RentCheckoutForm} from "@/features/user-dashboard/rent/components/RentCheckoutForm";
-import {useQueries} from "@tanstack/react-query";
 
 function packagePrice(pkg: IPackageCartItem, mode: "rent" | "purchase") {
   return Number(
@@ -60,61 +56,10 @@ export default function CheckoutPage() {
   const isRent = checkoutMode === "rent";
   const hasPackages = checkoutPackages.length > 0;
 
-  const uniqueOutfitIds = [
-    ...new Set(checkoutItems.map((item) => item.outfitId).filter(Boolean)),
-  ];
-  const priceQueries = useQueries({
-    queries: uniqueOutfitIds.map((outfitId) => ({
-      queryKey: ["outfit", outfitId],
-      queryFn: () => fetchOutfitById(outfitId),
-    })),
-  });
-  const outfitPricesById = Object.fromEntries(
-    uniqueOutfitIds.map((outfitId, index) => {
-      const outfit = priceQueries[index]?.data;
-      return [
-        outfitId,
-        {
-          price: outfit?.price,
-          rentalPrice: outfit?.rentalPrice,
-          branch: normalizeOutfitBranch(outfit?.branch),
-        },
-      ];
-    }),
-  );
-
-  const pricedCheckoutItems = useMemo<Snapshot[]>(() => {
-    if (checkoutItems.length > 0) {
-      return checkoutItems.map((item) => {
-        const outfitPrices = outfitPricesById[item.outfitId];
-        const resolvedPrice = isRent
-          ? Number(outfitPrices?.rentalPrice ?? item.rentalPrice)
-          : Number(outfitPrices?.price ?? item.price);
-
-        return {
-          ...item,
-          price: Number.isFinite(resolvedPrice) ? resolvedPrice : item.price,
-          branch: outfitPrices?.branch ?? item.branch,
-        };
-      });
-    } else if (checkoutPackages.length > 0) {
-      return checkoutPackages.flatMap((pkg) =>
-        pkg.items.map((item) => {
-          const outfitPrices = outfitPricesById[item.outfitId];
-          const resolvedPrice = isRent
-            ? Number(outfitPrices?.rentalPrice ?? item.rentalPrice)
-            : Number(outfitPrices?.price ?? item.price);
-
-          return {
-            ...item,
-            price: Number.isFinite(resolvedPrice) ? resolvedPrice : item.price,
-          };
-        }),
-      );
-    } else {
-      return [];
-    }
-  }, [checkoutItems, checkoutPackages, isRent, outfitPricesById]);
+  const pricedCheckoutItems = checkoutItems.map((item) => ({
+    ...item,
+    price: isRent ? (item.rentalPrice ?? item.price) : item.price,
+  }));
 
   const subtotal = hasPackages
     ? checkoutPackages.reduce(

@@ -29,7 +29,7 @@ export default function PaymentStatusPieChart({
     const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
 
     return {
-      labels: entries.map(([status]) => formatStatusLabel(status)),
+      labels: entries.map(([status]) => formatStatusLabel(status === "refunded" ? "reversed" : status)),
       datasets: [
         {
           data: entries.map(([, count]) => count),
