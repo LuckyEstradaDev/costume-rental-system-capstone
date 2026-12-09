@@ -89,7 +89,7 @@ export async function validateCheckoutPackages(
       const currentPrice =
         mode === "rental" ? config.rentalPackagePrice : config.purchasePackagePrice;
       const snapshotPrice = mode === "rental" ? outfit.rentalPrice : outfit.price;
-      if (snapshotPrice !== undefined && snapshotPrice !== (currentPrice ?? 0)) throw updated;
+      if (snapshotPrice != null && snapshotPrice !== (currentPrice ?? 0)) throw updated;
       total += (currentPrice ?? 0) * outfit.quantity;
       quantities.set(outfit.outfitId, (quantities.get(outfit.outfitId) ?? 0) + outfit.quantity);
     }

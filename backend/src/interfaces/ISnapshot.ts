@@ -12,5 +12,5 @@ export interface Snapshot {
   branch?: OutfitBranch | null;
   imageURL: string;
   price: number;
-  rentalPrice?: number;
+  rentalPrice?: number | null;
 }
