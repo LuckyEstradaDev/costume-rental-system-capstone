@@ -97,7 +97,7 @@ export function SizePickerStep() {
                   className={cn(
                     "group flex size-14 flex-col items-center justify-center gap-0.5 rounded-xl border-[3px] border-secondary transition-colors",
                     isAvailable
-                      ? "cursor-pointer bg-background hover:bg-secondary hover:text-primary"
+                      ? "cursor-pointer bg-background hover:bg-primary hover:text-primary-foreground"
                       : "cursor-not-allowed bg-muted/50 opacity-50",
                   )}
                 >

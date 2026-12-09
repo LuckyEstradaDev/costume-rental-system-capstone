@@ -12,7 +12,6 @@ import {useRouter, useParams} from "next/navigation";
 import {motion} from "framer-motion";
 import {Portal} from "radix-ui";
 import {ChevronLeft, MapPin, MessageSquare, ScanFace, Star} from "lucide-react";
-import {CalendarBlankIcon, ShoppingBagIcon} from "@phosphor-icons/react/ssr";
 
 import {Reveal, staggerContainer, staggerItem} from "@/components/motion";
 
@@ -80,16 +79,16 @@ function RatingBar({star, count, total}: {star: number; count: number; total: nu
   return (
     <div className="flex items-center gap-3 text-base">
       <span className="w-3 text-right text-muted-foreground">{star}</span>
-      <Star className="size-3 shrink-0 fill-accent text-accent" />
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-accent transition-all duration-500" style={{width: `${pct}%`}} />
+      <Star className="size-3 shrink-0 fill-primary text-primary" />
+      <div className="h-1 flex-1 overflow-hidden bg-muted">
+        <div className="h-full bg-primary transition-all duration-500" style={{width: `${pct}%`}} />
       </div>
       <span className="w-5 text-right text-muted-foreground">{count}</span>
     </div>
   );
 }
 
-// ─── Single review card ─────────────────────────────────────────────────────
+// ─── Single review ──────────────────────────────────────────────────────────
 
 function ReviewItem({review}: {review: IReview}) {
   const fullname = review.userSnapshot?.fullname?.trim() || "Customer";
@@ -99,7 +98,7 @@ function ReviewItem({review}: {review: IReview}) {
   return (
     <motion.article
       variants={staggerItem}
-      className="rounded-xl border border-border bg-card p-4 sm:p-5"
+      className="grid gap-3 py-5 sm:py-6 md:grid-cols-[1fr_2fr_auto] md:gap-8"
     >
       <div className="flex items-start gap-3.5">
         <UserAvatar
@@ -108,44 +107,41 @@ function ReviewItem({review}: {review: IReview}) {
           firstName={firstName}
           lastName={lastName}
         />
-
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-2.5">
-            <div className="min-w-0">
-              <p className="truncate text-base leading-tight font-semibold text-primary">
-                {fullname}
-              </p>
-              <p className="mt-1 text-base text-muted-foreground">
-                {review.createdAt
-                  ? formatReadableDate(review.createdAt)
-                  : "Customer review"}
-              </p>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              <StarRating value={review.stars} />
-              <span className="text-base font-medium tabular-nums text-secondary">
-                {review.stars}
-              </span>
-            </div>
-          </div>
-
-          <p className="mt-3 whitespace-pre-wrap break-words text-base leading-relaxed text-secondary">
-            {review.comment || (
-              <span className="text-muted-foreground italic">
-                No written comment.
-              </span>
-            )}
+        <div className="min-w-0">
+          <p className="truncate text-base leading-tight font-semibold text-primary">
+            {fullname}
           </p>
-          {review.reply && (
-            <div className="mt-3 ml-3 rounded-lg bg-muted px-3 py-2 text-sm sm:ml-6">
-              <p className="font-semibold">
-                {review.replyRole === "staff" ? "MorenaStaff" : review.replyRole === "admin" ? "MorenaAdmin" : "Morena"}
-              </p>
-              <p className="mt-1 whitespace-pre-wrap break-words">{review.reply}</p>
-            </div>
-          )}
+          <p className="mt-1 text-base text-muted-foreground">
+            {review.createdAt
+              ? formatReadableDate(review.createdAt)
+              : "Customer review"}
+          </p>
         </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5 md:order-last">
+        <StarRating value={review.stars} />
+        <span className="text-base font-medium tabular-nums text-primary">
+          {review.stars}
+        </span>
+      </div>
+
+      <div className="min-w-0">
+        <p className="whitespace-pre-wrap break-words text-base leading-relaxed text-foreground">
+          {review.comment || (
+            <span className="text-muted-foreground italic">
+              No written comment.
+            </span>
+          )}
+        </p>
+        {review.reply && (
+          <div className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm">
+            <p className="font-semibold text-primary">
+              {review.replyRole === "staff" ? "MorenaStaff" : review.replyRole === "admin" ? "MorenaAdmin" : "Morena"}
+            </p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-foreground">{review.reply}</p>
+          </div>
+        )}
       </div>
     </motion.article>
   );
@@ -172,7 +168,7 @@ function ReviewsSection({reviews, isLoading}: {reviews: IReview[]; isLoading: bo
         {total > 0 && (
           <div className="mt-6 grid gap-5 pb-6 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-10">
             <div className="flex flex-col items-center justify-center gap-1.5">
-              <span className="text-3xl font-semibold tabular-nums text-secondary">
+              <span className="text-3xl font-semibold tabular-nums text-primary">
                 {average.toFixed(1).replace(/\.0$/, "")}
               </span>
               <StarRating value={average} size="md" />
@@ -192,7 +188,7 @@ function ReviewsSection({reviews, isLoading}: {reviews: IReview[]; isLoading: bo
         {isLoading ? (
           <div className="mt-6 space-y-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-28 animate-pulse rounded-xl bg-gray-200/70" />
+              <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
         ) : total === 0 ? (
@@ -203,7 +199,7 @@ function ReviewsSection({reviews, isLoading}: {reviews: IReview[]; isLoading: bo
             initial="hidden"
             whileInView="visible"
             viewport={{once: true, amount: 0.1}}
-            className="space-y-5"
+            className="divide-y divide-border border-y border-border"
           >
             {reviews.map((review, index) => (
               <ReviewItem
@@ -456,7 +452,7 @@ export default function BrowseOutfitPage() {
             );
           }
         }}
-        className="h-full w-auto max-w-full rounded-2xl bg-background object-contain shadow-sm"
+        className="h-full w-auto max-w-full rounded-xl bg-background object-contain"
         priority
       />
     </div>
@@ -488,20 +484,17 @@ export default function BrowseOutfitPage() {
   );
 
   const statsBlock = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-base text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-base text-muted-foreground">
       <span className="inline-flex items-center gap-1.5">
         <StarRating value={averageRating ?? 0} size="sm" />
-        <span className="font-medium tabular-nums text-secondary">
+        <span className="font-medium tabular-nums text-primary">
           {averageRating !== null ? averageRating.toFixed(1).replace(/\.0$/, "") : "0"}
         </span>
       </span>
-      <span aria-hidden="true">|</span>
       <span className="tabular-nums">
         {reviewCountLabel} {reviewCount === 1 ? "review" : "reviews"}
       </span>
-      <span aria-hidden="true">|</span>
       <span className="tabular-nums">{soldCountLabel} sold</span>
-      <span aria-hidden="true">|</span>
       <span className="tabular-nums">
         {isRentedLoading || rentedCount === undefined ? "–" : rentedCount.toLocaleString()} rented
       </span>
@@ -509,30 +502,20 @@ export default function BrowseOutfitPage() {
   );
 
   const priceBlock = (
-    <dl className="flex flex-col divide-y divide-secondary-foreground/20 rounded-lg bg-secondary sm:flex-row sm:divide-x sm:divide-y-0">
+    <dl className="flex flex-col divide-y divide-border border-y border-border sm:flex-row sm:divide-x sm:divide-y-0">
       {!exchange && currentOutfit?.rentalPrice ? (
-        <div className="relative min-w-0 flex-1 space-y-2 overflow-hidden py-5 pl-20 pr-3">
-          <CalendarBlankIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-2 left-3 h-[calc(100%-1rem)] w-14 text-secondary-foreground"
-            weight="fill"
-          />
-          <dt className="text-[21px] font-semibold leading-tight text-white">Rental</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-white">
+        <div className="min-w-0 flex-1 space-y-1 py-5 sm:px-6 sm:first:pl-0">
+          <dt className="text-base text-muted-foreground">Rental</dt>
+          <dd className="text-2xl font-semibold tabular-nums text-primary">
             {formatPrice(currentOutfit.rentalPrice)}
           </dd>
         </div>
       ) : null}
 
       {currentOutfit?.price ? (
-        <div className="relative min-w-0 flex-1 space-y-2 overflow-hidden py-5 pl-20 pr-3">
-          <ShoppingBagIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-2 left-3 h-[calc(100%-1rem)] w-14 text-secondary-foreground"
-            weight="fill"
-          />
-          <dt className="text-[21px] font-semibold leading-tight text-white">Purchase</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-white">
+        <div className="min-w-0 flex-1 space-y-1 py-5 sm:px-6 sm:first:pl-0">
+          <dt className="text-base text-muted-foreground">Purchase</dt>
+          <dd className="text-2xl font-semibold tabular-nums text-primary">
             {formatPrice(currentOutfit.price)}
           </dd>
         </div>
@@ -562,11 +545,8 @@ export default function BrowseOutfitPage() {
                 }`}
               >
                 <span
-                  className="size-9 rounded-full border border-foreground/15 shadow-sm"
-                  style={{
-                    backgroundColor: getColorValue(color),
-                    boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.12)",
-                  }}
+                  className="size-9 rounded-full border border-foreground/15"
+                  style={{backgroundColor: getColorValue(color)}}
                 />
               </button>
             );
@@ -600,15 +580,15 @@ export default function BrowseOutfitPage() {
                 disabled={!isAvailable}
                 aria-label={`Size ${sizeLabel}${isAvailable ? "" : ", sold out"}`}
                 aria-pressed={isSelected && isAvailable}
-                className={`size-12 rounded-lg border-[3px] text-sm font-semibold transition-all duration-200 ${
-                  isAvailable ? "cursor-pointer border-secondary hover:bg-secondary hover:text-white active:scale-95" : "cursor-not-allowed border-border"
+                className={`size-12 rounded-xl border text-sm font-semibold transition-all duration-200 ${
+                  isAvailable ? "cursor-pointer border-primary hover:bg-primary-hover hover:text-primary-foreground" : "cursor-not-allowed border-border"
                 } ${
                   isSelected && isAvailable
-                    ? "bg-secondary text-secondary-foreground"
+                    ? "bg-primary text-primary-foreground"
                     : ""
                 } ${
                   !isSelected && isAvailable
-                      ? "bg-background text-secondary hover:-translate-y-0.5"
+                      ? "bg-background text-primary"
                     : ""
                 } ${!isAvailable ? "bg-muted/50 text-muted-foreground" : ""}`}
               >
@@ -624,7 +604,7 @@ export default function BrowseOutfitPage() {
   const stockBlock = (
     <div className="space-y-1">
       <p className="text-base font-semibold text-primary">Stock availability</p>
-      <p className="text-base font-medium text-secondary">
+      <p className="text-base font-medium text-foreground">
         {activeSizeStock && activeSizeStock > 0 ? `${activeSizeStock} piece(s) available` : "Not available"}
       </p>
     </div>
@@ -635,7 +615,7 @@ export default function BrowseOutfitPage() {
   const descriptionBlock = (
     <div className="space-y-4">
       <h2 className="text-xl font-semibold text-primary md:text-2xl">Product description</h2>
-      <p className="max-w-3xl text-base leading-relaxed text-secondary">
+      <p className="max-w-3xl text-base leading-relaxed text-muted-foreground">
         {currentOutfit?.description || "No description available yet."}
       </p>
     </div>
@@ -644,31 +624,31 @@ export default function BrowseOutfitPage() {
   const specBlock = (
     <div className="space-y-4">
       <h2 className="text-xl font-semibold text-primary md:text-2xl">Product specifications</h2>
-      <dl className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-4">
+      <dl className="flex flex-col divide-y divide-border border-y border-border">
+        <div className="flex items-center justify-between gap-4 py-3">
           <dt className="text-base text-muted-foreground">Category</dt>
-          <dd className="text-base font-medium text-secondary">
+          <dd className="text-base font-semibold text-primary">
             {currentOutfit?.category || "Not specified"}
           </dd>
         </div>
         {branchLabel && (
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-4 py-3">
             <dt className="text-base text-muted-foreground">Branch</dt>
-            <dd className="text-base font-medium text-secondary">
+            <dd className="text-base font-semibold text-primary">
               {branchLabel}
             </dd>
           </div>
         )}
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-4 py-3">
           <dt className="text-base text-muted-foreground">Total stock</dt>
-          <dd className="text-base font-medium text-secondary">
+          <dd className="text-base font-semibold text-primary">
             {totalStock > 0 ? totalStock : "Not available"}
           </dd>
         </div>
         {currentOutfit?.fabricType && (
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-4 py-3">
             <dt className="text-base text-muted-foreground">Material</dt>
-            <dd className="text-base font-medium text-secondary">{currentOutfit.fabricType}</dd>
+            <dd className="text-base font-semibold text-primary">{currentOutfit.fabricType}</dd>
           </div>
         )}
       </dl>
@@ -699,11 +679,11 @@ export default function BrowseOutfitPage() {
       </Reveal>
 
       {/* Section 2: description and specification */}
-      <Reveal className="flex flex-col gap-8 md:gap-12" delay={0.05}>
-        <section className="min-w-0">
+      <Reveal className="flex flex-col gap-8 md:flex-row md:gap-12" delay={0.05}>
+        <section className="min-w-0 flex-1">
           {descriptionBlock}
         </section>
-        <section className="min-w-0">
+        <section className="min-w-0 flex-1">
           {specBlock}
         </section>
       </Reveal>
@@ -718,7 +698,7 @@ export default function BrowseOutfitPage() {
                 className="min-w-0 flex-1 cursor-pointer whitespace-nowrap sm:flex-none sm:px-6"
                 onClick={() => setARDisplay(true)}
               >
-                <ScanFace aria-hidden className="size-5 text-secondary" />
+                <ScanFace aria-hidden className="size-5 text-primary" />
                 Try in AR
               </Button>
             )}
@@ -746,7 +726,7 @@ export default function BrowseOutfitPage() {
         />
       )}
 
-      {exchange && <p>{exchangeDifference === 0 ? "Even exchange. No payment is due." : (exchangeDifference > 0 ? "You pay " : "You receive ") + formatPrice(Math.abs(exchangeDifference)) + " at handover."}</p>}
+      {exchange && <p className="text-base text-muted-foreground">{exchangeDifference === 0 ? "Even exchange. No payment is due." : (exchangeDifference > 0 ? "You pay " : "You receive ") + formatPrice(Math.abs(exchangeDifference)) + " at handover."}</p>}
       <ReviewsSection reviews={outfitReviews} isLoading={isReviewsLoading} />
 
       {relatedOutfits.length > 0 && (

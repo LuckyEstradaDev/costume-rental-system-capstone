@@ -140,9 +140,9 @@ export function CartItem({
             {item.name}
           </Link>
         </h3>
-        <p className="mt-0.5 text-base text-secondary">{item.category}</p>
+        <p className="mt-0.5 text-base text-primary">{item.category}</p>
         <OutfitBranchBadge branch={item.branch} className="mt-1" />
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-base leading-normal text-secondary">
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-base leading-normal text-primary">
           <span>Size: {item.size}</span>
           <span>Color: {item.color}</span>
         </p>

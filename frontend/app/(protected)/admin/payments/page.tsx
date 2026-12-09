@@ -228,7 +228,7 @@ export default function PaymentsPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-9 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+                  className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
                 >
                   <SlidersHorizontal className="size-4" />
                   Filters
@@ -293,7 +293,7 @@ export default function PaymentsPage() {
               {filteredPayments.map((payment) => (
                 <TableRow
                   key={payment._id}
-                  className="border-0 text-secondary transition-colors hover:bg-muted/40"
+                  className="border-0 text-primary transition-colors hover:bg-muted/40"
                 >
                   <TableCell className="font-medium whitespace-nowrap text-foreground">
                     {payment.referenceID}

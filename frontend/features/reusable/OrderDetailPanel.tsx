@@ -1,4 +1,5 @@
 import type {ReactNode} from "react";
+import type {LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 
 export function OrderDetailPanel({
@@ -30,17 +31,20 @@ export function OrderDetailField({
   label,
   value,
   className,
+  icon: Icon,
 }: {
   label: string;
   value: ReactNode;
   className?: string;
+  icon?: LucideIcon;
 }) {
   return (
-    <div className={cn("flex min-w-0 items-baseline justify-between gap-4", className)}>
-      <dt className="min-w-0 max-w-[45%] break-words text-sm text-muted-foreground">
-        {label}
+    <div className={cn("flex min-w-0 items-start justify-between gap-4", className)}>
+      <dt className="flex min-w-0 max-w-[45%] items-start gap-2.5 break-words text-sm text-muted-foreground">
+        {Icon && <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />}
+        <span>{label}</span>
       </dt>
-      <dd className="min-w-0 flex-1 break-words text-right text-base font-medium leading-relaxed text-foreground">
+      <dd className="min-w-0 flex-1 break-words text-right text-base font-medium leading-relaxed text-primary">
         {value}
       </dd>
     </div>

@@ -1,11 +1,8 @@
-import Image from "next/image";
+﻿import Image from "next/image";
 import React from "react";
 import AboutStats from "@/features/landing-page/components/AboutStats";
 import Reveal from "@/features/landing-page/components/Reveal";
 import {aboutUsData} from "@/features/landing-page/data";
-
-// Alternate tilt on the photos, like pinned prints.
-const IMAGE_TILTS = ["-rotate-1", "rotate-1"];
 
 export default function About() {
   return (
@@ -39,11 +36,7 @@ export default function About() {
           <div className="grid grid-cols-2 gap-5">
             {aboutUsData.images.map((image, index) => (
               <Reveal key={image.alt} delay={index * 100}>
-                <div
-                  className={`relative overflow-hidden rounded-xl ${
-                    index === 0 ? "h-[26rem]" : "mt-10 h-[22rem]"
-                  } ${IMAGE_TILTS[index % 2]}`}
-                >
+                <div className="relative h-[22rem] overflow-hidden md:h-[26rem]">
                   <Image
                     src={image.src}
                     alt={image.alt}

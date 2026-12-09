@@ -71,7 +71,7 @@ export default function ComboboxComponent({
                 type="button"
                 variant="ghost"
                 aria-pressed={item === value}
-                className="h-auto w-full justify-between whitespace-normal px-2 py-2 text-left font-normal text-foreground"
+                className="h-auto w-full justify-between whitespace-normal px-2 py-2 text-left font-normal text-foreground hover:bg-muted dark:hover:bg-muted"
                 onClick={() => {
                   onChange(item);
                   setOpen(false);

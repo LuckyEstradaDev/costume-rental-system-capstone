@@ -479,7 +479,7 @@ function ReservationPaymentConfirmation({children}: {children: React.ReactNode})
       >
         {showBalancePrompt ? children : (
           <div className="flex flex-col items-center gap-6 text-center" role="status">
-            <CheckCircle2 className="size-20 text-secondary" strokeWidth={1.5} aria-hidden />
+            <CheckCircle2 className="size-20 text-primary" strokeWidth={1.5} aria-hidden />
             <p className="text-3xl font-semibold tracking-tight text-primary sm:text-4xl">
               Payment successful
             </p>
@@ -507,7 +507,7 @@ function PaymentSuccess({order}: {order: IOrder | IRent}) {
         animate={{opacity: 1, scale: 1}}
         transition={{type: "spring", stiffness: 220, damping: 16}}
       >
-        <CheckCircle2 className="size-20 text-secondary" strokeWidth={1.5} aria-hidden="true" />
+        <CheckCircle2 className="size-20 text-primary" strokeWidth={1.5} aria-hidden="true" />
       </motion.div>
       <motion.h1
         className="text-3xl font-semibold tracking-tight text-primary sm:text-4xl"
@@ -666,7 +666,7 @@ function PendingPaymentPanel({
   if (resolved === "gcash" || resolved === "paymaya") {
     return (
       <section className="mx-auto w-full max-w-lg space-y-8 md:space-y-12">
-        <div className="flex flex-wrap items-end justify-between gap-4 text-secondary">
+        <div className="flex flex-wrap items-end justify-between gap-4 text-primary">
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Test payment</p>
             <h1 className="text-xl font-semibold text-primary">{paymentTitle}</h1>

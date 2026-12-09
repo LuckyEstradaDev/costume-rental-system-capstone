@@ -1,46 +1,19 @@
-import React from "react";
 import Image from "next/image";
-import SmokeCircles from "@/features/landing-page/components/SmokeCircles";
-import Reveal from "./Reveal";
+import Link from "next/link";
+import Reveal from "@/features/landing-page/components/Reveal";
 
 export default function Hero() {
   return (
-    <>
-    <Reveal>
-      <section
-        id="home"
-        className="mx-auto w-full max-w-7xl scroll-mt-24 px-4 md:px-6"
-      >
-        <div className="relative flex justify-center h-[calc(95svh-5rem)] w-full flex-col items-center">
-          <Image
-            src="/assets/images/landing-page/hero-bg.jpg"
-            alt="Wedding and formal outfits on hangers"
-            fill
-            priority
-            className="object-cover rounded-lg duration-500 ease-out"
-          />
-          <div className="absolute inset-0 rounded-xl" />
-          <SmokeCircles className="rounded-xl" />
-
-          <div className="relative z-10 flex w-full flex-col items-center justify-start px-4 text-center md:px-12">
-            <h1 className="max-w-4xl text-6xl leading-[1.08] font-bold text-white sm:text-5xl md:text-6xl lg:text-8xl">
-              Find the <span className="text-primary">Perfect Outfit</span> for
-              Every Occasion
-            </h1>
-          </div>
+    <section id="home" className="relative flex min-h-svh scroll-mt-20 items-center justify-center overflow-hidden bg-black px-5 py-24 text-center md:px-6">
+      <Image src="/assets/images/landing-page/hero-bg.jpg" alt="Formal outfits at Morena" fill priority sizes="100vw" className="object-cover" />
+      <div className="absolute inset-0 bg-black/65" aria-hidden="true" />
+      <Reveal className="relative mx-auto max-w-5xl">
+        <h1 className="font-landing-serif text-[clamp(40px,6vw,82px)] font-light leading-[1.05] tracking-[-0.01em] text-white">Find the <span className="text-secondary">Perfect Outfit</span> for Every Occasion</h1>
+        <p className="mx-auto mt-7 max-w-[38ch] text-lg leading-relaxed text-white/85">Rent, buy and tailor gowns, barong and suits at Morena&apos;s in Naic, Cavite.</p>
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-x-8 gap-y-5">
+          <Link href="/dashboard/browse" className="inline-flex min-h-11 items-center bg-secondary px-6 text-sm font-medium text-primary transition-colors hover:bg-secondary/90">Get Started</Link>
         </div>
-      </section>
-{/* 
-      <div className="relative z-40 mx-auto -mt-[calc(100svh_-_29rem)] flex w-full max-w-7xl justify-center px-4 sm:-mt-[calc(100svh_-_31rem)] md:-mt-[calc(100svh_-_33rem)] md:px-6 lg:-mt-[calc(100svh_-_35rem)]">
-        <Image
-          src="/assets/images/landing-page/hero-gown.png"
-          alt="Blue layered gown"
-          width={420}
-          height={420}
-          className="h-auto w-[340px] sm:w-[420px] md:w-[500px] lg:w-[550px]"
-        />
-      </div> */}
       </Reveal>
-    </>
+    </section>
   );
 }

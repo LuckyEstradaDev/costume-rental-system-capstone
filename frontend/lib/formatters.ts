@@ -73,3 +73,14 @@ export const formatStatusLabel = (
 
   return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 };
+
+export const formatSentenceCase = (str?: string | null) => {
+    if (!str) return "";
+  const result = str
+    .replace(/([A-Z])/g, " $1") // Add space before capital letters
+    .replace(/[_-]+/g, " ")     // Replace underscores and hyphens with spaces
+    .trim()
+    .toLowerCase();
+
+  return result.charAt(0).toUpperCase() + result.slice(1);
+}

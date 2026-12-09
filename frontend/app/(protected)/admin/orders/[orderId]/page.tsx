@@ -703,7 +703,7 @@ export default function AdminOrderDetailsPage() {
       )}
 
       <section className="overflow-hidden rounded-lg border border-border/50 bg-background">
-        <div className="bg-secondary px-5 py-6 text-white md:px-6">
+        <div className="bg-primary px-5 py-6 text-white md:px-6">
           {paymentReadiness.title !== "Order cancelled" && (
             <h2 className="text-3xl font-semibold md:text-4xl">{paymentReadiness.title}</h2>
           )}
@@ -785,7 +785,7 @@ export default function AdminOrderDetailsPage() {
               )}
             </table>
           </div>
-          <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-secondary">
+          <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-primary">
             {recordedReservationPayment && (
               <>
                 <div className="flex items-center justify-between gap-4">
@@ -881,7 +881,7 @@ export default function AdminOrderDetailsPage() {
                 <DepositSummary deposit={order.securityDeposit} />
               ) : (
                 <div>
-                  <p className="text-base font-medium text-secondary">
+                  <p className="text-base font-medium text-primary">
                     Deposit not recorded
                   </p>
                   <p className="mt-1 text-base leading-relaxed text-muted-foreground">
@@ -959,16 +959,16 @@ function AdminOrderItemRow({item}: AdminOrderItemRowProps) {
               className="object-cover"
             />
           </div>
-          <span className="text-base font-semibold text-secondary">{item.name}</span>
+          <span className="text-base font-semibold text-primary">{item.name}</span>
           <span className="text-sm text-muted-foreground">
             {[item.category, item.size, item.color].filter(Boolean).join(" · ")}
           </span>
         </div>
       </td>
-      <td className="px-4 py-2 text-right text-sm tabular-nums text-secondary">
+      <td className="px-4 py-2 text-right text-sm tabular-nums text-primary">
         {item.quantity} × {formatCurrency(unitPrice)}
       </td>
-      <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-secondary">
+      <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-primary">
         {formatCurrency(itemTotal)}
       </td>
     </tr>

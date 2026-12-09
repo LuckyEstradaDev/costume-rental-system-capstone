@@ -31,6 +31,7 @@ const orderSchema = new mongoose.Schema(
       reviewedAt: Date,
       reviewedBy: Schema.Types.ObjectId,
       restocked: Boolean,
+      completionRestock: Boolean,
       settlementCents: Number,
       reason: String,
     }],

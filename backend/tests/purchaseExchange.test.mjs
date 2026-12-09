@@ -19,13 +19,22 @@ test("same-category purchase exchanges preserve receipts and complete each unit 
   const order = new OrderModel({referenceID: "ORD-TEST", userID: owner, status: "ready", items: [item], totalAmount: 200});
   const input = {itemIndex: 0, outfitId: replacement.id, variantId: replacement.variants[0].id, size: "S"};
   const purchase = {status: "pending"};
-  t.mock.method(exchangeRepo, "transaction", work => work({}));
   t.mock.method(exchangeRepo, "order", async () => order);
   t.mock.method(exchangeRepo, "outfit", async id => outfits.find(o => o.id === id));
   t.mock.method(exchangeRepo, "payment", async () => purchase);
   const notifications = t.mock.method(exchangeRepo, "notify", async () => {});
   t.mock.method(UserModel, "exists", async filter => filter._id === staff);
-  for (const doc of [...outfits, order]) t.mock.method(doc, "save", async () => {});
+  t.mock.method(exchangeRepo, "saveOrder", async () => {});
+  const appliedStockChanges = new Set();
+  t.mock.method(exchangeRepo, "changeStock", async (item, change, operationId) => {
+    if (appliedStockChanges.has(operationId)) return true;
+    const outfit = outfits.find(o => o.id === item.outfitId);
+    const stock = outfit?.variants.id(item.variantId)?.sizes.find(s => s.size === item.size);
+    if (!stock || stock.stock + change < 0) return false;
+    stock.stock += change;
+    appliedStockChanges.add(operationId);
+    return true;
+  });
   const request = () => handleExchange(order.referenceID, owner, input);
   const review = (decision, options, user = staff) => handleExchange(order.referenceID, user,
     {decision, ...options}, order.exchanges.at(-1).id);

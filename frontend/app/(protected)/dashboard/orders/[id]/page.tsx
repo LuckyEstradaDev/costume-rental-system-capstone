@@ -276,7 +276,7 @@ export default function OrderDetailsPage() {
           reservationPaid) &&
         order.payment?.status === "pending" &&
         order.status !== "cancelled" && (
-          <p className="text-base leading-relaxed text-secondary">
+          <p className="text-base leading-relaxed text-primary">
             {reservation.status === "pending"
               ? `Pay the ${formatCurrency(reservationAmount)} reservation fee in cash within 24 hours of placing your order. The remaining ${formatCurrency(remainingBalance)} is due at pickup.`
               : reservationPaid

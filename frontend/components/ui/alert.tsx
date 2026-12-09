@@ -11,7 +11,7 @@ const alertVariants = {
   success: {Icon: CircleCheck, iconClass: "text-emerald-700 dark:text-emerald-400", railClass: "bg-emerald-600"},
   error: {Icon: CircleAlert, iconClass: "text-destructive", railClass: "bg-destructive"},
   warning: {Icon: TriangleAlert, iconClass: "text-primary", railClass: "bg-accent"},
-  info: {Icon: Info, iconClass: "text-secondary", railClass: "bg-secondary"},
+  info: {Icon: Info, iconClass: "text-primary", railClass: "bg-secondary"},
 };
 
 /** How long the exit transition runs before a toast is unmounted. */
@@ -137,7 +137,7 @@ export function Alert({
             type="button"
             onClick={onClose}
             aria-label="Dismiss notification"
-            className="-mr-2 -mt-2 grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="-mr-2 -mt-2 grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <X aria-hidden="true" className="size-4" />
           </button>

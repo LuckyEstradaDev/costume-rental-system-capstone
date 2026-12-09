@@ -46,8 +46,8 @@ export function StepIndicator({currentStep}: {currentStep: WizardStep}) {
               <span
                 className={cn(
                   "text-base font-medium",
-                  isActive && "text-secondary",
-                  isCompleted && "text-secondary",
+                  isActive && "text-primary",
+                  isCompleted && "text-primary",
                   isFuture && "text-muted-foreground",
                 )}
               >

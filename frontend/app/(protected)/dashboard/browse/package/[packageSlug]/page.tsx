@@ -222,7 +222,7 @@ function BrowsePackageContent({
             <h1 className="text-2xl font-semibold tracking-tight text-primary md:text-3xl">
               {packageItem.name}
             </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-secondary">
+            <p className="max-w-2xl text-base leading-relaxed text-primary">
               Build your package step by step: pick an outfit, choose a color,
               pick a size, then set the quantity.
             </p>
@@ -237,7 +237,7 @@ function BrowsePackageContent({
             <h2 className="flex items-center gap-2 text-xl font-semibold text-primary md:text-2xl">
               Let&apos;s build your package.
             </h2>
-            <p className="mt-2 text-base leading-relaxed text-secondary">
+            <p className="mt-2 text-base leading-relaxed text-primary">
               Fill each outfit with the minimum amount.
             </p>
           </div>

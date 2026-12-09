@@ -20,7 +20,7 @@ export function OutfitBranchBadge({branch, className}: OutfitBranchBadgeProps) {
   if (!label) return null;
 
   return (
-    <Badge className={cn("gap-1 bg-primary text-primary-foreground", className)}>
+    <Badge className={cn("gap-1 bg-primary text-primary-foreground w-30 flex justify-center items-center", className)}>
       <MapPin className="size-3" aria-hidden />
       {label}
     </Badge>

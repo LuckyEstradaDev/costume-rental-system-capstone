@@ -325,7 +325,7 @@ export default function AccountsPage() {
           <Popover>
             <PopoverTrigger asChild>
               <Button type="button" variant="outline" size="sm"
-                className="h-9 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground">
+                className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground">
                 <SlidersHorizontal className="size-3.5" aria-hidden />
                 Filters
                 {statusFilter !== "all" && <span className="size-1.5 rounded-full bg-accent" aria-hidden />}
@@ -556,7 +556,7 @@ export default function AccountsPage() {
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        className="absolute right-1 top-1/2 -translate-y-1/2 hover:bg-secondary hover:text-secondary-foreground"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 hover:bg-primary hover:text-primary-foreground"
                         onClick={() => setShowPassword((value) => !value)}
                         aria-label={
                           showPassword ? "Hide password" : "Show password"

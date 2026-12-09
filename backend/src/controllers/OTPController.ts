@@ -26,7 +26,7 @@ export const verifyOTPController = async (req: Request, res: Response) => {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production" ? true : false,
             sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-            maxAge: 60 * 60 * 1000, // 1 hour
+            maxAge:1 * 60 * 60 * 1000,
             });
 
             return res.status(200).json({ message: "OTP verified successfully." });

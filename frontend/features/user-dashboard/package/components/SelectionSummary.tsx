@@ -83,10 +83,10 @@ export function SelectionSummary() {
                       </span>
                     </div>
                   </td>
-                  <td className="px-4 py-2 text-right text-sm tabular-nums text-secondary">
+                  <td className="px-4 py-2 text-right text-sm tabular-nums text-primary">
                     {item.quantity} × {formatCurrency(unitPrice)}
                   </td>
-                  <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-secondary">
+                  <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-primary">
                     {formatCurrency(unitPrice * item.quantity)}
                   </td>
                   <td className="py-2 pl-3 text-right">
@@ -101,7 +101,7 @@ export function SelectionSummary() {
           </tbody>
         </table>
       </div>
-      <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-secondary">
+      <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-primary">
         <div className="flex items-center justify-between gap-4">
           <dt>{isRent ? "Rental total" : "Purchase total"}</dt>
           <dd className="font-semibold tabular-nums">{formatCurrency(total)}</dd>

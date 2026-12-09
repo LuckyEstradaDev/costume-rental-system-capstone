@@ -111,7 +111,7 @@ export default function OrdersPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+                className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
               >
                 <SlidersHorizontal className="size-3.5" />
                 Filters

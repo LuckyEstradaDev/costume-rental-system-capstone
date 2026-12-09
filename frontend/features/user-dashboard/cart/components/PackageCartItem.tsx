@@ -111,12 +111,12 @@ export function PackageItemRow({item, mode, priceMode}: PackageItemRowProps) {
 
       <div className="flex shrink-0 flex-col items-end gap-0.5 text-base font-medium text-foreground">
         {showRent ? (
-          <span className="inline-flex items-center gap-1 text-secondary">
+          <span className="inline-flex items-center gap-1 text-primary">
             <CalendarClock className="size-3" />₱{rentalPrice * item.quantity}
           </span>
         ) : null}
         {showBuy ? (
-          <span className="inline-flex items-center gap-1 text-secondary">
+          <span className="inline-flex items-center gap-1 text-primary">
             <CreditCard className="size-3" />₱{item.price * item.quantity}
           </span>
         ) : null}

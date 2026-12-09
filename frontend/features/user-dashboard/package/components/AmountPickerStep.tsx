@@ -58,21 +58,21 @@ export function AmountPickerStep() {
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-3 text-center text-base">
           <div className="space-y-1">
-            <p className="flex items-center justify-center gap-1 text-base font-semibold text-secondary">
+            <p className="flex items-center justify-center gap-1 text-base font-semibold text-primary">
               <Package className="size-3.5 text-primary" />
               In stock
             </p>
             <p className="text-muted-foreground">{stock}</p>
           </div>
           <div className="space-y-1">
-            <p className="flex items-center justify-center gap-1 text-base font-semibold text-secondary">
+            <p className="flex items-center justify-center gap-1 text-base font-semibold text-primary">
               <AlertTriangle className="size-3.5 text-primary" />
               Still need
             </p>
             <p className="text-muted-foreground">{remaining}</p>
           </div>
           <div className="space-y-1">
-            <p className="flex items-center justify-center gap-1 text-base font-semibold text-secondary">
+            <p className="flex items-center justify-center gap-1 text-base font-semibold text-primary">
               <Hash className="size-3.5 text-primary" />
               Max allowed
             </p>

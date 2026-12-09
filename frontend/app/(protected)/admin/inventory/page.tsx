@@ -241,7 +241,7 @@ function InventoryPageContent({
                   variant="outline"
                   size="sm"
                   aria-label="Filters"
-                  className="h-9 shrink-0 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+                  className="h-9 shrink-0 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
                 >
                   <SlidersHorizontal className="size-4" />
                   <span className="hidden sm:inline">Filters</span>
@@ -344,7 +344,7 @@ function InventoryPageContent({
                     <TableHeader>
                       <TableRow>
                         <TableHead>Package</TableHead>
-                        <TableHead>Availability</TableHead>
+
                         <TableHead>Outfits</TableHead>
                         <TableHead className="text-right">Purchase price</TableHead>
                         <TableHead className="text-right">Rental price</TableHead>
@@ -470,7 +470,7 @@ function InventoryErrorState({
           onRetry();
         }}
         loading={isRetrying}
-        className="mt-4 rounded-lg bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+        className="mt-4 rounded-lg bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
       >
         {isRetrying ? "Retrying…" : "Try again"}
       </Button>

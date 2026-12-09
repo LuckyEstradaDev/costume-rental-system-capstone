@@ -77,7 +77,6 @@ export function InventoryPackageRow({
           <span className="font-semibold text-primary">{data.name}</span>
         </div>
       </TableCell>
-      <TableCell><Badge variant="secondary">{modeLabel}</Badge></TableCell>
       <TableCell className="tabular-nums">{data.items?.length ?? 0}</TableCell>
       <TableCell className="text-right tabular-nums">{data.purchaseTotal != null && data.purchaseTotal > 0 ? formatCurrency(data.purchaseTotal) : "—"}</TableCell>
       <TableCell className="text-right tabular-nums">{data.rentalTotal != null && data.rentalTotal > 0 ? formatCurrency(data.rentalTotal) : "—"}</TableCell>

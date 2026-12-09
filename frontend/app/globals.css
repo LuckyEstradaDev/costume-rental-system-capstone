@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Hanken+Grotesk:wght@400;500;600&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -285,4 +286,45 @@ body:has(.admin-content) :is(
   to {
     transform: translateY(0);
   }
+}
+
+.landing-editorial {
+  --radius: 0px;
+  --landing-serif: "Cormorant Garamond", Georgia, serif;
+  --landing-sans: "Hanken Grotesk", Arial, sans-serif;
+  font-family: var(--landing-sans);
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--foreground);
+  background: var(--background);
+}
+.landing-editorial .font-landing-serif { font-family: var(--landing-serif); }
+.landing-editorial * { border-radius: 0 !important; }
+.landing-editorial .testimonial-avatar { border-radius: 50% !important; }
+.landing-editorial .testimonial-avatar img { border-radius: 50% !important; }
+.landing-editorial .max-w-7xl { max-width: 1700px; padding-inline: clamp(20px, 5.5vw, 104px); }
+.landing-editorial section:not(#home) { padding-block: clamp(72px, 10vw, 144px); }
+.landing-editorial section:not(#home) h2 {
+  font-family: var(--landing-serif);
+  font-size: clamp(32px, 3.6vw, 48px);
+  font-weight: 300;
+  line-height: 1.12;
+  color: var(--primary);
+}
+.landing-editorial section:not(#home) h3 { font-family: var(--landing-sans); }
+.landing-editorial section:not(#home) header > p { font-size: 18px; line-height: 1.6; }
+.landing-editorial #services h3 { font-family: var(--landing-serif); }
+.landing-editorial #about article h3 {
+  font-family: var(--landing-serif);
+  font-size: clamp(30px, 3vw, 40px);
+  font-weight: 300;
+  line-height: 1.12;
+}
+.landing-editorial #about article > p,
+.landing-editorial #ar p,
+.landing-editorial #contacts > div > div > p { font-size: 16px; line-height: 1.65; }
+.landing-editorial #reviews h2 { color: var(--primary-foreground); }
+.landing-editorial :where(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 640px) {
+  .landing-editorial section:not(#home) { padding-block: 72px; }
 }
