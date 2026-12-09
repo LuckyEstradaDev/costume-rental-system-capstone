@@ -1,6 +1,5 @@
 "use client";
 
-import {AlertDialogComponent} from "@/components/AlertDialog";
 import {CalendarClock, ShoppingBag} from "lucide-react";
 import {SlidingThumb, useSlidingThumb} from "@/components/ui/use-sliding-thumb";
 import {cn} from "@/lib/utils";
@@ -45,13 +44,12 @@ export function CheckoutModeSelector({
 
   const renderOption = (mode: CheckoutMode, label: string, Icon: typeof CalendarClock) => {
     const isActive = checkoutMode === mode;
-    const selectMode = () => onCheckoutModeChange(mode);
-    const button = (
+    return (
       <button
         type="button"
         role="radio"
         aria-checked={isActive}
-        onClick={compact ? undefined : selectMode}
+        onClick={() => onCheckoutModeChange(mode)}
         data-segmented-active={isActive ? "true" : undefined}
         className={optionClass(isActive)}
       >
@@ -60,18 +58,6 @@ export function CheckoutModeSelector({
       </button>
     );
 
-    if (!compact) return button;
-
-    return (
-      <AlertDialogComponent
-        action={selectMode}
-        title={mode === "rent" ? "Rent the selected items?" : "Buy the selected items?"}
-        description="This changes the checkout mode for your cart."
-        actionLabel={label}
-      >
-        {button}
-      </AlertDialogComponent>
-    );
   };
 
   return (

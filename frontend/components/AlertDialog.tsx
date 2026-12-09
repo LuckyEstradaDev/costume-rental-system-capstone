@@ -22,6 +22,7 @@ export function AlertDialogComponent({
   actionLabel = "Continue",
   content,
   confirmationLabel,
+  actionDisabled = false,
 }: {
   children: React.ReactNode;
   action: () => void | Promise<void>;
@@ -31,6 +32,7 @@ export function AlertDialogComponent({
   actionLabel?: string;
   content?: React.ReactNode;
   confirmationLabel?: string;
+  actionDisabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
@@ -38,13 +40,14 @@ export function AlertDialogComponent({
   const confirmationId = useId();
   const actionInFlight = useRef(false);
   const busy = Boolean(isLoading) || isWorking;
+  const cannotConfirm = busy || actionDisabled || Boolean(confirmationLabel && !accepted);
 
   const handleAction = async (event: React.MouseEvent<HTMLButtonElement>) => {
     // Radix auto-closes the dialog from a composed click handler that bails out
     // when default is prevented. Keeping it open makes the working state visible
     // and, together with `busy`, guarantees the action can only run once.
     event.preventDefault();
-    if (busy || actionInFlight.current || (confirmationLabel && !accepted)) return;
+    if (cannotConfirm || actionInFlight.current) return;
 
     actionInFlight.current = true;
     setIsWorking(true);
@@ -92,7 +95,7 @@ export function AlertDialogComponent({
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={handleAction} disabled={busy || Boolean(confirmationLabel && !accepted)}>
+          <AlertDialogAction onClick={handleAction} disabled={cannotConfirm}>
             {busy ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />

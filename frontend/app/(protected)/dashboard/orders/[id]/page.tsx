@@ -167,8 +167,7 @@ export default function OrderDetailsPage() {
   const exchangeItemIndex = order?.type === "purchase"
     ? order.items.findIndex((_, index) => canExchangeUnit(order, index))
     : -1;
-  const showExchangeAction = exchangeItemIndex >= 0;
-  const showActionBar = canPayNow || canCancel || showRefundAction || showExchangeAction;
+  const showActionBar = canPayNow || canCancel || showRefundAction;
   const refundWindowExpired = refund?.eligibility === "reservation-window-expired";
   const paidReservationOnly =
     order?.payment?.status !== "paid" &&
@@ -236,12 +235,15 @@ export default function OrderDetailsPage() {
           animate="visible"
           className="rounded-lg bg-primary px-5 py-6 text-primary-foreground md:px-6"
         >
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="break-all text-2xl font-semibold sm:text-3xl">
-                {order.referenceID}
-              </h1>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="break-all text-2xl font-semibold sm:text-3xl">
+              {order.referenceID}
+            </h1>
+            {exchangeItemIndex >= 0 && (
+              <Button asChild variant="secondary" size="lg">
+                <Link href={exchangePath(orderId, exchangeItemIndex)}>Request exchange</Link>
+              </Button>
+            )}
           </div>
         </motion.div>
       </div>
@@ -374,23 +376,16 @@ export default function OrderDetailsPage() {
                 </Button>
               </AlertDialogComponent>
             )}
-            {showExchangeAction && (
-              <Button asChild size="lg" className="h-11 flex-1 px-3 text-[0.95rem] sm:flex-none sm:px-5">
-                <Link href={exchangePath(orderId, exchangeItemIndex)}>Request exchange</Link>
-              </Button>
-            )}
             {canPayNow && (
-              <AlertDialogComponent
-                action={() => router.push(`/dashboard/payment/status?order_id=${encodeURIComponent(order.referenceID ?? orderId)}`)}
-                title="Continue to payment?"
-                description="Open the payment page for this order."
-                actionLabel="Pay now"
+              <Button
+                type="button"
+                size="lg"
+                className="h-11 flex-1 gap-2 px-3 text-[0.95rem] sm:flex-none sm:px-5"
+                onClick={() => router.push(`/dashboard/payment/status?order_id=${encodeURIComponent(order.referenceID ?? orderId)}`)}
               >
-                <Button type="button" size="lg" className="h-11 flex-1 gap-2 px-3 text-[0.95rem] sm:flex-none sm:px-5">
-                  <CreditCard className="size-4" />
-                  Pay now
-                </Button>
-              </AlertDialogComponent>
+                <CreditCard className="size-4" />
+                Pay now
+              </Button>
             )}
           </div>
         </motion.div>

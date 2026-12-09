@@ -4,3 +4,4 @@ dev.bat
 .vscode
 AGENTS.md
 artifacts
+/script/seed-local-outfits.mjs

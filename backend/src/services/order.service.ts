@@ -8,6 +8,7 @@ import {OrderRepository} from "../repositories/OrderRepository.js";
 import {CartRepository} from "../repositories/CartRepository.js";
 import {notificationBuilder} from "../utils/notificationBuilder.js";
 import {normalizeNotes} from "../utils/notes.js";
+import {validateCheckoutOutfits, validateCheckoutPackages} from "./checkoutAvailability.service.js";
 
 const orderRepository = new OrderRepository();
 const cartRepo = new CartRepository();
@@ -17,6 +18,7 @@ export const orderService = async (
   orderData: IOrder,
   paymentData: IPayment,
 ) => {
+  await validateCheckoutOutfits(orderData.items, "purchase");
   const notes = normalizeNotes(orderData.notes);
   const order = orderRepository.create(
     {
@@ -69,11 +71,12 @@ export const getAllOrdersService = () => {
   return orderRepository.getAll();
 };
 
-export const packageOrderService = (
+export const packageOrderService = async (
   packageData: IPackageCart,
   paymentData: IPayment,
   notes?: string,
 ) => {
+  await validateCheckoutPackages(packageData.packageItems, "purchase");
   //flatten all package item snapshots into a single consolidated order
   const items: Snapshot[] = packageData.packageItems.flatMap(
     (packageItem) => packageItem.items,
@@ -81,11 +84,7 @@ export const packageOrderService = (
 
   //build the order data with package items and total amount
   const totalAmount = packageData.packageItems.reduce((total, packageItem) => {
-    const packageTotal =
-      packageItem.mode === "rental"
-        ? packageItem.rentalTotal
-        : packageItem.purchaseTotal;
-    return total + (packageTotal ?? 0);
+    return total + (packageItem.purchaseTotal ?? 0);
   }, 0);
 
   const normalizedNotes = normalizeNotes(notes);

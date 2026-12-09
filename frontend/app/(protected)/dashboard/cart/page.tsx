@@ -112,12 +112,10 @@ export default function CartPage() {
         ...item,
         outfitReferenceID:
           item.outfitReferenceID ?? outfit?.referenceID ?? undefined,
-        price: Number(outfit?.price ?? item.price) || item.price,
         branch: normalizeOutfitBranch(outfit?.branch) ?? item.branch,
         rentalPrice:
-          outfit?.rentalPrice !== undefined
-            ? Number(outfit.rentalPrice)
-            : item.rentalPrice,
+          item.rentalPrice ??
+          (outfit?.rentalPrice !== undefined ? Number(outfit.rentalPrice) : undefined),
       };
     });
   }, [queriedCartData, outfitsById]);

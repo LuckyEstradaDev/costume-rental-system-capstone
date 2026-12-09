@@ -211,8 +211,12 @@ export default function AdminDashboardPage() {
             <dl aria-label="Revenue receipt" aria-busy={isLoading} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-base [&>dd]:text-right [&>dd]:tabular-nums">
               <dt>Gross revenue</dt>
               <dd>{isLoading ? "—" : formatCurrency(metrics.grossRevenue)}</dd>
-              <dt>Refunds</dt>
-              <dd>{isLoading ? "—" : formatCurrency(-metrics.refunds || 0)}</dd>
+              {metrics.refunds > 0 && (
+                <>
+                  <dt>Historical payment reversals</dt>
+                  <dd>{formatCurrency(-metrics.refunds)}</dd>
+                </>
+              )}
               <dt>Exchange payouts</dt>
               <dd>{isLoading ? "—" : formatCurrency(-metrics.exchangeReturns || 0)}</dd>
               <div className="col-span-2 mt-1 flex justify-between gap-4 pt-3 font-semibold text-primary">
@@ -221,7 +225,7 @@ export default function AdminDashboardPage() {
               </div>
             </dl>
             {metrics.incompleteRefunds > 0 && <p className="text-sm text-muted-foreground">
-              Historical refunds excluded due to a missing amount or settlement date: {metrics.incompleteRefunds}.
+              Historical payment reversals excluded due to a missing amount or settlement date: {metrics.incompleteRefunds}.
             </p>}
             <div className="h-64">
               <RevenueChart series={series.revenueNet} />

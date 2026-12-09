@@ -46,7 +46,6 @@ const PAYMENT_STATUS_OPTIONS = [
   {value: "all", label: "All"},
   {value: "pending", label: formatStatusLabel("pending")},
   {value: "paid", label: formatStatusLabel("paid")},
-  {value: "refunded", label: formatStatusLabel("refunded")},
   {value: "failed", label: formatStatusLabel("failed")},
 ] as const;
 
@@ -156,7 +155,7 @@ export default function PaymentsPage() {
     <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-muted p-6">
       <AdminPageHeader
         title={<AdminPageTitle icon={WalletCards}>Payments</AdminPageTitle>}
-        description="Collections, pending payouts, and refunds."
+        description="Collections and pending payouts."
       />
       <DateRangeSlicer
         presetId={dateWindow.presetId}
@@ -294,7 +293,7 @@ export default function PaymentsPage() {
                     )}
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={payment.status} />
+                    <StatusBadge status={payment.status === "refunded" ? "reversed" : payment.status} />
                   </TableCell>
                   <TableCell className="text-right font-medium text-foreground">
                     {formatCurrency(

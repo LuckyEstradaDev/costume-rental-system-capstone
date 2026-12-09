@@ -22,7 +22,6 @@ import {
   Package,
   Pencil,
   Plus,
-  RotateCcw,
   XCircle,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -51,7 +50,6 @@ import {PurchaseExchanges} from "@/features/user-dashboard/orders/components/Pur
 import {
   fetchAdminOrderByIdService,
   markAdminOrderPaymentPaidService,
-  markAdminOrderPaymentRefundedService,
   updateAdminOrderStatusService,
 } from "@/features/admin-dashboard/orders-tab/services/adminOrderService";
 import type {
@@ -301,17 +299,6 @@ export default function AdminOrderDetailsPage() {
     },
   });
 
-  const markAdminOrderPaymentRefundedMutation = useMutation({
-    mutationFn: markAdminOrderPaymentRefundedService,
-    onSuccess: () => {
-      client.invalidateQueries({queryKey: ["admin-order"]});
-      client.invalidateQueries({queryKey: ["admin-orders"]});
-      client.invalidateQueries({queryKey: ["dashboard-orders"]});
-      client.invalidateQueries({queryKey: ["dashboard-rents"]});
-      client.invalidateQueries({queryKey: ["payments"]});
-    },
-  });
-
   const [isUpdating, setIsUpdating] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [isCashDialogOpen, setIsCashDialogOpen] = useState(false);
@@ -398,25 +385,6 @@ export default function AdminOrderDetailsPage() {
       setCashError("");
     } catch {
       setErrorMessage("Unable to mark payment as paid.");
-    }
-
-    setIsUpdating(false);
-  };
-
-  const handleMarkPaymentRefunded = async () => {
-    if (!order) {
-      return;
-    }
-
-    setIsUpdating(true);
-    setErrorMessage("");
-
-    try {
-      await markAdminOrderPaymentRefundedMutation.mutateAsync({
-        id: order._id,
-      });
-    } catch {
-      setErrorMessage("Unable to mark payment as refunded.");
     }
 
     setIsUpdating(false);
@@ -532,22 +500,10 @@ export default function AdminOrderDetailsPage() {
       (reservation?.method !== "cash" && reservation?.status === "refunded"));
 
   const paymentReadiness = (() => {
-    if (order.status === "cancelled" && order.refundRequested) {
-      return {
-        title: "Refund requested",
-        description: paymentStatus === "refunded"
-          ? "The customer requested a refund. The payment is marked as refunded."
-          : "The customer requested a refund for this cancelled order.",
-      };
-    }
-
     if (order.status === "cancelled") {
       return {
         title: "Order cancelled",
-        description:
-          (order.refund?.amount ?? 0) > 0
-            ? "A recorded payment can be reviewed and refunded below."
-            : "No further payment is required for this order.",
+        description: "No further payment is required for this order.",
       };
     }
 
@@ -611,18 +567,6 @@ export default function AdminOrderDetailsPage() {
   // Keep action eligibility centralized, then place contextual controls in
   // their sections and the primary next step in the fixed bar.
   const actions: OrderAction[] = [
-    ...(order.status === "cancelled" && (order.refund?.amount ?? 0) > 0
-      ? [
-          {
-            key: "refund",
-            icon: RotateCcw,
-            label: "Refund payment",
-            disabled: isUpdating,
-            destructive: true,
-            onClick: handleMarkPaymentRefunded,
-          },
-        ]
-      : []),
     ...(isRent && (hasSecurityDeposit || order.status === "ready")
       ? [
           {
@@ -735,7 +679,6 @@ export default function AdminOrderDetailsPage() {
           status={order.status}
           paymentMethod={finalPaymentMethod}
           isPaymentPaid={isPaymentPaid}
-          isPaymentRefunded={paymentStatus === "refunded"}
           cancelledFrom={order.cancelledFrom}
           hasSecurityDeposit={hasSecurityDeposit}
           isReservationRequested={isReservation}
@@ -843,9 +786,6 @@ export default function AdminOrderDetailsPage() {
             )}
             {reservation?.deadlineAt && (
               <OrderDetailField icon={Clock3} label="Payment deadline" value={formatReadableDateTime(reservation.deadlineAt)} />
-            )}
-            {reservation?.refundableUntil && (
-              <OrderDetailField icon={Clock3} label="Recorded refund deadline" value={formatReadableDateTime(reservation.refundableUntil)} />
             )}
           </OrderDetailPanel>
         )}
@@ -965,7 +905,7 @@ function AdminOrderItemRow({item}: AdminOrderItemRowProps) {
 }
 
 function PaymentStatusBadge({status}: {status?: string}) {
-  return <StatusBadge status={status} />;
+  return <StatusBadge status={status === "refunded" ? "reversed" : status} />;
 }
 
 function DepositSummary({deposit}: {deposit: ISecurityDeposit}) {
@@ -1037,17 +977,13 @@ function OrderActionButton({
     return button;
   }
 
-  const isRefund = action.key === "refund";
-
   return (
     <AlertDialogComponent
       action={action.onClick}
       isLoading={isUpdating}
-      title={action.confirmationDescription ? "Confirm receipt of the cash reservation fee?" : isRefund ? "Refund this payment?" : action.destructive ? "Cancel this order?" : `${action.label}?`}
+      title={action.confirmationDescription ? "Confirm receipt of the cash reservation fee?" : action.destructive ? "Cancel this order?" : `${action.label}?`}
       description={
-        action.confirmationDescription ?? (isRefund
-          ? "This will mark the order's payment as refunded."
-          : action.destructive
+        action.confirmationDescription ?? (action.destructive
             ? "This order will be marked as cancelled."
             : `Continue with “${action.label}” for this order.`)
       }
