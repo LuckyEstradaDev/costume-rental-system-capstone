@@ -28,7 +28,7 @@ const orderTypes = [
 ] as const;
 
 const statuses = [
-  "all", "pending", "reserved", "ready", "received", "active", "overdue", "returned", "cancelled",
+  "all", "pending", "reserved", "ready", "received", "exchanged", "active", "overdue", "returned", "cancelled",
 ] as const;
 const statusOptions = statuses.map((value) => ({value, label: formatStatusLabel(value)}));
 
@@ -109,9 +109,9 @@ export default function OrdersPage() {
             <PopoverTrigger asChild>
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 size="sm"
-                className="h-9 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground"
+                className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
               >
                 <SlidersHorizontal className="size-3.5" />
                 Filters
@@ -120,7 +120,7 @@ export default function OrdersPage() {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)] space-y-3 p-3">
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-secondary">Order type</p>
+                <p className="text-sm font-semibold text-foreground">Order type</p>
                 <AdminSegmented
                   size="sm"
                   variant="pills"
@@ -131,7 +131,7 @@ export default function OrdersPage() {
                 />
               </div>
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-secondary">Status</p>
+                <p className="text-sm font-semibold text-foreground">Status</p>
                 <AdminSegmented
                   size="sm"
                   variant="pills"

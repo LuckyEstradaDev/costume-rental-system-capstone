@@ -1,5 +1,6 @@
 "use client";
 
+import {BrowsePriceModeSlider} from "@/features/user-dashboard/browse-tab/components/BrowsePriceModeSlider";
 import {EmptyState} from "@/components/ui/empty-state";
 import {OutfitCard} from "@/features/user-dashboard/browse-tab/components/OutfitCard";
 import {PackageCard} from "@/features/user-dashboard/browse-tab/components/PackageCard";
@@ -44,6 +45,7 @@ import {
   staggerContainer,
   staggerItem,
 } from "@/components/motion";
+import {useExchangePicker, matchesExchange} from "@/features/user-dashboard/orders/exchangePicker";
 import {useQuery} from "@tanstack/react-query";
 
 const SORT_OPTIONS = [
@@ -58,7 +60,9 @@ const matchesOutfitCategory = (outfit: IOutfit, category: string) =>
   (outfit.category ?? "").toLowerCase().includes(category.replace(/s$/, "").toLowerCase());
 
 export default function Dashboard() {
-  const [priceMode, setPriceMode] = useState<"rent" | "purchase">("rent");
+  const exchange = useExchangePicker();
+  const [selectedMode, setPriceMode] = useState<"rent" | "purchase">("rent");
+  const priceMode = exchange ? "purchase" : selectedMode;
   const [activeCategory, setActiveCategory] = useState("all");
   const [activeBranch, setActiveBranch] = useState<OutfitBranch | "all">("all");
   const [onlyAr, setOnlyAr] = useState(false);
@@ -72,10 +76,10 @@ export default function Dashboard() {
   });
   const packagesQuery = useQuery({
     queryKey: ["packages"],
-    queryFn: fetchPackagesService,
+    queryFn: fetchPackagesService, enabled: !exchange,
   });
 
-  const isInitialLoading = outfitsQuery.isPending || packagesQuery.isPending;
+  const isInitialLoading = outfitsQuery.isPending || (!exchange && packagesQuery.isPending);
   const isFetching = outfitsQuery.isFetching || packagesQuery.isFetching;
 
   const activeFilterCount =
@@ -86,23 +90,24 @@ export default function Dashboard() {
     searchQuery.trim() !== "" ||
     sortValue !== "newest";
 
+  const catalog = useMemo(() => (outfitsQuery.data ?? []).filter(outfit => !exchange || matchesExchange(outfit, exchange)), [outfitsQuery.data, exchange]);
   const discovery = useMemo(() => {
-    const outfits = sortArrayByLatestDate(outfitsQuery.data ?? []);
+    const outfits = sortArrayByLatestDate(catalog);
     return {
       categories: CATEGORIES.filter((category) =>
         outfits.some((outfit) => matchesOutfitCategory(outfit, category)),
       ),
       arOutfits: outfits.filter((outfit) => getOutfitArFit(outfit).canTryInAR),
     };
-  }, [outfitsQuery.data]);
+  }, [catalog]);
 
   const focusCatalog = () => {
     requestAnimationFrame(() => catalogHeadingRef.current?.focus());
   };
 
   const visibleItems = useMemo(() => {
-    const outfits = outfitsQuery.data ?? [];
-    const packages = packagesQuery.data ?? [];
+    const outfits = catalog;
+    const packages = exchange ? [] : packagesQuery.data ?? [];
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const arOutfits = onlyAr ? new Set(discovery.arOutfits) : null;
 
@@ -184,7 +189,7 @@ export default function Dashboard() {
     activeCategory,
     discovery.arOutfits,
     onlyAr,
-    outfitsQuery.data,
+    catalog, exchange,
     packagesQuery.data,
     searchQuery,
     sortValue,
@@ -198,30 +203,7 @@ export default function Dashboard() {
       animate="visible"
     >
       <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex w-full max-w-7xl justify-end px-4 pr-[max(1rem,env(safe-area-inset-right))] md:px-6 md:pr-[max(1.5rem,env(safe-area-inset-right))]">
-        <fieldset className="pointer-events-auto relative grid grid-cols-2 rounded-full border border-primary/25 bg-background p-1 text-primary">
-          <legend className="sr-only">Browse prices</legend>
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none ${
-              priceMode === "purchase" ? "translate-x-full" : ""
-            }`}
-          />
-          {(["rent", "purchase"] as const).map((mode) => (
-            <label key={mode} className="relative cursor-pointer">
-              <input
-                type="radio"
-                name="browse-price-mode"
-                value={mode}
-                checked={priceMode === mode}
-                onChange={() => setPriceMode(mode)}
-                className="peer sr-only"
-              />
-              <span className="block rounded-full px-3 py-2 text-center text-sm font-bold transition-colors duration-200 peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring motion-reduce:transition-none">
-                {mode === "rent" ? "Rent" : "Purchase"}
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        {!exchange && <BrowsePriceModeSlider value={priceMode} onChange={setPriceMode} label="Browse prices" />}
       </div>
 
       {/* ── Search + Sort + Filter row ── */}
@@ -249,9 +231,10 @@ export default function Dashboard() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="outline"
+              variant="default"
               size="sm"
-              className="h-10 gap-2 rounded-xl border-border/60 px-3.5 text-sm font-medium"
+              aria-label="Sort"
+              className="h-10 gap-2 rounded-xl px-3.5 text-sm font-medium"
             >
               <ArrowUpDown className="size-3.5" />
               <span className="hidden sm:inline">Sort</span>
@@ -283,18 +266,15 @@ export default function Dashboard() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="outline"
+              variant="default"
               size="sm"
-              className={`h-10 gap-2 rounded-xl border-border/60 px-3.5 text-sm font-medium ${
-                activeFilterCount > 0
-                  ? "border-primary text-primary"
-                  : ""
-              }`}
+              aria-label="Filters"
+              className="h-10 gap-2 rounded-xl px-3.5 text-sm font-medium"
             >
               <SlidersHorizontal className="size-3.5" />
               <span className="hidden sm:inline">Filters</span>
               {activeFilterCount > 0 && (
-                <span className="flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+                <span className="flex size-4 items-center justify-center rounded-full bg-primary-foreground text-[10px] font-semibold text-primary">
                   {activeFilterCount}
                 </span>
               )}
@@ -396,7 +376,7 @@ export default function Dashboard() {
           tabIndex={-1}
           className="scroll-mt-24 text-xl font-semibold text-primary outline-none md:text-2xl"
         >
-          {onlyAr ? "Outfits with AR try-on" : activeCategory === "all" ? "Full collection" : activeCategory}
+          {onlyAr ? "Outfits with AR try-on" : activeCategory === "all" ? (exchange ? "Outfits available for exchange" : "Full collection") : activeCategory}
         </h2>
         {/* ── Outfit grid, skeleton, or empty state ── */}
         {isInitialLoading || (isFetching && visibleItems.length === 0) ? (

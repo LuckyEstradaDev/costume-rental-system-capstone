@@ -5,7 +5,7 @@ import type {IReservation} from "@/features/user-dashboard/payment/types/IPaymen
 
 export type AdminOrderType = "purchase" | "rent";
 
-export type BuyOrderStatus = "pending" | "reserved" | "ready" | "received" | "cancelled";
+export type BuyOrderStatus = "pending" | "reserved" | "ready" | "received" | "exchanged" | "cancelled";
 
 export type RentOrderStatus =
   | "pending"
@@ -32,7 +32,10 @@ export interface AdminOrderItem {
   type: AdminOrderType;
   status: AdminOrderStatus;
   refundRequested?: boolean;
+  exchanges?: import("@/features/user-dashboard/orders/components/PurchaseExchanges").PurchaseExchange[];
   refund?: {amount: number; reservationRefundDeadline?: string};
+  readyAt?: string;
+  receivedAt?: string;
   cancelledAt?: string;
   cancelledFrom?: AdminOrderStatus;
   notes?: string;

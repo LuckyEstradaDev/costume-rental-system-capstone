@@ -15,6 +15,7 @@ export default function UserLayout({
   const {user, isLoading} = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const isOrderDetails = /^\/dashboard\/orders\/[^/]+\/?$/.test(pathname);
   const [isBannerDismissed, setIsBannerDismissed] = useState(false);
 
   const isAdmin = user?.role === "admin";
@@ -35,7 +36,7 @@ export default function UserLayout({
   if (user?.role === "user" || !user) {
     return (
       <MotionProvider>
-        <div className="flex min-h-screen flex-col bg-background ">
+        <div className="flex min-h-screen flex-col bg-background">
           {pathname === "/dashboard/browse" ? (
             <div className="sticky top-0 z-30 bg-background">
               {!isBannerDismissed && (
@@ -61,7 +62,7 @@ export default function UserLayout({
           ) : (
             <UserHeader />
           )}
-          <main className="min-w-0 w-full flex-1">
+          <main className={`min-w-0 w-full flex-1 ${isOrderDetails ? "bg-muted" : ""}`}>
             <div className="mx-auto w-full max-w-7xl px-4 py-6 md:px-6">
               {children}
             </div>

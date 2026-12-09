@@ -188,7 +188,8 @@ export const markOrderOrRentPaymentRefundedService = async (id: string) => {
 
   const payment = order.payment;
   const now = new Date();
-  if (getRefundableAmount(payment, order.totalAmount, now) <= 0) {
+  const refundedAmount = getRefundableAmount(payment, order.totalAmount, now);
+  if (refundedAmount <= 0) {
     throw new HTTPError("This order has no refundable payment.", 409);
   }
 
@@ -196,6 +197,7 @@ export const markOrderOrRentPaymentRefundedService = async (id: string) => {
     payment._id.toString(),
     payment.updatedAt,
     canRefundReservationFee(payment, now),
+    refundedAmount,
   );
   if (!result.modifiedCount) {
     throw new HTTPError("The payment changed. Reload the order and try again.", 409);

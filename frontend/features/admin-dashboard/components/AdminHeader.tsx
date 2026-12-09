@@ -123,7 +123,7 @@ export function AdminHeader({onOpenNav}: AdminHeaderProps) {
         <NotificationDropdown admin />
       )}
 
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"

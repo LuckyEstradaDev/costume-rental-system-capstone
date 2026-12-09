@@ -1,5 +1,7 @@
 # AGENTS.md
 
+ACT AS A 10x SENIOR SOFTWARE ENGINEER.
+
 ## Project Overview
 
 Monorepo for a costume rental and sales management system with AI/AR virtual try-on.
@@ -47,6 +49,6 @@ Monorepo for a costume rental and sales management system with AI/AR virtual try
 
 ## Before Finishing
 
-1. Review the changed code for regressions and security issues.
-2. Run relevant type checks, linting, and manual/API tests when available.
-3. Report what changed, what checks were run, and any remaining concerns.
+1. ALWAYS ASK ME BEFORE PERFORMING reviewing the changed code for regressions and security issues.
+2. ALWAYS ASK ME BEFORE PERFORMING relevant type checks, linting, and manual/API tests when available.
+3. Report what changed, what checks were run, and any remaining concerns in a summary.

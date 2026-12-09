@@ -1,33 +1,26 @@
-import React from "react";
 import Reveal from "@/features/landing-page/components/Reveal";
 import {valuePropositionItems} from "@/features/landing-page/data";
 
 export default function ValueProposition() {
   return (
-    <section className="mx-auto mt-12 w-full max-w-7xl px-4 md:mt-16 md:px-6">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-10 py-6 text-center lg:grid-cols-4 lg:gap-x-6">
-        {valuePropositionItems.map((item, index) => {
-          const Icon = item.icon;
-
-          return (
-            <Reveal key={item.title} delay={index * 60} className="h-full">
-              <article className="flex h-full flex-col items-center">
-                <div className="flex size-14 items-center justify-center rounded-full bg-secondary text-white">
-                  <Icon className="size-6" strokeWidth={2.2} />
-                </div>
-
-                {/* Fixed two-line height below lg so descriptions start on the same line */}
-                <h3 className="mt-4 flex min-h-[3rem] items-center text-lg leading-tight font-semibold text-balance text-primary md:text-xl lg:min-h-0">
-                  {item.title}
-                </h3>
-
-                <p className="mt-2 max-w-[18rem] text-base leading-snug md:text-base text-balance text-muted-foreground">
-                  {item.description}
-                </p>
+    <section className="bg-muted" aria-labelledby="value-heading">
+      <div className="mx-auto grid w-full max-w-7xl gap-12 px-4 md:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-24">
+        <Reveal>
+          <div>
+            <h2 id="value-heading" className="text-primary">For the moments that matter.</h2>
+            <p className="mt-6 max-w-[38ch] text-muted-foreground">Discover a considered way to dress for every celebration, with the freedom to rent or own.</p>
+          </div>
+        </Reveal>
+        <div className="grid gap-x-12 gap-y-10 sm:grid-cols-2">
+          {valuePropositionItems.map((item, index) => (
+            <Reveal key={item.title} delay={index * 60}>
+              <article>
+                <h3 className="text-lg font-semibold leading-snug text-primary">{item.title}</h3>
+                <p className="mt-3 max-w-[36ch] text-base leading-relaxed text-muted-foreground">{item.description}</p>
               </article>
             </Reveal>
-          );
-        })}
+          ))}
+        </div>
       </div>
     </section>
   );

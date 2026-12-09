@@ -53,6 +53,7 @@ export type TrackingStatus =
   | "reserved"
   | "ready"
   | "received"
+  | "exchanged"
   | "cancelled"
   | "overdue"
   | "returned"

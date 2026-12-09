@@ -23,6 +23,9 @@ export interface UserCountResponse {
 export interface PaymentItem {
   createdAt: string;
   paidAt?: string;
+  refundedAt?: string;
+  refundedAmount?: number;
+  reservation?: {status?: string; paidAt?: string; amount?: number};
   totalAmount: string;
   status: string;
   method?: string;

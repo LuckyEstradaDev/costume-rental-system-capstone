@@ -86,7 +86,7 @@ export function OrderTrackingCard({
   return detailsHref ? (
     <Link
       href={detailsHref}
-      className={cardClass + " transition-colors hover:border-secondary/50 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
+      className={cardClass + " transition-colors hover:border-primary/50 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
     >
       {content}
     </Link>

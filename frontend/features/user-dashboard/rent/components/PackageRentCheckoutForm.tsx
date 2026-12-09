@@ -212,15 +212,13 @@ export function PackageRentCheckoutForm({
             continueToPayment ? "Continue to payment" : "Place Package Rental"
           }
         >
-          <Button type="button" size="lg" disabled={isSubmitting || !formState.eventDate}>
+          <Button type="button" size="lg" loading={isSubmitting} disabled={!formState.eventDate}>
             {continueToPayment ? (
               <CreditCard className="size-4" />
             ) : (
               <CalendarClock className="size-4" />
             )}
-            {isSubmitting
-              ? "Processing"
-              : continueToPayment
+            {continueToPayment
                 ? "Continue to payment"
                 : "Place Package Rental"}
           </Button>

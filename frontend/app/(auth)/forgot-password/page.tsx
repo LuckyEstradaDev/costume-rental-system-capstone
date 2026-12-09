@@ -105,7 +105,7 @@ export default function ForgotPassword() {
             </p>
             <Link
               href="/login"
-              className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+              className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             >
               Back to sign in
             </Link>
@@ -210,7 +210,7 @@ export default function ForgotPassword() {
             </FieldGroup>
             <Link
               href="/login"
-              className="inline-block text-sm text-secondary underline underline-offset-4"
+              className="inline-block text-sm text-foreground underline underline-offset-4"
             >
               Back to sign in
             </Link>

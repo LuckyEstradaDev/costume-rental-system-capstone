@@ -288,7 +288,7 @@ function CustomerProfileSection({
               <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
               <span className="break-words">{label}</span>
             </dt>
-            <dd className="min-w-0 break-words text-right text-base font-medium text-secondary">
+            <dd className="min-w-0 break-words text-right text-base font-medium text-foreground">
               {value || fallbackText}
             </dd>
           </div>

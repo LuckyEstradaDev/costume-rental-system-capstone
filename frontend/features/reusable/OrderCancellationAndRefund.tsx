@@ -31,7 +31,7 @@ export function OrderCancellationAndRefund({
             className={cn("min-w-0", !open && "gap-0 rounded-lg border border-border/50 bg-background p-4 sm:p-5 md:p-6")}
           >
             <h2 className="text-lg font-semibold text-primary md:text-xl">{title}</h2>
-            <p className="mt-3 text-sm text-secondary">
+            <p className="mt-3 text-sm text-muted-foreground">
               {timestamp && Number.isFinite(timestamp.getTime()) ? (
                 <time dateTime={timestamp.toISOString()}>{formatReadableDateTime(timestamp)}</time>
               ) : "Date unavailable"}

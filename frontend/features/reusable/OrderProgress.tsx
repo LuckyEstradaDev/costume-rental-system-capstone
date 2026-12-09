@@ -20,6 +20,7 @@ type OrderProgressStatus =
   | "overdue"
   | "returned"
   | "received"
+  | "exchanged"
   | "cancelled";
 
 type ProgressStep = {
@@ -28,6 +29,52 @@ type ProgressStep = {
   icon: LucideIcon;
 };
 
+type MilestoneDate = string | Date | null;
+
+export function getOrderProgressDates(order: {
+  createdAt?: MilestoneDate;
+  readyAt?: MilestoneDate;
+  receivedAt?: MilestoneDate;
+  cancelledAt?: MilestoneDate;
+  pickupTime?: MilestoneDate;
+  returnTime?: MilestoneDate;
+  securityDeposit?: {dateSurrendered?: MilestoneDate; createdAt?: MilestoneDate};
+  payment?: {
+    paidAt?: MilestoneDate;
+    refundedAt?: MilestoneDate;
+    reservation?: {paidAt?: MilestoneDate};
+  } | null;
+  exchanges?: {status: string; reviewedAt?: string}[];
+}) {
+  const lastExchange = order.exchanges
+    ?.flatMap((entry) =>
+      entry.status === "exchanged" && entry.reviewedAt && Number.isFinite(Date.parse(entry.reviewedAt))
+        ? [entry.reviewedAt]
+        : [],
+    )
+    .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
+
+  return {
+    placed: order.createdAt,
+    reserved: order.payment?.reservation?.paidAt,
+    ready: order.readyAt,
+    deposit: order.securityDeposit?.dateSurrendered ?? order.securityDeposit?.createdAt,
+    paid: order.payment?.paidAt,
+    "picked-up": order.pickupTime ?? order.receivedAt,
+    returned: order.returnTime,
+    cancelled: order.cancelledAt,
+    refunded: order.payment?.refundedAt,
+    exchanged: lastExchange,
+  };
+}
+
+const milestoneDateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Manila",
+});
+const milestoneTimeFormat = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Manila",
+});
+
 type OrderProgressProps = {
   type: "purchase" | "rent";
   status: OrderProgressStatus;
@@ -35,6 +82,7 @@ type OrderProgressProps = {
   isPaymentPaid: boolean;
   isPaymentRefunded?: boolean;
   cancelledAt?: string | Date | null;
+  dates?: Record<string, MilestoneDate | undefined>;
   cancelledFrom?: string | null;
   hasSecurityDeposit?: boolean;
   isReservationRequested?: boolean;
@@ -51,6 +99,7 @@ export function OrderProgress({
   isPaymentPaid,
   isPaymentRefunded = false,
   cancelledAt,
+  dates,
   cancelledFrom,
   hasSecurityDeposit = false,
   isReservationRequested = false,
@@ -101,6 +150,8 @@ export function OrderProgress({
           {key: "picked-up", label: heldLabel, icon: PackageCheck},
         ];
 
+  if (status === "exchanged") baseSteps.push({key: "exchanged", label: "Exchanged", icon: RotateCcw});
+
   const stepIndex = (key: string) =>
     baseSteps.findIndex((step) => step.key === key);
   const cancelledOn = cancelledAt ? formatReadableDateTime(cancelledAt) : null;
@@ -126,6 +177,7 @@ export function OrderProgress({
       case "active":
       case "overdue":
       case "received":
+      case "exchanged":
         return "picked-up";
       case "returned":
         return "returned";
@@ -149,8 +201,10 @@ export function OrderProgress({
   })();
 
   const matchedStoppedIndex = stepIndex(stoppedStepKey);
-  const stoppedIndex =
+  const inferredStoppedIndex =
     matchedStoppedIndex >= 0 ? matchedStoppedIndex : stepIndex("placed");
+  const lastRecordedIndex = baseSteps.findLastIndex((step) => Boolean(dates?.[step.key]));
+  const stoppedIndex = Math.max(inferredStoppedIndex, lastRecordedIndex);
 
   const steps = isCancelled
     ? [
@@ -210,7 +264,8 @@ export function OrderProgress({
       className={cn(
         "w-full",
         nowrap &&
-          "overflow-x-auto rounded-md pb-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          "overflow-x-auto rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        nowrap && (dates ? "pb-21" : "pb-10"),
         className,
       )}
       aria-label="Order progress"
@@ -232,6 +287,8 @@ export function OrderProgress({
               (isCancelled ? index <= stoppedIndex : index < activeIndex));
           const isActive = !isCancelled && index === activeIndex;
           const StepIcon = step.icon;
+          const recordedAt = dates?.[step.key];
+          const milestone = recordedAt ? new Date(recordedAt) : null;
 
           return (
             <div
@@ -295,6 +352,16 @@ export function OrderProgress({
                   )}
                 >
                   {step.label}
+                  {milestone && Number.isFinite(milestone.getTime()) ? (
+                    <time dateTime={milestone.toISOString()} className="mt-1 block whitespace-nowrap text-xs leading-tight text-foreground/70">
+                      <span className="block">{milestoneDateFormat.format(milestone)}</span>
+                      <span className="block">{milestoneTimeFormat.format(milestone)}</span>
+                    </time>
+                  ) : dates ? (
+                    <span className="mt-1 block text-xs leading-tight text-foreground/70">
+                      {isCompleted || isCancelledStep ? "Date not recorded" : isCancelled ? "Not reached" : "Pending"}
+                    </span>
+                  ) : null}
                 </span>
               </div>
               {index < steps.length - 1 && (

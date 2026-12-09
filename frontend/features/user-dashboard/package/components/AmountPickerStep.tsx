@@ -3,7 +3,7 @@
 import {ArrowLeft, Minus, Plus, Package, Hash, AlertTriangle} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {usePackage} from "../hooks/usePackage";
-import {PackageSizeChart} from "./PackageSizeChart";
+import {OutfitSizeChartSidebar} from "@/features/user-dashboard/browse-tab/components/OutfitSizeChartSidebar";
 
 export function AmountPickerStep() {
   const {
@@ -37,7 +37,7 @@ export function AmountPickerStep() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <button
           type="button"
           onClick={goBack}
@@ -51,28 +51,27 @@ export function AmountPickerStep() {
             Set quantity
           </h3>
         </div>
+        <div className="ml-auto"><OutfitSizeChartSidebar variants={[selectedVariant]} activeSize={selectedSize} /></div>
       </div>
-
-      <PackageSizeChart sizes={sizeData ? [sizeData] : []} selectedSize={selectedSize} />
 
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-3 text-center text-base">
           <div className="space-y-1">
-            <p className="flex items-center justify-center gap-1 text-base font-semibold text-secondary">
+            <p className="flex items-center justify-center gap-1 text-base font-semibold text-primary">
               <Package className="size-3.5 text-primary" />
               In stock
             </p>
             <p className="text-muted-foreground">{stock}</p>
           </div>
           <div className="space-y-1">
-            <p className="flex items-center justify-center gap-1 text-base font-semibold text-secondary">
+            <p className="flex items-center justify-center gap-1 text-base font-semibold text-primary">
               <AlertTriangle className="size-3.5 text-primary" />
               Still need
             </p>
             <p className="text-muted-foreground">{remaining}</p>
           </div>
           <div className="space-y-1">
-            <p className="flex items-center justify-center gap-1 text-base font-semibold text-secondary">
+            <p className="flex items-center justify-center gap-1 text-base font-semibold text-primary">
               <Hash className="size-3.5 text-primary" />
               Max allowed
             </p>

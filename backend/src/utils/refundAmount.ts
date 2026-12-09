@@ -10,6 +10,7 @@ export const getReservationFeeRefundDeadline = (payment: ReservationSource | nul
   const reservation = payment?.reservation;
   if (
     payment?.status === "paid" ||
+    payment?.paidAt ||
     payment?.status === "refunded" ||
     !isReservationRequested(payment) ||
     (reservation?.status !== "paid" && reservation?.status !== "forfeited")
@@ -30,14 +31,18 @@ export const getRefundableAmount = (
   orderTotal: number,
   now = new Date(),
 ) => {
-  if (payment?.status !== "paid") {
-    if (!canRefundReservationFee(payment, now)) return 0;
+  if (!canRefundReservationFee(payment, now)) return 0;
 
-    const fee = payment?.reservation?.amount ?? calculateReservationAmount(orderTotal);
-    const feeCents = Math.round(fee * 100);
-    return Number.isSafeInteger(feeCents) && feeCents > 0 ? feeCents / 100 : 0;
-  }
+  const fee = payment?.reservation?.amount ?? calculateReservationAmount(orderTotal);
+  const feeCents = Math.round(fee * 100);
+  return Number.isSafeInteger(feeCents) && feeCents > 0 ? feeCents / 100 : 0;
+};
 
+/** @deprecated Historical fully paid refund policy. */
+export const getLegacyFullyPaidRefundAmount = (
+  payment: ReservationSource & {totalAmount?: number | null},
+  orderTotal: number,
+) => {
   const total = payment.totalAmount ?? orderTotal;
   const totalCents = Math.round(total * 100);
   if (!Number.isSafeInteger(totalCents) || totalCents <= 0) return 0;

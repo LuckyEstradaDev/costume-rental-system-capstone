@@ -85,7 +85,7 @@ export function AlertDialogComponent({
               onCheckedChange={(checked) => setAccepted(checked === true)}
               className="mt-0.5"
             />
-            <label htmlFor={confirmationId} className="cursor-pointer text-base font-medium leading-relaxed text-secondary">
+            <label htmlFor={confirmationId} className="cursor-pointer text-base font-medium leading-relaxed text-foreground">
               {confirmationLabel}
             </label>
           </div>
@@ -96,7 +96,7 @@ export function AlertDialogComponent({
             {busy ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Working…
+                Processing
               </>
             ) : (
               actionLabel

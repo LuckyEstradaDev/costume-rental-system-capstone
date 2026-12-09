@@ -168,15 +168,13 @@ export function BuyCheckoutForm({
             continueToPayment ? "Continue to payment" : "Place Order"
           }
         >
-          <Button type="button" size="lg" disabled={isSubmitting || disabled}>
+          <Button type="button" size="lg" loading={isSubmitting} disabled={disabled}>
             {continueToPayment ? (
               <CreditCard className="size-4" />
             ) : (
               <ShoppingBag className="size-4" />
             )}
-            {isSubmitting
-              ? "Processing"
-              : continueToPayment
+            {continueToPayment
                 ? "Continue to payment"
                 : "Place Order"}
           </Button>

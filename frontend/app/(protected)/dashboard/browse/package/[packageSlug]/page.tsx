@@ -12,8 +12,11 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import {ChevronLeft} from "lucide-react";
+import {ChevronLeft, Package} from "lucide-react";
 
+import {ProductPricePanel} from "@/features/user-dashboard/browse-tab/components/ProductPricePanel";
+import {BrowsePriceModeSlider, type BrowsePriceMode} from "@/features/user-dashboard/browse-tab/components/BrowsePriceModeSlider";
+import {PackageDetailsSkeleton} from "@/features/user-dashboard/browse-tab/components/Skeleton";
 import {Reveal} from "@/components/motion";
 
 import {Button} from "@/components/ui/button";
@@ -89,7 +92,7 @@ function PackageGallery({images, name}: {images: string[]; name: string}) {
   );
 }
 
-function PackageActionFooter({onAddToCart}: {onAddToCart: () => void}) {
+function PackageActionFooter({onAddToCart, loading}: {onAddToCart: () => void; loading: boolean}) {
   return (
     <motion.div
       initial={{opacity: 0, y: 48}}
@@ -103,6 +106,7 @@ function PackageActionFooter({onAddToCart}: {onAddToCart: () => void}) {
           size="lg"
           className="w-full shrink-0 cursor-pointer text-base sm:w-auto sm:min-w-52"
           onClick={onAddToCart}
+          loading={loading}
         >
           Add to cart
         </Button>
@@ -123,6 +127,9 @@ function BrowsePackageContent({
   const {user, isAuthenticated, openAuthModal} = useAuth();
   const {currentStep, selections, isOutfitComplete, buildPackagePayload} =
     usePackage();
+
+  const [previewMode, setPreviewMode] = useState<BrowsePriceMode>("rent");
+  const priceMode = packageItem.mode === "both" ? previewMode : packageItem.mode === "rental" ? "rent" : "purchase";
 
   const addToCartMutation = useMutation({
     mutationFn: addToPackageCartService,
@@ -174,34 +181,8 @@ function BrowsePackageContent({
     });
   };
 
-  const showPurchaseTotal =
-    (packageItem.mode === "purchase" || packageItem.mode === "both") &&
-    (packageItem.purchaseTotal ?? 0) > 0;
-  const showRentalTotal =
-    (packageItem.mode === "rental" || packageItem.mode === "both") &&
-    (packageItem.rentalTotal ?? 0) > 0;
-
-  const packagePriceBlock = (
-    <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      {showPurchaseTotal ? (
-        <div className="min-w-0 space-y-2 rounded-lg bg-secondary p-5">
-          <dt className="text-base text-secondary-foreground/80">Purchase</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-secondary-foreground">
-            {formatPrice(packageItem.purchaseTotal)}
-          </dd>
-        </div>
-      ) : null}
-
-      {showRentalTotal ? (
-        <div className="min-w-0 space-y-2 rounded-lg bg-secondary p-5">
-          <dt className="text-base text-secondary-foreground/80">Rental</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-secondary-foreground">
-            {formatPrice(packageItem.rentalTotal)}
-          </dd>
-        </div>
-      ) : null}
-    </dl>
-  );
+  const total = priceMode === "rent" ? packageItem.rentalTotal : packageItem.purchaseTotal;
+  const price = total && total > 0 ? formatPrice(total) : undefined;
 
   return (
     <div className="space-y-8 pb-36 md:space-y-12">
@@ -222,12 +203,15 @@ function BrowsePackageContent({
             <h1 className="text-2xl font-semibold tracking-tight text-primary md:text-3xl">
               {packageItem.name}
             </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-secondary">
+            <p className="max-w-2xl text-base leading-relaxed text-primary">
               Build your package step by step: pick an outfit, choose a color,
               pick a size, then set the quantity.
             </p>
           </div>
-          {packagePriceBlock}
+          {packageItem.mode === "both" && (
+            <BrowsePriceModeSlider value={priceMode} onChange={setPreviewMode} label="Package prices" />
+          )}
+          <ProductPricePanel rental={priceMode === "rent" ? price : undefined} purchase={priceMode === "purchase" ? price : undefined} />
         </div>
       </section>
 
@@ -235,9 +219,10 @@ function BrowsePackageContent({
         <section className="min-w-0 space-y-6">
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 text-xl font-semibold text-primary md:text-2xl">
+              <Package aria-hidden className="size-5 text-muted-foreground" />
               Let&apos;s build your package.
             </h2>
-            <p className="mt-2 text-base leading-relaxed text-secondary">
+            <p className="mt-2 text-base leading-relaxed text-primary">
               Fill each outfit with the minimum amount.
             </p>
           </div>
@@ -253,7 +238,7 @@ function BrowsePackageContent({
                 exit={{opacity: 0, x: -24}}
                 transition={{duration: 0.25, ease: "easeOut"}}
               >
-                {currentStep === "outfit" && <OutfitPickerStep />}
+                {currentStep === "outfit" && <OutfitPickerStep priceMode={priceMode} />}
                 {currentStep === "color" && <ColorPickerStep />}
                 {currentStep === "size" && <SizePickerStep />}
                 {currentStep === "amount" && <AmountPickerStep />}
@@ -265,11 +250,11 @@ function BrowsePackageContent({
 
       {selections.length > 0 && (
         <Reveal y={16}>
-          <SelectionSummary />
+          <SelectionSummary priceMode={priceMode} />
         </Reveal>
       )}
 
-      <PackageActionFooter onAddToCart={handleAddToCart} />
+      <PackageActionFooter onAddToCart={handleAddToCart} loading={addToCartMutation.isPending} />
     </div>
   );
 }
@@ -311,23 +296,16 @@ export default function BrowsePackagePage() {
   if (!isValidPackageReference) {
     return (
       <NotFoundView
-        open
         title="Package not found"
         description="This package reference is invalid or no longer available. Browse the collection to find another package."
       />
     );
   }
 
-  if (isLoading || isLoadingOutfits)
-    return (
-      <div className="py-10 text-base text-muted-foreground">
-        Loading package...
-      </div>
-    );
+  if (isLoading || isLoadingOutfits) return <PackageDetailsSkeleton />;
   if (isError || !packageItem)
     return (
       <NotFoundView
-        open
         title="Package not found"
         description="This package may have been removed or is no longer available."
       />

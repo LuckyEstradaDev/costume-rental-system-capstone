@@ -33,6 +33,7 @@ export interface IPayment {
   change?: number;
   paidAt?: Date;
   refundedAt?: Date;
+  refundedAmount?: number;
   paymentIntentId?: string;
   reservation?: IReservation;
 }

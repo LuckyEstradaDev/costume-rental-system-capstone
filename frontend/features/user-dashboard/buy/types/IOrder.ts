@@ -13,8 +13,11 @@ export interface IOrder {
 
   totalAmount: number;
 
-  status: "pending" | "reserved" | "ready" | "received" | "cancelled";
+  status: "pending" | "reserved" | "ready" | "received" | "exchanged" | "cancelled";
+  exchanges?: import("../../orders/components/PurchaseExchanges").PurchaseExchange[];
   refundRequested?: boolean;
+  readyAt?: Date | string;
+  receivedAt?: Date | string;
   cancelledAt?: Date | string;
   cancelledFrom?: "pending" | "reserved" | "ready" | "received" | "cancelled";
   notes?: string;

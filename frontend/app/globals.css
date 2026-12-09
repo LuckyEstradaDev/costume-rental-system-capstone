@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Hanken+Grotesk:wght@400;500;600&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -64,14 +65,14 @@
   --primary: #4a342c;
   --primary-hover: #38261f;
   --primary-foreground: #ffffff;
-  --secondary: #243B53;
+  --secondary: #D6B477;
   --secondary-hover: color-mix(in srgb, var(--secondary), black 12%);
-  --secondary-foreground: #ffffff;
+  --secondary-foreground: #40251F;
   --muted: oklch(0.97 0 0);
   --muted-foreground: #626262;
-  --accent: #D6B477;
+  --accent: #243B53;
   --accent-hover: color-mix(in srgb, var(--accent), black 12%);
-  --accent-foreground: #40251F;
+  --accent-foreground: #ffffff;
   --destructive: oklch(0.577 0.245 27.325);
   --border: #E4D8C8;
   --input: #E4D8C8;
@@ -81,7 +82,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 2px;
+  --radius: 5px;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #40251F;
   --sidebar-primary: #4A342C;
@@ -103,14 +104,14 @@
   --primary: #4a342c;
   --primary-hover: #38261f;
   --primary-foreground: #ffffff;
-  --secondary: #fef2d2;
+  --secondary: oklch(0.269 0 0);
   --secondary-hover: color-mix(in srgb, var(--secondary), black 12%);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --accent: #fef2d2;
   --accent-hover: color-mix(in srgb, var(--accent), black 12%);
-  --accent-foreground: oklch(0.985 0 0);
+  --accent-foreground: oklch(0.145 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
@@ -140,6 +141,7 @@
   }
   html {
     @apply font-sans;
+    font-size: 18px;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -167,10 +169,7 @@
     scrollbar-gutter: stable;
   }
 
-  html:has(> body[data-scroll-locked]) {
-    overflow: hidden;
-  }
-
+  /* Let the body's scroll lock propagate to the viewport so sticky headers keep their scroll container. */
   /* The viewport gutter already reserves the space managed by Radix. */
   html > body[data-scroll-locked] {
     margin-right: 0 !important;
@@ -287,4 +286,45 @@ body:has(.admin-content) :is(
   to {
     transform: translateY(0);
   }
+}
+
+.landing-editorial {
+  --radius: 0px;
+  --landing-serif: "Cormorant Garamond", Georgia, serif;
+  --landing-sans: "Hanken Grotesk", Arial, sans-serif;
+  font-family: var(--landing-sans);
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--foreground);
+  background: var(--background);
+}
+.landing-editorial .font-landing-serif { font-family: var(--landing-serif); }
+.landing-editorial * { border-radius: 0 !important; }
+.landing-editorial .testimonial-avatar { border-radius: 50% !important; }
+.landing-editorial .testimonial-avatar img { border-radius: 50% !important; }
+.landing-editorial .max-w-7xl { max-width: 1700px; padding-inline: clamp(20px, 5.5vw, 104px); }
+.landing-editorial section:not(#home) { padding-block: clamp(72px, 10vw, 144px); }
+.landing-editorial section:not(#home) h2 {
+  font-family: var(--landing-serif);
+  font-size: clamp(32px, 3.6vw, 48px);
+  font-weight: 300;
+  line-height: 1.12;
+  color: var(--primary);
+}
+.landing-editorial section:not(#home) h3 { font-family: var(--landing-sans); }
+.landing-editorial section:not(#home) header > p { font-size: 18px; line-height: 1.6; }
+.landing-editorial #services h3 { font-family: var(--landing-serif); }
+.landing-editorial #about article h3 {
+  font-family: var(--landing-serif);
+  font-size: clamp(30px, 3vw, 40px);
+  font-weight: 300;
+  line-height: 1.12;
+}
+.landing-editorial #about article > p,
+.landing-editorial #ar p,
+.landing-editorial #contacts > div > div > p { font-size: 16px; line-height: 1.65; }
+.landing-editorial #reviews h2 { color: var(--primary-foreground); }
+.landing-editorial :where(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 640px) {
+  .landing-editorial section:not(#home) { padding-block: 72px; }
 }

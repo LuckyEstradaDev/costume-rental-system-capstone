@@ -8,7 +8,7 @@ import {deleteOutfitByIdService} from "../services/outfitService";
 import {useOutfit} from "../hooks/useOutfit";
 import Image from "next/image";
 import {TableCell, TableRow} from "@/components/ui/table";
-import {formatCurrency} from "@/lib/formatters";
+import {formatCurrency, formatSentenceCase} from "@/lib/formatters";
 import {
   Tooltip,
   TooltipContent,
@@ -74,7 +74,7 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
       ? "Out of stock"
       : isLowStock
         ? `Low stock: ${totalStock}`
-        : `${totalStock} in stock`;
+        : totalStock;
   // Solid fills so the badge stays legible over any photo: destructive when
   // out, gold accent when low, secondary (navy) when healthy.
   const stockBadgeClass =
@@ -87,7 +87,7 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
     typeof data.modelURL === "string" && Boolean(data.modelURL);
 
   return (
-    <TableRow className="text-secondary">
+    <TableRow className="text-foreground">
       <TableCell>
         <div className="flex min-w-52 items-center gap-3">
           <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted/30">
@@ -101,13 +101,12 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
           </div>
           <div className="min-w-0">
             <p className="font-semibold text-primary">{data.name}</p>
-            {data.description && <p className="line-clamp-2 max-w-64 text-xs text-secondary">{data.description}</p>}
           </div>
           {hasArModel && <Badge variant="secondary">With AR</Badge>}
         </div>
       </TableCell>
       <TableCell>{data.category || "—"}</TableCell>
-      <TableCell><OutfitBranchBadge branch={data.branch} /></TableCell>
+      <TableCell>{formatSentenceCase(data.branch)}</TableCell>
       <TableCell className="min-w-28">
         <TooltipProvider delayDuration={100}>
           <div className="flex max-w-full flex-wrap items-center gap-2">
@@ -193,7 +192,7 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
           </div>
         </TooltipProvider>
       </TableCell>
-      <TableCell><Badge className={stockBadgeClass}>{stockLabel}</Badge></TableCell>
+      <TableCell>{stockLabel}</TableCell>
       <TableCell className="text-right tabular-nums">{data.price ? formatCurrency(data.price) : "—"}</TableCell>
       <TableCell className="text-right tabular-nums">{data.rentalPrice ? formatCurrency(data.rentalPrice) : "—"}</TableCell>
       <TableCell className="text-right">

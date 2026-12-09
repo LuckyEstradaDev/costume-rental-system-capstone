@@ -100,7 +100,10 @@ export const updateRentController = async (
     }
 
     const rent = await updateRentByID(id, {
-      securityDeposit: updateData.securityDeposit,
+      securityDeposit: {
+        ...updateData.securityDeposit,
+        createdAt: existingRecord.securityDeposit?.createdAt ?? new Date(),
+      },
     });
     return res.status(200).json({message: "Rent updated successfully.", rent});
   } catch (error) {

@@ -8,8 +8,10 @@ import {useEffect, useMemo, useRef, useState} from "react";
 import {
   ChevronDown,
   ChevronUp,
+  Building2,
   ImagePlus,
   PackagePlus,
+  Tent,
   Trash2,
   Upload,
   X,
@@ -26,8 +28,8 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import ComboboxComponent from "@/components/Combobox";
-import type {IOutfit} from "../../inventory-tab/types/IOutfit";
-import {getOutfitBranchLabel} from "../../inventory-tab/constants/constants";
+import type {IOutfit, OutfitBranch} from "../../inventory-tab/types/IOutfit";
+import {getOutfitBranchLabel, OUTFIT_BRANCH_LABELS} from "../../inventory-tab/constants/constants";
 import {OutfitBranchBadge} from "@/features/reusable/OutfitBranchBadge";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {
@@ -42,6 +44,7 @@ import {DiscardChangesDialog} from "@/components/DiscardChangesDialog";
 import {isFormDirty} from "@/lib/form-dirty";
 import type {IPackage} from "../types/IPackage";
 import {imageUploadService} from "@/services/imageUploadService";
+import {cn} from "@/lib/utils";
 
 type PackageModalProps = {
   open: boolean;
@@ -69,6 +72,11 @@ const availabilityOptions = [
   {value: "both", label: "For rent and purchase"},
 ] as const;
 
+const branchCards = [
+  {value: "main" as const, label: OUTFIT_BRANCH_LABELS.main, icon: Building2},
+  {value: "stadium" as const, label: OUTFIT_BRANCH_LABELS.stadium, icon: Tent},
+];
+
 const createImageId = (file: File) =>
   `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2)}`;
 
@@ -79,6 +87,7 @@ export function PackageModal({
 }: PackageModalProps) {
   const client = useQueryClient();
   const [name, setName] = useState("");
+  const [branch, setBranch] = useState<OutfitBranch | "">("");
   const [mode, setMode] = useState<"rental" | "purchase" | "both">("both");
   const [images, setImages] = useState<ImageDraft[]>([]);
   const [existingImageUrls, setExistingImageUrls] = useState<string[]>([]);
@@ -139,6 +148,7 @@ export function PackageModal({
     if (!open) return;
 
     setName(packageItem?.name ?? "");
+    setBranch(packageItem?.branch ?? "");
     setMode(packageItem?.mode ?? "both");
     setExistingImageUrls(packageItem?.imageURL ?? []);
     setPackageItems(
@@ -158,6 +168,7 @@ export function PackageModal({
   const currentDraft = useMemo(
     () => ({
       name,
+      branch,
       mode,
       imageIds: images.map((image) => image.id),
       existingImageUrls,
@@ -170,6 +181,7 @@ export function PackageModal({
     }),
     [
       name,
+      branch,
       mode,
       images,
       existingImageUrls,
@@ -180,6 +192,7 @@ export function PackageModal({
   const baselineDraft = useMemo(
     () => ({
       name: packageItem?.name ?? "",
+      branch: packageItem?.branch ?? "",
       mode: packageItem?.mode ?? ("both" as const),
       imageIds: [] as string[],
       existingImageUrls: packageItem?.imageURL ?? [],
@@ -208,6 +221,7 @@ export function PackageModal({
   const filteredOutfits = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
     return outfits.filter((outfit) => {
+      if (!branch || outfit.branch !== branch) return false;
       if (!outfit._id || selectedIds.has(outfit._id)) return false;
       if (!normalizedSearch) return true;
 
@@ -220,7 +234,7 @@ export function PackageModal({
         .filter((field): field is string => Boolean(field))
         .some((field) => field.toLowerCase().includes(normalizedSearch));
     });
-  }, [outfits, search, selectedIds]);
+  }, [branch, outfits, search, selectedIds]);
 
   const purchaseTotal = useMemo(
     () =>
@@ -283,7 +297,7 @@ export function PackageModal({
 
   const addOutfit = (outfit: IOutfit) => {
     const outfitId = outfit._id;
-    if (!outfitId) return;
+    if (!outfitId || !branch || outfit.branch !== branch) return;
     setPackageItems((currentItems) =>
       currentItems.some((item) => item._id === outfitId)
         ? currentItems
@@ -294,6 +308,15 @@ export function PackageModal({
             rentalPackagePrice: null,
           }],
     );
+  };
+
+  const changeBranch = (nextBranch: OutfitBranch) => {
+    if (nextBranch === branch) return;
+    setBranch(nextBranch);
+    setPackageItems((currentItems) =>
+      currentItems.filter((item) => outfitsById.get(item._id)?.branch === nextBranch),
+    );
+    setOpenOutfitSettings({});
   };
 
   const updateOutfitPackagePrice = (
@@ -374,6 +397,10 @@ export function PackageModal({
     setIsSaving(true);
 
     try {
+      if (!branch && !packageItem?._id) {
+        notify({title: "Branch required", description: "Choose a branch for this package.", variant: "error"});
+        return;
+      }
       if (!validatePackagePrices()) return;
 
       const uploadedImageUrls = await Promise.all(
@@ -384,6 +411,7 @@ export function PackageModal({
       );
       const packageData = {
         name,
+        ...(branch ? {branch} : {}),
         mode,
         imageURL: [...existingImageUrls, ...uploadedImageUrls],
         items: packageItems.map((item) => ({
@@ -416,6 +444,7 @@ export function PackageModal({
   const closeNow = () => {
     images.forEach((image) => URL.revokeObjectURL(image.previewUrl));
     setName("");
+    setBranch("");
     setMode("both");
     setImages([]);
     setExistingImageUrls([]);
@@ -464,7 +493,7 @@ export function PackageModal({
                   >
                     Package details
                   </Label>
-                  <p className="mt-1 text-base text-secondary leading-relaxed">
+                    <p className="mt-1 text-base text-muted-foreground leading-relaxed">
                     Give this collection a clear name and pricing.
                   </p>
                 </div>
@@ -474,6 +503,33 @@ export function PackageModal({
                   onChange={(event) => setName(event.target.value)}
                   placeholder="e.g. Royal Court Collection"
                 />
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-semibold text-foreground">Branch</Label>
+                  <div className="grid max-w-lg grid-cols-2 gap-3">
+                    {branchCards.map(({value, label, icon: Icon}) => {
+                      const selected = branch === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => changeBranch(value)}
+                          className={cn(
+                            "flex flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                            selected
+                              ? "border-primary bg-muted ring-1 ring-primary/40"
+                              : "border-border bg-background hover:border-primary/40 hover:bg-muted",
+                          )}
+                        >
+                          <span className="grid size-9 place-items-center rounded-full bg-muted">
+                            <Icon className={cn("size-4.5", selected ? "text-primary" : "text-muted-foreground")} />
+                          </span>
+                          <span className="text-xs font-semibold leading-tight text-foreground">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="package-mode">Package availability</Label>
                   <ComboboxComponent
@@ -493,7 +549,7 @@ export function PackageModal({
                         Purchase total
                       </p>
                       <p className="font-semibold">
-                        ₱{purchaseTotal.toLocaleString()}
+                        Γé▒{purchaseTotal.toLocaleString()}
                       </p>
                     </div>
                   )}
@@ -503,7 +559,7 @@ export function PackageModal({
                         Rental total
                       </p>
                       <p className="font-semibold">
-                        ₱{rentalTotal.toLocaleString()}
+                        Γé▒{rentalTotal.toLocaleString()}
                       </p>
                     </div>
                   )}
@@ -516,7 +572,7 @@ export function PackageModal({
                     <Label className="text-sm font-semibold text-foreground">
                       Package images
                     </Label>
-                    <p className="mt-1 text-base text-secondary leading-relaxed">
+                  <p className="mt-1 text-base text-muted-foreground leading-relaxed">
                       Add one or more images for the package.
                     </p>
                   </div>
@@ -605,7 +661,7 @@ export function PackageModal({
                 <Label className="text-sm font-semibold text-foreground">
                   Package outfits
                 </Label>
-                <p className="mt-1 text-base text-secondary leading-relaxed">
+                <p className="mt-1 text-base text-muted-foreground leading-relaxed">
                   Search inventory and select the outfits included in this
                   package.
                 </p>
@@ -651,7 +707,7 @@ export function PackageModal({
                 ) : (
                   <EmptyState
                     icon={EmptyIcon}
-                    title={outfits.length ? "No available outfits match your search" : "No outfits are available yet"}
+                    title={!branch ? "Choose a branch to see outfits" : outfits.length ? "No available outfits match your search" : "No outfits are available yet"}
                     className="min-h-0 py-6"
                   />
                 )}
@@ -744,7 +800,7 @@ export function PackageModal({
                                   </Label>
                                   <div className="relative">
                                     <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground">
-                                      ₱
+                                      Γé▒
                                     </span>
                                     <Input
                                       id={`purchase-package-${item._id}`}
@@ -774,7 +830,7 @@ export function PackageModal({
                                   </Label>
                                   <div className="relative">
                                     <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground">
-                                      ₱
+                                      Γé▒
                                     </span>
                                     <Input
                                       id={`rental-package-${item._id}`}
@@ -852,7 +908,7 @@ export function PackageModal({
             <Button type="submit" className="gap-2" loading={isSubmitting}>
               {!isSubmitting && <PackagePlus className="size-4" />}
               {isSubmitting
-                ? "Saving…"
+                ? "SavingΓÇª"
                 : packageItem
                   ? "Save changes"
                   : "Add package"}

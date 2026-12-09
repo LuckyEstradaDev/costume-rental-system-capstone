@@ -1,22 +1,20 @@
 "use client";
 
-import {useState} from "react";
 import Image from "next/image";
-import {Button} from "@/components/ui/button";
 import {formatCurrency} from "@/lib/formatters";
 import {CartRemoveButton} from "../../cart/components/CartRemoveButton";
 import {getSafeOrderImageSrc} from "../../orders/utils/image";
 import {formatSizeLabel} from "@/lib/size";
+import type {BrowsePriceMode} from "@/features/user-dashboard/browse-tab/components/BrowsePriceModeSlider";
 import {usePackage} from "../hooks/usePackage";
 
-export function SelectionSummary() {
-  const {selections, removeSelection, packageItem, buildPackagePayload} =
+export function SelectionSummary({priceMode}: {priceMode: BrowsePriceMode}) {
+  const {selections, removeSelection, buildPackagePayload} =
     usePackage();
-  const [priceMode, setPriceMode] = useState<"rental" | "purchase">("rental");
 
   if (selections.length === 0) return null;
 
-  const isRent = (packageItem.mode === "both" ? priceMode : packageItem.mode) === "rental";
+  const isRent = priceMode === "rent";
   const pkg = buildPackagePayload(selections);
   const total = (isRent ? pkg.rentalTotal : pkg.purchaseTotal) ?? 0;
 
@@ -26,28 +24,6 @@ export function SelectionSummary() {
         <h2 className="text-xl font-semibold text-primary md:text-2xl">
           Your selections
         </h2>
-        {packageItem.mode === "both" && (
-          <div role="group" aria-label="Show package prices" className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant={isRent ? "secondary" : "outline"}
-              aria-pressed={isRent}
-              onClick={() => setPriceMode("rental")}
-              className="cursor-pointer"
-            >
-              Rental
-            </Button>
-            <Button
-              type="button"
-              variant={isRent ? "outline" : "secondary"}
-              aria-pressed={!isRent}
-              onClick={() => setPriceMode("purchase")}
-              className="cursor-pointer"
-            >
-              Purchase
-            </Button>
-          </div>
-        )}
       </div>
       <div className="overflow-x-auto" role="region" aria-label="Selected outfits" tabIndex={0}>
         <table className="w-full whitespace-nowrap text-left">
@@ -83,10 +59,10 @@ export function SelectionSummary() {
                       </span>
                     </div>
                   </td>
-                  <td className="px-4 py-2 text-right text-sm tabular-nums text-secondary">
+                  <td className="px-4 py-2 text-right text-sm tabular-nums text-primary">
                     {item.quantity} × {formatCurrency(unitPrice)}
                   </td>
-                  <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-secondary">
+                  <td className="py-2 pl-4 text-right text-base font-semibold tabular-nums text-primary">
                     {formatCurrency(unitPrice * item.quantity)}
                   </td>
                   <td className="py-2 pl-3 text-right">
@@ -101,7 +77,7 @@ export function SelectionSummary() {
           </tbody>
         </table>
       </div>
-      <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-secondary">
+      <dl className="mt-4 space-y-2 border-t border-border/50 pt-4 text-sm text-primary">
         <div className="flex items-center justify-between gap-4">
           <dt>{isRent ? "Rental total" : "Purchase total"}</dt>
           <dd className="font-semibold tabular-nums">{formatCurrency(total)}</dd>

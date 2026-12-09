@@ -325,7 +325,7 @@ export default function AccountsPage() {
           <Popover>
             <PopoverTrigger asChild>
               <Button type="button" variant="outline" size="sm"
-                className="h-9 gap-2 bg-background hover:border-secondary hover:bg-secondary hover:text-secondary-foreground">
+                className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground">
                 <SlidersHorizontal className="size-3.5" aria-hidden />
                 Filters
                 {statusFilter !== "all" && <span className="size-1.5 rounded-full bg-accent" aria-hidden />}
@@ -333,7 +333,7 @@ export default function AccountsPage() {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72 space-y-3 p-3">
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-secondary">Status</p>
+                <p className="text-sm font-semibold text-foreground">Status</p>
                 <AdminSegmented size="sm" variant="pills" aria-label="Account status"
                   options={ACCOUNT_STATUS_FILTERS} value={statusFilter} onValueChange={setStatusFilter} />
               </div>
@@ -383,7 +383,7 @@ export default function AccountsPage() {
                           lastName={admin.lastName}
                         />
                         <div>
-                          <p className="text-sm font-medium leading-tight text-secondary">
+                          <p className="text-sm font-medium leading-tight text-foreground">
                              {admin.firstName} {admin.lastName}
                           </p>
                         </div>
@@ -556,7 +556,7 @@ export default function AccountsPage() {
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        className="absolute right-1 top-1/2 -translate-y-1/2 hover:bg-secondary hover:text-secondary-foreground"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 hover:bg-primary hover:text-primary-foreground"
                         onClick={() => setShowPassword((value) => !value)}
                         aria-label={
                           showPassword ? "Hide password" : "Show password"
@@ -713,7 +713,7 @@ export default function AccountsPage() {
                     className={href ? "cursor-pointer border-0 transition-colors hover:bg-muted/40" : "border-0"}
                     onClick={href ? () => router.push(href) : undefined}
                   >
-                    <TableCell className="text-sm font-medium text-secondary">
+                    <TableCell className="text-sm font-medium text-foreground">
                       <div className="flex items-center gap-2.5">
                         <UserAvatar
                           size="xs"

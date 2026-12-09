@@ -143,16 +143,11 @@ export function ReviewModal({
           </DialogClose>
           <Button
             type="button"
-            disabled={isSubmitting || selectedRating < 1}
+            loading={isSubmitting}
+            disabled={selectedRating < 1}
             onClick={handleSubmit}
           >
-            {isSubmitting
-              ? isEditing
-                ? "Saving review…"
-                : "Submitting review…"
-              : isEditing
-                ? "Save review"
-                : "Submit review"}
+            {isEditing ? "Save review" : "Submit review"}
           </Button>
         </DialogFooter>
       </DialogContent>

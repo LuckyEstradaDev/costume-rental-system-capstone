@@ -6,6 +6,7 @@ export type OrderStatus =
   | "reserved"
   | "ready"
   | "received"
+  | "exchanged"
   | "cancelled";
 
 export interface IOrder {
@@ -21,6 +22,9 @@ export interface IOrder {
   totalAmount: number;
 
   status: OrderStatus;
+
+  readyAt?: Date;
+  receivedAt?: Date;
 
   refundRequested?: boolean;
   cancelledAt?: Date;

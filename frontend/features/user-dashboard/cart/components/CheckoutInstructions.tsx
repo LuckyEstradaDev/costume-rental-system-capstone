@@ -26,7 +26,7 @@ export function CheckoutInstructions({
               <h3 className="text-base font-semibold leading-relaxed text-primary">
                 {itemTitle}
               </h3>
-              <p className="mt-2 text-base leading-relaxed text-secondary">
+              <p className="mt-2 text-base leading-relaxed text-muted-foreground">
                 {description}
               </p>
             </div>

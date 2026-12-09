@@ -159,6 +159,6 @@ export const contactData = {
 export const footerData = {
   brand: "Morena",
   tagline:
-    "Elegant outfits for every moment. Rent, buy, and tailor with confidence.",
+    "Find the Perfect Outfit for Every Occasion",
   copyright: "2026 Morena. All rights reserved.",
 };

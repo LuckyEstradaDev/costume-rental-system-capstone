@@ -164,7 +164,7 @@ export default function AdminDashboardPage() {
           <StatCard
             label="Net revenue"
             value={formatCurrency(metrics.netRevenue)}
-            context="Settled payments, refunds excluded"
+            context="For the selected period"
             icon={<Wallet />}
             isLoading={isLoading}
             delta={toDelta(deltas.netRevenue)}
@@ -203,18 +203,32 @@ export default function AdminDashboardPage() {
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <ChartCard
-            title="Net revenue"
-            description="Settled payments (refunded excluded)"
+            title="Revenue breakdown"
+            description="For the selected period, by settlement date"
             dotClassName="bg-accent"
-            figure={formatCurrency(metrics.netRevenue)}
-            className="xl:col-span-2"
+            className="xl:col-span-3"
           >
+            <dl aria-label="Revenue receipt" aria-busy={isLoading} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-base [&>dd]:text-right [&>dd]:tabular-nums">
+              <dt>Gross revenue</dt>
+              <dd>{isLoading ? "—" : formatCurrency(metrics.grossRevenue)}</dd>
+              <dt>Refunds</dt>
+              <dd>{isLoading ? "—" : formatCurrency(-metrics.refunds || 0)}</dd>
+              <dt>Exchange payouts</dt>
+              <dd>{isLoading ? "—" : formatCurrency(-metrics.exchangeReturns || 0)}</dd>
+              <div className="col-span-2 mt-1 flex justify-between gap-4 pt-3 font-semibold text-primary">
+                <dt>Net revenue</dt>
+                <dd className="text-right tabular-nums">{isLoading ? "—" : formatCurrency(metrics.netRevenue)}</dd>
+              </div>
+            </dl>
+            {metrics.incompleteRefunds > 0 && <p className="text-sm text-muted-foreground">
+              Historical refunds excluded due to a missing amount or settlement date: {metrics.incompleteRefunds}.
+            </p>}
             <div className="h-64">
               <RevenueChart series={series.revenueNet} />
             </div>
           </ChartCard>
 
-          <ChartCard
+          {/* <ChartCard
             title="New signups"
             description="Customer registrations in this range"
             dotClassName="bg-primary"
@@ -222,7 +236,7 @@ export default function AdminDashboardPage() {
             <div className="h-64">
               <UsersOvertimeChart series={series.users} />
             </div>
-          </ChartCard>
+          </ChartCard> */}
 
           <ChartCard
             title="Orders & rentals"

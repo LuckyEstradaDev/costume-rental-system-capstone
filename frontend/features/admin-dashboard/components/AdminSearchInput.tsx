@@ -37,7 +37,7 @@ export function AdminSearchInput({
         onChange={(event) => onValueChange(event.target.value)}
         placeholder={placeholder}
         className={cn(
-          "h-9 w-full rounded-xl border-border bg-background pr-9 pl-9 shadow-none transition-colors hover:border-secondary/50 focus-visible:border-secondary",
+          "h-9 w-full rounded-xl border-border bg-background pr-9 pl-9 shadow-none transition-colors hover:border-primary/50 focus-visible:border-secondary",
           className,
         )}
         {...props}
@@ -47,7 +47,7 @@ export function AdminSearchInput({
           type="button"
           onClick={() => onValueChange("")}
           aria-label="Clear search"
-          className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-secondary-foreground"
+          className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
         >
           <X className="size-3.5" />
         </button>

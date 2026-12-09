@@ -22,6 +22,17 @@ function withReservationStatus<T extends {status?: string}>(record: T, payment?:
   };
 }
 
+function notificationDate(
+  notifications: {orderId?: unknown; title?: string; createdAt?: Date}[] | undefined,
+  orderId: unknown,
+  title: string,
+) {
+  return notifications?.find(
+    (notification) => String(notification.orderId) === String(orderId) &&
+      notification.title === title && notification.createdAt,
+  )?.createdAt;
+}
+
 export class UserRepository {
   //getAllUsers
   //createUser
@@ -73,15 +84,23 @@ export class UserRepository {
     const order = await OrderModel.findOne(identifierFilter).lean();
 
     if (order) {
-      const user = await UserModel.findById(order.userID)
-        .select("firstName lastName email address")
+      const needsHistory = !order.readyAt || !order.receivedAt;
+      const customer = await UserModel.findById(order.userID)
+        .select(needsHistory ? "firstName lastName email address notifications" : "firstName lastName email address")
         .lean();
+      const {notifications, ...user} = customer ?? {};
       const payment =
         (order.paymentID
           ? await PaymentModel.findById(order.paymentID).lean()
           : null) || (await PaymentModel.findOne({orderID: order._id}).lean());
 
-      return this.attachOutfitReferences({...withReservationStatus(order, payment), user, payment});
+      return this.attachOutfitReferences({
+        ...withReservationStatus(order, payment),
+        readyAt: order.readyAt ?? notificationDate(notifications, order._id, "Order ready for pickup"),
+        receivedAt: order.receivedAt ?? notificationDate(notifications, order._id, "Order received"),
+        user: customer ? user : customer,
+        payment,
+      });
     }
 
     const rent = await RentModel.findOne(identifierFilter).lean();
@@ -90,15 +109,21 @@ export class UserRepository {
       return null;
     }
 
-    const user = await UserModel.findById(rent.userID)
-      .select("firstName lastName email address")
+    const customer = await UserModel.findById(rent.userID)
+      .select(rent.readyAt ? "firstName lastName email address" : "firstName lastName email address notifications")
       .lean();
+    const {notifications, ...user} = customer ?? {};
     const payment =
       (rent.paymentID
         ? await PaymentModel.findById(rent.paymentID).lean()
         : null) || (await PaymentModel.findOne({orderID: rent._id}).lean());
 
-    return this.attachOutfitReferences({...withReservationStatus(rent, payment), user, payment});
+    return this.attachOutfitReferences({
+      ...withReservationStatus(rent, payment),
+      readyAt: rent.readyAt ?? notificationDate(notifications, rent._id, "Rent ready for fitting"),
+      user: customer ? user : customer,
+      payment,
+    });
   }
 
   async setRefundRequested(orderId: string, type: "purchase" | "rent", requested: boolean) {

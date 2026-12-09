@@ -3,7 +3,7 @@
 import Link from "next/link";
 import {useParams} from "next/navigation";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
-import {ArrowLeft, UserRound} from "lucide-react";
+import {ArrowLeft, CalendarDays, Cake, Mail, MapPin, Phone, UserRound} from "lucide-react";
 import {AlertDialogComponent} from "@/components/AlertDialog";
 import {UserAvatar} from "@/components/UserAvatar";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -79,9 +79,11 @@ export default function CustomerAccountPage() {
               description={customer.deactivated ? "Restore access to this customer account." : "Block sign-in and account access for this customer."}
               actionLabel={action}
               isLoading={statusMutation.isPending}
-              action={() => statusMutation.mutate(!customer.deactivated)}
+              action={async () => {
+                await statusMutation.mutateAsync(!customer.deactivated);
+              }}
             >
-              <Button type="button" variant={customer.deactivated ? "outline" : "destructive"} disabled={statusMutation.isPending}>
+              <Button type="button" variant={customer.deactivated ? "outline" : "destructive"} loading={statusMutation.isPending}>
                 {action} account
               </Button>
             </AlertDialogComponent>
@@ -90,15 +92,15 @@ export default function CustomerAccountPage() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             <OrderDetailPanel title="Personal information" singleColumn>
-              <OrderDetailField label="Gender" value={<span className="capitalize">{customer.gender || "—"}</span>} />
-              <OrderDetailField label="Date of birth" value={customer.dateOfBirth ? formatReadableDate(customer.dateOfBirth) : "—"} />
-              <OrderDetailField label="Age" value={customer.age ?? "—"} />
-              <OrderDetailField label="Member since" value={customer.createdAt ? formatReadableDate(customer.createdAt) : "—"} />
+              <OrderDetailField icon={UserRound} label="Gender" value={<span className="capitalize">{customer.gender || "—"}</span>} />
+              <OrderDetailField icon={Cake} label="Date of birth" value={customer.dateOfBirth ? formatReadableDate(customer.dateOfBirth) : "—"} />
+              <OrderDetailField icon={UserRound} label="Age" value={customer.age ?? "—"} />
+              <OrderDetailField icon={CalendarDays} label="Member since" value={customer.createdAt ? formatReadableDate(customer.createdAt) : "—"} />
             </OrderDetailPanel>
             <OrderDetailPanel title="Contact information" singleColumn>
-              <OrderDetailField label="Email" value={customer.email || "—"} />
-              <OrderDetailField label="Phone" value={customer.phoneNumber || "—"} />
-              <OrderDetailField label="Address" value={formatAddress(customer.address) || "—"} />
+              <OrderDetailField icon={Mail} label="Email" value={customer.email || "—"} />
+              <OrderDetailField icon={Phone} label="Phone" value={customer.phoneNumber || "—"} />
+              <OrderDetailField icon={MapPin} label="Address" value={formatAddress(customer.address) || "—"} />
             </OrderDetailPanel>
           </div>
         </>
