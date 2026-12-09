@@ -1,5 +1,6 @@
-export type PackageMode = "rental" | "purchase" | "both";
 import type {OutfitBranch} from "./IOutfit.js";
+
+export type PackageMode = "rental" | "purchase" | "both";
 
 export interface IPackage {
   _id?: string;

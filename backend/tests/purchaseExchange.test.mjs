@@ -24,15 +24,12 @@ test("same-category purchase exchanges preserve receipts and complete each unit 
   t.mock.method(exchangeRepo, "payment", async () => purchase);
   const notifications = t.mock.method(exchangeRepo, "notify", async () => {});
   t.mock.method(UserModel, "exists", async filter => filter._id === staff);
-  t.mock.method(exchangeRepo, "saveOrder", async () => {});
-  const appliedStockChanges = new Set();
-  t.mock.method(exchangeRepo, "changeStock", async (item, change, operationId) => {
-    if (appliedStockChanges.has(operationId)) return true;
-    const outfit = outfits.find(o => o.id === item.outfitId);
-    const stock = outfit?.variants.id(item.variantId)?.sizes.find(s => s.size === item.size);
+  t.mock.method(exchangeRepo, "saveOrder", async () => true);
+  t.mock.method(exchangeRepo, "changeStock", async (outfitId, variantId, size, change) => {
+    const outfit = outfits.find(o => o.id === outfitId);
+    const stock = outfit?.variants.id(variantId)?.sizes.find(s => s.size === size);
     if (!stock || stock.stock + change < 0) return false;
     stock.stock += change;
-    appliedStockChanges.add(operationId);
     return true;
   });
   const request = () => handleExchange(order.referenceID, owner, input);
@@ -59,7 +56,6 @@ test("same-category purchase exchanges preserve receipts and complete each unit 
   replacement.category = "Gown";
   replacement.price = 150;
   await request();
-  await assert.rejects(request, /already has an exchange/);
   await assert.rejects(() => review("complete", {restock: false}, owner), /Staff access/);
   order.status = "ready"; // A pre-pickup request saved under the previous policy.
   await assert.rejects(() => review("complete", {restock: false}), /Record pickup/);

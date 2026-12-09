@@ -3,7 +3,7 @@
 import {ArrowLeft, Minus, Plus, Package, Hash, AlertTriangle} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {usePackage} from "../hooks/usePackage";
-import {PackageSizeChart} from "./PackageSizeChart";
+import {OutfitSizeChartSidebar} from "@/features/user-dashboard/browse-tab/components/OutfitSizeChartSidebar";
 
 export function AmountPickerStep() {
   const {
@@ -37,7 +37,7 @@ export function AmountPickerStep() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <button
           type="button"
           onClick={goBack}
@@ -51,9 +51,8 @@ export function AmountPickerStep() {
             Set quantity
           </h3>
         </div>
+        <div className="ml-auto"><OutfitSizeChartSidebar variants={[selectedVariant]} activeSize={selectedSize} /></div>
       </div>
-
-      <PackageSizeChart sizes={sizeData ? [sizeData] : []} selectedSize={selectedSize} />
 
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-3 text-center text-base">

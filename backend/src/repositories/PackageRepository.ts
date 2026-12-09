@@ -1,8 +1,14 @@
 import type {IPackage} from "../interfaces/IPackage.js";
 import PackageModel from "../models/PackageModel.js";
+import {OutfitModel} from "../models/OutfitModel.js";
+import type {OutfitBranch} from "../interfaces/IOutfit.js";
 import {entityIdentifierFilter} from "../utils/entityIdentifier.js";
 
 export class PackageRepository {
+  async countOutfitsInBranch(ids: string[], branch: OutfitBranch) {
+    return OutfitModel.countDocuments({_id: {$in: ids}, branch});
+  }
+
   async createPackage(data: IPackage) {
     return await PackageModel.create(data);
   }

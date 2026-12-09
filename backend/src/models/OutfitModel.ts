@@ -35,7 +35,6 @@ export const outfitSchema = new mongoose.Schema(
     modelURL: {
       type: String,
     },
-    exchangeStockChanges: {type: [String], default: undefined, select: false},
     variants: [
       {
         color: {type: String, required: true},

@@ -1,22 +1,20 @@
 "use client";
 
-import {useState} from "react";
 import Image from "next/image";
-import {Button} from "@/components/ui/button";
 import {formatCurrency} from "@/lib/formatters";
 import {CartRemoveButton} from "../../cart/components/CartRemoveButton";
 import {getSafeOrderImageSrc} from "../../orders/utils/image";
 import {formatSizeLabel} from "@/lib/size";
+import type {BrowsePriceMode} from "@/features/user-dashboard/browse-tab/components/BrowsePriceModeSlider";
 import {usePackage} from "../hooks/usePackage";
 
-export function SelectionSummary() {
-  const {selections, removeSelection, packageItem, buildPackagePayload} =
+export function SelectionSummary({priceMode}: {priceMode: BrowsePriceMode}) {
+  const {selections, removeSelection, buildPackagePayload} =
     usePackage();
-  const [priceMode, setPriceMode] = useState<"rental" | "purchase">("rental");
 
   if (selections.length === 0) return null;
 
-  const isRent = (packageItem.mode === "both" ? priceMode : packageItem.mode) === "rental";
+  const isRent = priceMode === "rent";
   const pkg = buildPackagePayload(selections);
   const total = (isRent ? pkg.rentalTotal : pkg.purchaseTotal) ?? 0;
 
@@ -26,28 +24,6 @@ export function SelectionSummary() {
         <h2 className="text-xl font-semibold text-primary md:text-2xl">
           Your selections
         </h2>
-        {packageItem.mode === "both" && (
-          <div role="group" aria-label="Show package prices" className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant={isRent ? "secondary" : "outline"}
-              aria-pressed={isRent}
-              onClick={() => setPriceMode("rental")}
-              className="cursor-pointer"
-            >
-              Rental
-            </Button>
-            <Button
-              type="button"
-              variant={isRent ? "outline" : "secondary"}
-              aria-pressed={!isRent}
-              onClick={() => setPriceMode("purchase")}
-              className="cursor-pointer"
-            >
-              Purchase
-            </Button>
-          </div>
-        )}
       </div>
       <div className="overflow-x-auto" role="region" aria-label="Selected outfits" tabIndex={0}>
         <table className="w-full whitespace-nowrap text-left">

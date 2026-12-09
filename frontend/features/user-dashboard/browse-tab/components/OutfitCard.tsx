@@ -4,7 +4,7 @@ import {useQuery} from "@tanstack/react-query";
 import {BrowsePriceAmount} from "./BrowsePriceAmount";
 import Image from "next/image";
 import Link from "next/link";
-import {MapPin, ScanFace, Star} from "lucide-react";
+import {CheckCircle2, MapPin, ScanFace, Star} from "lucide-react";
 
 import {Badge} from "@/components/ui/badge";
 import {Card} from "@/components/ui/card";
@@ -24,9 +24,15 @@ import {getOutfitArFit} from "../utils/outfitAr";
 
 import {useExchangePicker, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
 
-export function OutfitCard({outfit, priceMode = "rent"}: {outfit: IOutfit; priceMode?: "rent" | "purchase"}) {
+type OutfitCardProps = {
+  outfit: IOutfit;
+  priceMode?: "rent" | "purchase";
+  packageSelection?: {onSelect: () => void; picked: number; minimum: number; unitPrice: number};
+};
+
+export function OutfitCard({outfit, priceMode = "rent", packageSelection}: OutfitCardProps) {
   const exchange = useExchangePicker();
-  const price = priceMode === "rent" ? outfit.rentalPrice : outfit.price;
+  const price = packageSelection?.unitPrice ?? Number(priceMode === "rent" ? outfit.rentalPrice : outfit.price);
 
   const outfitId = outfit._id ?? "";
   const {data: reviews} = useQuery<IReview[]>({
@@ -59,10 +65,21 @@ export function OutfitCard({outfit, priceMode = "rent"}: {outfit: IOutfit; price
     undefined;
   const branchLabel = getOutfitBranchLabel(outfit.branch);
   const {canTryInAR} = getOutfitArFit(outfit);
+  const picked = packageSelection?.picked ?? 0;
+  const minimum = packageSelection?.minimum ?? 0;
+  const complete = Boolean(packageSelection && picked >= minimum);
 
   return (
     <Card className="group relative h-full cursor-pointer overflow-hidden border border-border/60 bg-background py-0 transition-shadow hover:shadow-lg">
-      {detailHref && (
+      {packageSelection ? (
+        <button
+          type="button"
+          onClick={packageSelection.onSelect}
+          aria-label={`Select ${outfit.name}`}
+          aria-describedby={`package-quantity-${outfitId}`}
+          className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary"
+        />
+      ) : detailHref && (
         <Link
           href={detailHref}
           aria-label={`View ${outfit.name}`}
@@ -78,7 +95,12 @@ export function OutfitCard({outfit, priceMode = "rent"}: {outfit: IOutfit; price
           className="object-cover transition-transform duration-500 group-hover:scale-105"
         />
 
-        {getStock() <= 0 && (
+        {complete && (
+          <Badge className="absolute right-2 top-2">
+            <CheckCircle2 aria-hidden="true" /> Done
+          </Badge>
+        )}
+        {getStock() - picked <= 0 && (
           <Badge variant="destructive" className="absolute left-2 top-2 text-sm">
             Out of stock
           </Badge>
@@ -108,7 +130,9 @@ export function OutfitCard({outfit, priceMode = "rent"}: {outfit: IOutfit; price
 
         <div className="min-w-0">
           <TooltipProvider>
-            {typeof price === "number" && price > 0 ? (
+            {Number.isFinite(price) && price > 0 ? packageSelection ? (
+              <BrowsePriceAmount price={price} />
+            ) : (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="relative z-20 inline-flex cursor-help items-center">
@@ -156,6 +180,12 @@ export function OutfitCard({outfit, priceMode = "rent"}: {outfit: IOutfit; price
           </div>
         )}
       </div>
+      {packageSelection && (
+        <div id={`package-quantity-${outfitId}`} className="space-y-2 px-3 pb-3 text-base text-muted-foreground">
+          <p>{picked} of {minimum} required</p>
+          <progress aria-label={`${outfit.name} package quantity`} value={picked} max={Math.max(1, minimum)} className="block h-2 w-full accent-primary" />
+        </div>
+      )}
     </Card>
   );
 }

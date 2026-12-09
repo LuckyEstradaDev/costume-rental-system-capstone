@@ -11,7 +11,7 @@ import {isAxiosError} from "axios";
 import {useRouter, useParams} from "next/navigation";
 import {motion} from "framer-motion";
 import {Portal} from "radix-ui";
-import {ChevronLeft, MapPin, MessageSquare, ScanFace, Star} from "lucide-react";
+import {ChevronLeft, MapPin, MessageSquare, Palette, Ruler, ScanFace, Star} from "lucide-react";
 
 import {Reveal, staggerContainer, staggerItem} from "@/components/motion";
 
@@ -147,7 +147,7 @@ function ReviewItem({review}: {review: IReview}) {
   );
 }
 
-// ─── Reviews section ────────────────────────────────────────────────────────
+// ΓöÇΓöÇΓöÇ Reviews section ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
 
 function ReviewsSection({reviews, isLoading}: {reviews: IReview[]; isLoading: boolean}) {
   const total = reviews.length;
@@ -308,9 +308,18 @@ export default function BrowseOutfitPage() {
       await api.post("/api/users/orders/details/" + exchange.orderId + "/exchanges", {
         itemIndex: exchange.itemIndex, outfitId: outfitID, variantId: activeVariant._id, size: activeSize,
       });
-      router.replace("/dashboard/orders/" + exchange.orderId);
-      void queryClient.invalidateQueries({queryKey: ["user-order", exchange.orderId]});
-      void queryClient.invalidateQueries({queryKey: ["exchange-order"]});
+      const hasMoreToPick = exchange.picked + 1 < exchange.quantity;
+      await Promise.all([
+        queryClient.invalidateQueries({queryKey: ["user-order", exchange.orderId]}),
+        queryClient.invalidateQueries({
+          queryKey: ["exchange-order", user?._id, exchange.orderId],
+          // The last selection closes this picker. Keep its current data until navigation.
+          refetchType: hasMoreToPick ? "active" : "none",
+        }),
+      ]);
+      router.replace(hasMoreToPick
+        ? exchangePath(exchange.orderId, exchange.itemIndex)
+        : "/dashboard/orders/" + exchange.orderId);
       notify({title: "Exchange requested", description: "Staff will review your selection.", variant: "success"});
     } catch (error) {
       notify({title: "Exchange request failed", description: isAxiosError(error) ? error.response?.data?.message ?? "Try again." : "Try again.", variant: "error"});
@@ -394,7 +403,6 @@ export default function BrowseOutfitPage() {
   if (!isValidOutfitIdentifier) {
     return (
       <NotFoundView
-        open
         title="Outfit not found"
         description="This outfit reference is invalid or no longer available. Browse the collection to find another outfit."
       />
@@ -406,7 +414,6 @@ export default function BrowseOutfitPage() {
   if (!currentOutfit || (exchange && !matchesExchange(currentOutfit, exchange))) {
     return (
       <NotFoundView
-        open
         title="Outfit not found"
         description="This outfit may have been removed or is no longer available."
       />
@@ -527,7 +534,7 @@ export default function BrowseOutfitPage() {
 
   const colorsBlock = (
     <div className="space-y-3">
-      <p className="text-base font-semibold text-primary">Color</p>
+      <p className="flex items-center gap-2 text-base font-semibold text-primary"><Palette aria-hidden className="size-4 text-muted-foreground" /> Color</p>
       {hasVariants ? (
         <div className="flex flex-wrap gap-2">
           {variants.map((variant) => {
@@ -561,7 +568,7 @@ export default function BrowseOutfitPage() {
   const sizesBlock = (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-base font-semibold text-primary">Size</p>
+        <p className="flex items-center gap-2 text-base font-semibold text-primary"><Ruler aria-hidden className="size-4 text-muted-foreground" /> Size</p>
         <OutfitSizeChartSidebar key={outfitReference} variants={variants} activeSize={activeSize} />
       </div>
       {activeVariantSizes.length === 0 ? (
@@ -705,10 +712,11 @@ export default function BrowseOutfitPage() {
             <Button
               className="min-w-0 flex-1 cursor-pointer whitespace-nowrap sm:flex-none sm:px-6"
               size="lg"
-              disabled={!canAddToCart || loading}
+              loading={loading}
+              disabled={!canAddToCart}
               onClick={exchange ? handlePick : handleAddToCart}
             >
-              {loading ? "Loading..." : exchange ? "Pick for exchange" : "Add to Cart"}
+              {exchange ? "Pick for exchange" : "Add to Cart"}
             </Button>
           </div>
         </div>

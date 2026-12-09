@@ -30,13 +30,13 @@ export function OrderDetailPanel({
 export function OrderDetailField({
   label,
   value,
-  className,
   icon: Icon,
+  className,
 }: {
   label: string;
   value: ReactNode;
-  className?: string;
   icon?: LucideIcon;
+  className?: string;
 }) {
   return (
     <div className={cn("flex min-w-0 items-start justify-between gap-4", className)}>

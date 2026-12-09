@@ -1,16 +1,6 @@
 import type {Request, Response} from "express";
 import {handleExchange} from "../services/exchange.service.js";
 
-export async function exchangeOrderItem(req: ITokenRequest, res: Response) {
-  try {
-    if (!req.user?._id) return res.sendStatus(401);
-    await handleExchange(String(req.params.id), String(req.user._id), req.body ?? {},
-      typeof req.params.exchangeId === "string" ? req.params.exchangeId : undefined);
-    return res.sendStatus(204);
-  } catch (error) {
-    return sendErrorResponse(res, error, "Unable to update exchange.");
-  }
-}
 import {
   getAllRentsAndOrdersService,
   getOrderOrRentByIdService,
@@ -27,6 +17,18 @@ import type {OrderStatus} from "../interfaces/IOrder.js";
 import type {RentStatus} from "../interfaces/IRent.js";
 import type {ITokenRequest} from "../interfaces/ITokenReq.js";
 import {getRemainingBalance} from "../utils/reservation.js";
+
+
+export async function exchangeOrderItem(req: ITokenRequest, res: Response) {
+  try {
+    if (!req.user?._id) return res.sendStatus(401);
+    await handleExchange(String(req.params.id), String(req.user._id), req.body ?? {},
+      typeof req.params.exchangeId === "string" ? req.params.exchangeId : undefined);
+    return res.sendStatus(204);
+  } catch (error) {
+    return sendErrorResponse(res, error, "Unable to update exchange.");
+  }
+}
 
 export const getAllRentsAndOrders = async (_req: Request, res: Response) => {
   try {

@@ -549,7 +549,7 @@ export function PackageModal({
                         Purchase total
                       </p>
                       <p className="font-semibold">
-                        ₱{purchaseTotal.toLocaleString()}
+                        Γé▒{purchaseTotal.toLocaleString()}
                       </p>
                     </div>
                   )}
@@ -559,7 +559,7 @@ export function PackageModal({
                         Rental total
                       </p>
                       <p className="font-semibold">
-                        ₱{rentalTotal.toLocaleString()}
+                        Γé▒{rentalTotal.toLocaleString()}
                       </p>
                     </div>
                   )}
@@ -800,7 +800,7 @@ export function PackageModal({
                                   </Label>
                                   <div className="relative">
                                     <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground">
-                                      ₱
+                                      Γé▒
                                     </span>
                                     <Input
                                       id={`purchase-package-${item._id}`}
@@ -830,7 +830,7 @@ export function PackageModal({
                                   </Label>
                                   <div className="relative">
                                     <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground">
-                                      ₱
+                                      Γé▒
                                     </span>
                                     <Input
                                       id={`rental-package-${item._id}`}
@@ -908,7 +908,7 @@ export function PackageModal({
             <Button type="submit" className="gap-2" loading={isSubmitting}>
               {!isSubmitting && <PackagePlus className="size-4" />}
               {isSubmitting
-                ? "Saving…"
+                ? "SavingΓÇª"
                 : packageItem
                   ? "Save changes"
                   : "Add package"}

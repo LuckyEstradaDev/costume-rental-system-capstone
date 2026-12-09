@@ -1,11 +1,8 @@
 "use client";
 
 import {Fragment, useId} from "react";
-import Image, {type StaticImageData} from "next/image";
-import cardLogo from "@/assets/payment_logos/mastercard-alt.svg";
-import gcashLogo from "@/assets/payment_logos/gcash_logo.png";
-import mayaLogo from "@/assets/payment_logos/maya_logo.png";
-import qrphLogo from "@/assets/payment_logos/qrph_logo.png";
+import Image from "next/image";
+import {METHOD_LOGOS} from "./PaymentMethodDisplay";
 import {
   Tooltip,
   TooltipContent,
@@ -18,13 +15,6 @@ import {
   ONLINE_PAYMENT_METHODS,
   type OnlinePaymentMethod,
 } from "../types/IPaymongo";
-
-const METHOD_LOGOS: Record<OnlinePaymentMethod, StaticImageData> = {
-  card: cardLogo,
-  gcash: gcashLogo,
-  paymaya: mayaLogo,
-  qrph: qrphLogo,
-};
 
 const LOGO_HEIGHTS: Record<OnlinePaymentMethod, string> = {
   card: "h-12",

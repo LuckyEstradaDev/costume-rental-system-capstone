@@ -92,7 +92,7 @@ export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, we
         <button
           onClick={() => onClose((prev) => !prev)}
           aria-label="Close AR try-on"
-          className={`absolute right-4 top-4 z-40 flex size-10 items-center justify-center rounded-lg border border-white/10 bg-black/55 text-white shadow-lg transition-colors hover:bg-primary hover:text-primary-foreground ${AR_FOCUS}`}
+          className={`absolute right-4 top-4 z-40 flex size-10 items-center justify-center rounded-lg border border-white/10 bg-black/55 text-white shadow-lg transition-colors hover:bg-black/70 ${AR_FOCUS}`}
         >
           <X className="size-5" />
         </button>

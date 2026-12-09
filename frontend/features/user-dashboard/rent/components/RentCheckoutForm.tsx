@@ -220,7 +220,7 @@ export function RentCheckoutForm({
           <Button
             type="button"
             size="lg"
-            disabled={isSubmitting || disabled || !formState.eventDate}
+            loading={isSubmitting} disabled={disabled || !formState.eventDate}
             title={disabled ? "Package checkout is coming soon" : undefined}
           >
             {continueToPayment ? (
@@ -228,9 +228,7 @@ export function RentCheckoutForm({
             ) : (
               <CalendarClock className="size-4" />
             )}
-            {isSubmitting
-              ? "Processing"
-              : continueToPayment
+            {continueToPayment
                 ? "Continue to payment"
                 : "Place Rental"}
           </Button>

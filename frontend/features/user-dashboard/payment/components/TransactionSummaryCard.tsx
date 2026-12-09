@@ -1,21 +1,14 @@
 "use client";
 
+import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import {
   calculateReservationAmount,
   formatCurrency,
   formatReadableDate,
-  formatStatusLabel,
   getRemainingBalance,
 } from "@/lib/formatters";
 import type {IOrder} from "../../buy/types/IOrder";
 import type {IRent} from "../../rent/types/IRent";
-import {METHOD_LABELS, type OnlinePaymentMethod} from "../types/IPaymongo";
-
-export function resolveMethodLabel(method?: string) {
-  return (
-    METHOD_LABELS[method as OnlinePaymentMethod] ?? formatStatusLabel(method)
-  );
-}
 
 export function TransactionSummaryCard({
   order,
@@ -61,7 +54,6 @@ export function TransactionSummaryCard({
           ? "Remaining balance"
           : "Reservation payment (50%)"
       : null,
-    method ? resolveMethodLabel(method) : null,
     paymentIntentId || null,
   ].filter(Boolean) as string[];
 
@@ -71,6 +63,7 @@ export function TransactionSummaryCard({
         {facts.map((fact) => (
           <span key={fact}>{fact}</span>
         ))}
+        {method && <PaymentMethodDisplay method={method} />}
       </p>
       <p className="shrink-0 text-xl font-bold tracking-tight text-foreground">
         {formatCurrency(amountDue)}

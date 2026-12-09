@@ -25,6 +25,7 @@ export interface IRent {
   status: "pending" | "reserved" | "ready" | "active" | "overdue" | "returned" | "cancelled";
 
   refundRequested?: boolean;
+  readyAt?: Date | string;
   cancelledAt?: Date | string;
   cancelledFrom?:
     | "pending"

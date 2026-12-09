@@ -109,7 +109,7 @@ export default function OrdersPage() {
             <PopoverTrigger asChild>
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 size="sm"
                 className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
               >

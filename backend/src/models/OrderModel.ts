@@ -31,7 +31,6 @@ const orderSchema = new mongoose.Schema(
       reviewedAt: Date,
       reviewedBy: Schema.Types.ObjectId,
       restocked: Boolean,
-      completionRestock: Boolean,
       settlementCents: Number,
       reason: String,
     }],
@@ -51,6 +50,9 @@ const orderSchema = new mongoose.Schema(
       enum: ["pending", "reserved", "ready", "received", "cancelled", "exchanged"],
       default: "pending",
     },
+
+    readyAt: Date,
+    receivedAt: Date,
 
     refundRequested: {
       type: Boolean,

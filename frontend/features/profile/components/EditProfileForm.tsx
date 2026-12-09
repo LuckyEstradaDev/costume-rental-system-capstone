@@ -298,8 +298,8 @@ export function EditProfileForm({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSaving}>
-                {isSaving ? "Saving..." : "Save changes"}
+              <Button type="submit" loading={isSaving}>
+                Save changes
               </Button>
             </div>
           </form>

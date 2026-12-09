@@ -96,7 +96,7 @@ export function AlertDialogComponent({
             {busy ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Working…
+                Processing
               </>
             ) : (
               actionLabel

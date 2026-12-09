@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import Image from "next/image";
 import {
   calculateReservationAmount,
@@ -7,7 +8,7 @@ import {
   getRemainingBalance,
 } from "@/lib/formatters";
 import {getPackageImageSrc} from "@/lib/package-identity";
-import {METHOD_LABELS, type OnlinePaymentMethod} from "../../payment/types/IPaymongo";
+import {type OnlinePaymentMethod} from "../../payment/types/IPaymongo";
 import type {IPackageCartItem} from "../../package/types/IPackageCartItem";
 import type {Snapshot} from "../types/ISnapshot";
 import type {CheckoutMode, ReservationPaymentMethod} from "../types/checkout";
@@ -122,13 +123,13 @@ export function CheckoutSummary({
           {isReservation && (
             <OrderDetailField
               label="Reservation method"
-              value={reservationPaymentMethod === "cash" ? "Cash on hand" : METHOD_LABELS[reservationPaymentMethod]}
+              value={<PaymentMethodDisplay method={reservationPaymentMethod} />}
               className="[&>dt]:text-base"
             />
           )}
           <OrderDetailField
             label={isReservation ? "Final payment method" : "Payment method"}
-            value={finalPaymentMethod === "cash" ? "Cash on hand" : METHOD_LABELS[finalPaymentMethod]}
+            value={<PaymentMethodDisplay method={finalPaymentMethod} />}
             className="[&>dt]:text-base"
           />
         </dl>

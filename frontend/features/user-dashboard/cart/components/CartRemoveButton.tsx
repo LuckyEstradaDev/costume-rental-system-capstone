@@ -8,7 +8,7 @@ export function CartRemoveButton(props: ComponentProps<"button">) {
       type="button"
       variant="ghost"
       size="sm"
-      className="ml-1 size-8 shrink-0 cursor-pointer rounded-md p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+      className="ml-1 size-8 shrink-0 cursor-pointer rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-destructive"
       {...props}
     >
       <Trash2 className="size-4" aria-hidden="true" />

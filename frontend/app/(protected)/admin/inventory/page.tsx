@@ -238,7 +238,7 @@ function InventoryPageContent({
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="default"
                   size="sm"
                   aria-label="Filters"
                   className="h-9 shrink-0 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"

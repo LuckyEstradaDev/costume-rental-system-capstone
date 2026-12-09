@@ -277,7 +277,7 @@ export function PackageCartItem({
           <Button
             variant="ghost"
             size="sm"
-            className="cursor-pointer ml-1 size-8 rounded-md p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            className="cursor-pointer ml-1 size-8 rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-destructive"
           >
             <Trash2 className="size-4" />
           </Button>

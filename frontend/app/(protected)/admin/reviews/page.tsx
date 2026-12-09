@@ -241,7 +241,7 @@ export default function AdminReviewsPage() {
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="default"
                   size="sm"
                   className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
                 >
@@ -463,7 +463,7 @@ export default function AdminReviewsPage() {
                 {moderation.isError && <p role="alert" className="text-sm text-destructive">Could not save your reply.</p>}
               </AdminDialogBody>
               <AdminDialogFooter>
-                <Button type="submit" disabled={moderation.isPending}>
+                <Button type="submit" loading={moderation.isPending}>
                   {replyReview.reply ? "Save reply" : "Send reply"}
                 </Button>
               </AdminDialogFooter>

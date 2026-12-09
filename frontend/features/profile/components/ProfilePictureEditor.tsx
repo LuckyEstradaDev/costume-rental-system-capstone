@@ -220,9 +220,10 @@ export function ProfilePictureEditor({
             <Button
               type="button"
               onClick={handleApply}
-              disabled={isProcessing || !croppedAreaPixels}
+              loading={isProcessing}
+              disabled={!croppedAreaPixels}
             >
-              {isProcessing ? "Cropping..." : "Apply"}
+              Apply
             </Button>
           </DialogFooter>
         </DialogContent>

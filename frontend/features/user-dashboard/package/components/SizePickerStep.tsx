@@ -8,7 +8,7 @@ import {compareSizes, formatSizeLabel, getSizeIconClass} from "@/lib/size";
 import {cn} from "@/lib/utils";
 import {usePackage} from "../hooks/usePackage";
 import {useEffect, useMemo, useState} from "react";
-import {PackageSizeChart} from "./PackageSizeChart";
+import {OutfitSizeChartSidebar} from "@/features/user-dashboard/browse-tab/components/OutfitSizeChartSidebar";
 
 export function SizePickerStep() {
   const {
@@ -51,7 +51,7 @@ export function SizePickerStep() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <button
           type="button"
           onClick={goBack}
@@ -67,6 +67,7 @@ export function SizePickerStep() {
             </h3>
           </div>
         </div>
+        <div className="ml-auto"><OutfitSizeChartSidebar variants={[selectedVariant]} /></div>
       </div>
 
       {sizes.length === 0 ? (
@@ -95,7 +96,7 @@ export function SizePickerStep() {
                   onClick={() => isAvailable && selectSize(size)}
                   disabled={!isAvailable}
                   className={cn(
-                    "group flex size-14 flex-col items-center justify-center gap-0.5 rounded-xl border-[3px] border-secondary transition-colors",
+                    "group flex size-14 flex-col items-center justify-center gap-0.5 rounded-xl border-[3px] border-primary transition-colors",
                     isAvailable
                       ? "cursor-pointer bg-background hover:bg-primary hover:text-primary-foreground"
                       : "cursor-not-allowed bg-muted/50 opacity-50",
@@ -103,7 +104,7 @@ export function SizePickerStep() {
                 >
                   <span className="flex items-center gap-0.5 text-xs font-semibold">
                     <PersonStanding
-                      className={cn("text-primary", isAvailable && "group-hover:text-white", getSizeIconClass(size))}
+                      className={cn("text-primary", getSizeIconClass(size))}
                     />
                     {sizeLabel}
                   </span>
@@ -111,7 +112,7 @@ export function SizePickerStep() {
                     className={cn(
                       "text-center text-[10px] leading-tight",
                       isAvailable
-                        ? "text-muted-foreground group-hover:text-white"
+                        ? "text-muted-foreground"
                         : "text-destructive",
                     )}
                   >
@@ -125,7 +126,6 @@ export function SizePickerStep() {
           )}
         </div>
       )}
-      <PackageSizeChart sizes={sizes} />
     </div>
   );
 }

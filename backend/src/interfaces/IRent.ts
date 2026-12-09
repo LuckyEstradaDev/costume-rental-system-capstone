@@ -34,6 +34,8 @@ export interface IRent {
 
   status: RentStatus;
 
+  readyAt?: Date;
+
   refundRequested?: boolean;
   cancelledAt?: Date;
   cancelledFrom?: RentStatus;

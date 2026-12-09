@@ -10,20 +10,22 @@ type ExchangeOrder = {
   exchanges?: PurchaseExchange[];
 };
 
+export function countPickedUnits(order: ExchangeOrder, index: number) {
+  return order.exchanges?.filter(entry => entry.itemIndex === index && entry.status !== "declined").length ?? 0;
+}
+
 export function canExchangeUnit(order: ExchangeOrder, index: number) {
   const item = order.items[index];
-  const history = order.exchanges?.filter(entry => entry.itemIndex === index) ?? [];
   return !!item && order.status !== "exchanged" &&
     order.payment?.status !== "refunded" && (order.payment?.status === "paid" || !!order.payment?.paidAt) &&
-    !history.some(entry => entry.status === "requested") &&
-    history.filter(entry => entry.status === "exchanged").length < item.quantity;
+    countPickedUnits(order, index) < item.quantity;
 }
 
 export function exchangePath(orderId: string, index: number) {
   return `/dashboard/orders/${encodeURIComponent(orderId)}/exchange/${index}`;
 }
 
-export type ExchangePicker = {orderId: string; itemIndex: number; originalPrice: number; category: string; originalId: string};
+export type ExchangePicker = {orderId: string; itemIndex: number; originalPrice: number; category: string; originalId: string; picked: number; quantity: number};
 export const ExchangeContext = createContext<ExchangePicker | null>(null);
 export const useExchangePicker = () => useContext(ExchangeContext);
 export function matchesExchange(outfit: IOutfit, exchange: ExchangePicker) {
