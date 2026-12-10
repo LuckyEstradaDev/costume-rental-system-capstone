@@ -18,6 +18,18 @@ import {
   matchesReservationIntent,
 } from "../utils/reservation.js";
 
+async function getOrderPayments(order: {_id: mongoose.Types.ObjectId; paymentID?: mongoose.Types.ObjectId | null | undefined}) {
+  const payments = await PaymentModel.find({orderID: order._id}).sort({createdAt: 1, _id: 1}).lean();
+  const byId = order.paymentID ? await PaymentModel.findById(order.paymentID).lean() : null;
+  const all = byId && !payments.some((p) => String(p._id) === String(byId._id)) ? [...payments, byId] : payments;
+  const reservation = all.find((p) => p.reservation?.requested) ?? null;
+  const balance = all.find((p) => !p.reservation?.requested) ?? byId ?? all[all.length - 1] ?? null;
+  const composed = reservation && balance && String(reservation._id) !== String(balance._id)
+    ? {...balance, reservation: reservation.reservation ?? null, reservationPaymentId: reservation._id, balancePaymentId: balance._id}
+    : balance ?? reservation;
+  return {reservation, balance, composed};
+}
+
 export async function Payment(req: ITokenRequest, res: Response) {
   try {
     const {orderId} = req.params as {orderId: string};
@@ -36,19 +48,22 @@ export async function Payment(req: ITokenRequest, res: Response) {
       throw new HTTPError("You do not have access to this order.", 403);
     }
 
-    const payment = order.paymentID
-      ? await PaymentModel.findById(order.paymentID)
-      : await PaymentModel.findOne({orderID: order._id});
+    const {reservation, balance, composed} = await getOrderPayments(order);
+    if (order.status === "cancelled") {
+      throw new HTTPError("Payment is unavailable for a cancelled transaction.", 409);
+    }
+    const payment = composed;
     const isReservation = isReservationRequested(payment);
     const reservationPaid = isReservationPaid(payment);
     const isReservationPayment = isReservation && !reservationPaid;
     const isBalancePayment = isReservation && reservationPaid;
+    const targetPayment = isReservationPayment ? reservation : balance;
 
-    if (payment?.reservation?.method === "cash") {
+    if (isReservationPayment && payment?.reservation?.method === "cash") {
       throw new HTTPError("Cash reservations are paid at pickup.", 409);
     }
 
-    if (payment?.status === "paid") {
+    if ((targetPayment?.status ?? payment?.status) === "paid") {
       throw new HTTPError("Payment has already been paid.", 409);
     }
 
@@ -60,7 +75,7 @@ export async function Payment(req: ITokenRequest, res: Response) {
       throw new HTTPError("Reservation payment window has expired.", 409);
     }
 
-    if (isBalancePayment && payment?.method === "cash") {
+    if (isBalancePayment && (targetPayment?.method ?? payment?.method) === "cash") {
       throw new HTTPError("Remaining balance must be paid in cash.", 409);
     }
 
@@ -68,10 +83,14 @@ export async function Payment(req: ITokenRequest, res: Response) {
       ? Number(payment?.reservation?.amount ?? 0)
       : isBalancePayment
         ? getRemainingBalance(payment, Number(order.totalAmount ?? 0))
-        : Number(order.totalAmount ?? 0);
+        : Number(targetPayment?.totalAmount ?? order.totalAmount ?? 0);
 
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new HTTPError("Payment amount is unavailable.", 409);
+    }
+
+    if (!targetPayment || !["pending", "failed"].includes(targetPayment.status)) {
+      throw new HTTPError("Payment is unavailable.", 409);
     }
 
     const secretKey = process.env.PAYMONGO_TEST_SECRET_KEY;
@@ -113,12 +132,12 @@ export async function Payment(req: ITokenRequest, res: Response) {
       );
     }
 
-    if (payment) {
+    if (targetPayment?._id) {
       await PaymentModel.findByIdAndUpdate(
-        payment._id,
+        targetPayment._id,
         isReservationPayment
           ? {$set: {"reservation.paymentIntentId": intent.data.id}}
-          : {$set: {paymentIntentId: intent.data.id}},
+          : {$set: {paymentIntentId: intent.data.id, status: "pending"}},
       );
     }
 
@@ -141,16 +160,18 @@ export async function confirmTestWalletPayment(req: ITokenRequest, res: Response
     }
     if (order.status === "cancelled") return res.sendStatus(204);
 
-    const payment = order.paymentID
-      ? await PaymentModel.findById(order.paymentID)
-      : await PaymentModel.findOne({orderID: order._id});
-    if (!payment || payment.status !== "pending") return res.sendStatus(204);
+    const {reservation, balance, composed} = await getOrderPayments(order);
+    const payment = composed;
+    if (!payment) return res.sendStatus(204);
 
     const isReservationPayment = isReservationRequested(payment) && !isReservationPaid(payment);
-    const method = isReservationPayment ? payment.reservation?.method : payment.method;
+    const target = isReservationPayment ? reservation : balance;
+    if (!target || target.status !== "pending") return res.sendStatus(204);
+
+    const method = isReservationPayment ? payment.reservation?.method : target.method;
     const intentId = isReservationPayment
       ? payment.reservation?.paymentIntentId
-      : payment.paymentIntentId;
+      : target.paymentIntentId;
     if ((method !== "gcash" && method !== "paymaya") || !intentId) {
       return res.sendStatus(204);
     }
@@ -171,11 +192,11 @@ export async function confirmTestWalletPayment(req: ITokenRequest, res: Response
       return res.sendStatus(204);
     }
 
-    if (isReservationPayment) {
-      await markReservationPayment(payment._id.toString(), intentId, true);
-    } else {
+    if (isReservationPayment && reservation?._id) {
+      await markReservationPayment(reservation._id.toString(), intentId, true);
+    } else if (target?._id) {
       await PaymentModel.updateOne(
-        {_id: payment._id, paymentIntentId: intentId, status: "pending"},
+        {_id: target._id, paymentIntentId: intentId, status: "pending"},
         {$set: {status: "paid", paidAt: new Date()}},
       );
     }

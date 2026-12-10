@@ -9,13 +9,11 @@ import {fadeInUp} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
 import {cn} from "@/lib/utils";
-import {CancellationPolicy} from "@/features/user-dashboard/cart/components/CancellationPolicy";
 import {OrderDetails} from "@/features/user-dashboard/orders/components/OrderDetails";
 import {canExchangeUnit, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
 import {
   cancelOrderService,
   fetchOrderByIdService,
-  requestOrderRefundService,
 } from "@/features/user-dashboard/orders/services/orderService";
 import {useAuth} from "@/features/auth/hooks/useAuth";
 import {useReview} from "@/features/user-dashboard/review/hooks/useReview";
@@ -28,7 +26,6 @@ import {
 import {isOrderReference, normalizeReference} from "@/lib/reference-path";
 import {EmptyState} from "@/components/ui/empty-state";
 import type {UserOrderDetails} from "@/features/user-dashboard/orders/services/orderService";
-import {serverErrorMessage} from "@/features/auth/services/authService";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {ONLINE_PAYMENT_METHODS} from "@/features/user-dashboard/payment/types/IPaymongo";
 import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages";
@@ -52,8 +49,6 @@ export default function OrderDetailsPage() {
     error,
     isLoading,
     isError,
-    fetchStatus,
-    isFetchedAfterMount,
   } = useQuery<UserOrderDetails>({
     queryKey: ["user-order", orderId],
     queryFn: () => fetchOrderByIdService(orderId),
@@ -73,27 +68,7 @@ export default function OrderDetailsPage() {
     },
   });
 
-  const refundRequest = useMutation({
-    mutationFn: requestOrderRefundService,
-    onSuccess: ({refundRequested, ...refund}, reference) => {
-      queryClient.setQueryData<UserOrderDetails>(["user-order", reference], (order) =>
-        order ? {...order, refundRequested, refund} : order,
-      );
-      notify({
-        title: "Refund requested",
-        description: "Your request was sent to admins and staff.",
-        variant: "success",
-      });
-    },
-    onError: (error, reference) => {
-      void queryClient.invalidateQueries({queryKey: ["user-order", reference]});
-      notify({
-        title: "Unable to request a refund",
-        description: serverErrorMessage(error),
-        variant: "error",
-      });
-    },
-  });
+
 
   const handleCancelOrder = async () => {
     if (!order) return;
@@ -152,38 +127,11 @@ export default function OrderDetailsPage() {
     order && cancellableStatuses.includes(order.status),
   );
 
-  const refund = fetchStatus === "idle" && isFetchedAfterMount && !isError
-    ? order?.refund
-    : undefined;
-  const canRequestRefund = refund?.eligibility === "eligible" && refund.amount > 0;
-  const refundOutcome =
-    refund?.eligibility === "refunded"
-      ? "Payment refunded"
-      : refund?.eligibility === "requested"
-        ? "Refund requested"
-        : undefined;
   const fullyPaid = order?.payment?.status === "paid" || Boolean(order?.payment?.paidAt);
-  const showRefundAction = order?.status === "cancelled" && !fullyPaid && !refundOutcome;
   const exchangeItemIndex = order?.type === "purchase"
     ? order.items.findIndex((_, index) => canExchangeUnit(order, index))
     : -1;
-  const showActionBar = canPayNow || canCancel || showRefundAction;
-  const refundWindowExpired = refund?.eligibility === "reservation-window-expired";
-  const paidReservationOnly =
-    order?.payment?.status !== "paid" &&
-    (reservationPaid || reservation?.status === "forfeited");
-  const refundStatusMessage = (() => {
-    if (fullyPaid) return "Fully paid outfits are non-refundable for a change of mind. A cancelled, fully paid purchase qualifies for an exchange for a different outfit from the same category at any price.";
-    if (refund?.eligibility === "no-refundable-payment") {
-      return paidReservationOnly
-        ? "The reservation fee can be refunded during the first five days after payment."
-        : "This order has no refundable payment.";
-    }
-    if (canRequestRefund) return undefined;
-    return fetchStatus === "fetching"
-      ? "Checking refund eligibility…"
-      : "Refund eligibility could not be verified.";
-  })();
+  const showActionBar = canPayNow || canCancel;
 
   // The package a package order belongs to is resolved from the package list.
   const {data: packages = []} = usePackages();
@@ -247,16 +195,8 @@ export default function OrderDetailsPage() {
           </div>
         </motion.div>
       </div>
-      {order.status === "cancelled" && refundOutcome !== "Payment refunded" && (
-        refundOutcome ? (
-          <Alert title={refundOutcome} variant="success" />
-        ) : refundWindowExpired ? (
-          <div id="refund-availability" role="status">
-            <CancellationPolicy reservationOnly />
-          </div>
-        ) : refundStatusMessage && (
-          <Alert id="refund-availability" title={refundStatusMessage} variant="info" />
-        )
+      {order.status === "cancelled" && fullyPaid && order.type === "purchase" && (
+        <Alert title="Cancelled fully paid purchases can be exchanged for a different in-stock outfit from the same category with the same price." variant="info" />
       )}
       {order.status === "overdue" && (
         <section className="min-w-0 rounded-lg border border-border/50 bg-background p-5 md:p-6">
@@ -339,7 +279,7 @@ export default function OrderDetailsPage() {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border/50 bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
         >
           <div className="mx-auto flex w-full max-w-7xl justify-end gap-2 px-4 py-3 md:px-6">
-            {canCancel ? (
+            {canCancel && (
               <AlertDialogComponent
                 action={handleCancelOrder}
                 title="Cancel this order?"
@@ -354,25 +294,6 @@ export default function OrderDetailsPage() {
                 >
                   <XCircle className="size-[1.125rem]" />
                   Cancel order
-                </Button>
-              </AlertDialogComponent>
-            ) : showRefundAction && (
-              <AlertDialogComponent
-                action={async () => { if (canRequestRefund) await refundRequest.mutateAsync(orderId); }}
-                title="Request a refund?"
-                description="Send a refund request for this order."
-                actionLabel="Request refund"
-                isLoading={refundRequest.isPending}
-              >
-                <Button
-                  type="button"
-                  size="lg"
-                  className="h-11 w-full px-5 text-[0.95rem] sm:w-auto"
-                  loading={refundRequest.isPending}
-                  disabled={!canRequestRefund}
-                  aria-describedby={refundWindowExpired || refundStatusMessage ? "refund-availability" : undefined}
-                >
-                  Request refund
                 </Button>
               </AlertDialogComponent>
             )}

@@ -2,11 +2,11 @@ import {HTTPError} from "./HttpError.js";
 
 type StatusRecord = {
   type?: string;
-  status?: string;
+  status?: string | undefined;
   payment?: {
     status?: string | null;
     method?: string | null;
-    reservation?: {requested?: boolean; method?: string | null; status?: string | null} | null;
+    reservation?: {requested?: boolean; method?: string | null; status?: string | null} | null | undefined;
   } | null;
   securityDeposit?: unknown;
 };

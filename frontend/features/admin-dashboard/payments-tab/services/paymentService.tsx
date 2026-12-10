@@ -1,6 +1,6 @@
 import {api} from "@/lib/axios";
 
-export type PaymentStatus = "pending" | "paid" | "refunded" | "failed";
+export type PaymentStatus = "pending" | "paid" | "refunded" | "failed" | "cancelled";
 
 /** Resolved by the backend from the order/rent the payment belongs to. */
 export type PaymentPayer = {
@@ -14,7 +14,7 @@ export type PaymentItem = {
   referenceID: string;
   orderID?: string;
   orderReferenceID?: string;
-  kind?: "exchange-collection" | "exchange-return";
+  kind?: "reservation" | "balance" | "exchange-collection" | "exchange-return";
   quantity?: number;
   method?: string;
   status: PaymentStatus;

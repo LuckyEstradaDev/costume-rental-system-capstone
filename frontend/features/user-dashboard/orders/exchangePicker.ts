@@ -19,7 +19,7 @@ export function countPickedUnits(order: ExchangeOrder, index: number) {
 export function canExchangeUnit(order: ExchangeOrder, index: number) {
   const item = order.items[index];
   return !!item && order.status === "cancelled" &&
-    order.payment?.status !== "refunded" && (order.payment?.status === "paid" || !!order.payment?.paidAt) &&
+    (order.payment?.status === "paid" || !!order.payment?.paidAt) &&
     countPickedUnits(order, index) < item.quantity;
 }
 
@@ -65,7 +65,7 @@ export type ExchangePicker = {
 export const ExchangeContext = createContext<ExchangePicker | null>(null);
 export const useExchangePicker = () => useContext(ExchangeContext);
 export function matchesExchange(outfit: IOutfit, exchange: ExchangePicker) {
-  return outfit._id !== exchange.originalId && !!exchange.category.trim() && outfit.category.trim().toLowerCase() === exchange.category.trim().toLowerCase() &&
-    outfit.price != null && String(outfit.price).trim() !== "" && Number.isFinite(Number(outfit.price)) &&
+  return !!exchange.category.trim() && outfit.category.trim().toLowerCase() === exchange.category.trim().toLowerCase() &&
+    outfit.price != null && String(outfit.price).trim() !== "" && Number(Number(outfit.price)) === exchange.originalPrice &&
     outfit.variants.some(variant => variant.sizes.some(size => size.stock > 0));
 }

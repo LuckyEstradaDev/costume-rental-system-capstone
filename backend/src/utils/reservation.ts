@@ -18,7 +18,7 @@ export type ReservationSource = {
     refundableUntil?: Date | null;
     paymentIntentId?: string | null;
     stockDeducted?: boolean | null;
-  } | null;
+  } | null | undefined;
 };
 
 const roundMoney = (value: number) =>

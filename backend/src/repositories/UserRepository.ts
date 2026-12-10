@@ -7,6 +7,7 @@ import {UserModel} from "../models/UserModel.js";
 import type {IUserInterface} from "../interfaces/IUser.js";
 import type {INotification} from "../interfaces/INotification.js";
 import {entityIdentifierFilter} from "../utils/entityIdentifier.js";
+import {composeTransactionPayment, PaymentRepository} from "./PaymentRepository.js";
 import type {ReservationSource} from "../utils/reservation.js";
 
 function withReservationStatus<T extends {status?: string}>(record: T, payment?: ReservationSource | null) {
@@ -32,6 +33,8 @@ function notificationDate(
       notification.title === title && notification.createdAt,
   )?.createdAt;
 }
+
+const paymentRepo = new PaymentRepository();
 
 export class UserRepository {
   //getAllUsers
@@ -89,10 +92,7 @@ export class UserRepository {
         .select(needsHistory ? "firstName lastName email address notifications" : "firstName lastName email address")
         .lean();
       const {notifications, ...user} = customer ?? {};
-      const payment =
-        (order.paymentID
-          ? await PaymentModel.findById(order.paymentID).lean()
-          : null) || (await PaymentModel.findOne({orderID: order._id}).lean());
+      const payment = await paymentRepo.findByOrderId(String(order._id), order.paymentID?.toString());
 
       return this.attachOutfitReferences({
         ...withReservationStatus(order, payment),
@@ -113,10 +113,7 @@ export class UserRepository {
       .select(rent.readyAt ? "firstName lastName email address" : "firstName lastName email address notifications")
       .lean();
     const {notifications, ...user} = customer ?? {};
-    const payment =
-      (rent.paymentID
-        ? await PaymentModel.findById(rent.paymentID).lean()
-        : null) || (await PaymentModel.findOne({orderID: rent._id}).lean());
+    const payment = await paymentRepo.findByOrderId(String(rent._id), rent.paymentID?.toString());
 
     return this.attachOutfitReferences({
       ...withReservationStatus(rent, payment),
@@ -146,10 +143,9 @@ export class UserRepository {
       ? {$or: [{_id: paymentId}, {orderID: orderId}]}
       : {orderID: orderId};
 
-    await PaymentModel.findOneAndUpdate(
-      query,
+    await PaymentModel.updateMany(
+      {...query, status: "pending"},
       {$set: {status: "cancelled"}},
-      {new: true},
     );
   }
 
@@ -210,15 +206,21 @@ export class UserRepository {
     const paymentsByPaymentId = new Map(
       payments.map((payment) => [payment._id.toString(), payment]),
     );
-    const paymentsByOrderId = new Map(
-      payments.map((payment) => [payment.orderID?.toString(), payment]),
-    );
+    const paymentsByOrderId = new Map<string, typeof paymentsByOrder>();
+    for (const payment of paymentsByOrder) {
+      const orderId = String(payment.orderID);
+      const group = paymentsByOrderId.get(orderId) ?? [];
+      group.push(payment);
+      paymentsByOrderId.set(orderId, group);
+    }
 
     return items.map((item) => {
-      const payment = item.paymentID
-        ? paymentsByPaymentId.get(item.paymentID.toString()) ||
-          paymentsByOrderId.get(item._id?.toString())
-        : paymentsByOrderId.get(item._id?.toString()) || null;
+      const group = paymentsByOrderId.get(String(item._id)) ?? [];
+      const paymentId = item.paymentID?.toString();
+      const linked = paymentId ? paymentsByPaymentId.get(paymentId) : undefined;
+      const payment = composeTransactionPayment(linked && !group.some((entry) => String(entry._id) === paymentId)
+        ? [...group, linked]
+        : group, paymentId);
       return {...withReservationStatus(item, payment), payment};
     });
   }

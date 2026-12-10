@@ -5,7 +5,7 @@ import {AlertDialogComponent} from "@/components/AlertDialog";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {api} from "@/lib/axios";
-import {formatCurrency, formatReadableDateTime} from "@/lib/formatters";
+import {formatReadableDateTime} from "@/lib/formatters";
 import Image from "next/image";
 import {ArrowRight} from "lucide-react";
 import {getColorValue} from "@/features/admin-dashboard/inventory-tab/constants/constants";
@@ -14,7 +14,7 @@ import {getSafeOrderImageSrc} from "../utils/image";
 import type {Snapshot} from "../../cart/types/ISnapshot";
 
 type ExchangeDecision =
-  | {decision: "complete"; settlementCents: number}
+  | {decision: "complete"}
   | {decision: "decline"; reason: string};
 
 export interface PurchaseExchange {
@@ -66,12 +66,6 @@ export function PurchaseExchanges({order, staff = false}: Props) {
       const quantity = entries.reduce((total, exchange) => total + exchange.replacement.quantity, 0);
       const target = {...entry.replacement, quantity};
       const picked = countPickedUnits(order, entry.itemIndex);
-      const difference = entry.status === "requested" && original
-        ? (Math.round(target.price * 100) - Math.round(original.price * 100)) * quantity
-        : entries.some((exchange) => exchange.settlementCents !== undefined)
-          ? entries.reduce((total, exchange) => total + (exchange.settlementCents ?? 0), 0)
-          : undefined;
-      const amount = formatCurrency(Math.abs(difference ?? 0) / 100);
       return <section key={key} className="space-y-2">
         <div className="grid items-center gap-4 py-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-6">
           <ExchangeOutfit label="Original outfit" item={original} />
@@ -86,20 +80,12 @@ export function PurchaseExchanges({order, staff = false}: Props) {
         )}
         <p className="text-muted-foreground">{formatReadableDateTime(entry.reviewedAt ?? entry.requestedAt)}</p>
         {entry.reason && <p>Reason for decline: {entry.reason}</p>}
-        {difference !== undefined && <p>{difference === 0 ? "Even exchange" : entry.status === "requested"
-          ? (difference > 0 ? "Customer pays " : "Customer receives ") + amount
-          : (difference > 0 ? "Collected: " : "Returned to customer: ") + amount}</p>}
-        {entry.status === "requested" && original && difference !== undefined && difference !== 0 && (
-          <p className="text-muted-foreground">
-            The original outfit cost {formatCurrency(original.price)} per unit and the replacement costs {formatCurrency(target.price)} per unit.
-            {" "}{difference > 0 ? "The customer pays the difference." : "The customer gets the difference back."}
-          </p>
+        {entry.status === "requested" && original && (
+          <p className="text-muted-foreground">Exchanges are allowed only for replacements with the same price as the original outfit.</p>
         )}
         {staff && entry.status === "requested" && (
           <ExchangeReviewActions
             orderStatus={order.status}
-            difference={difference}
-            amount={amount}
             busy={mutation.isPending}
             submit={async (body) => {
               await mutation.mutateAsync({ids: entries.map(({_id}) => _id), body});
@@ -113,14 +99,10 @@ export function PurchaseExchanges({order, staff = false}: Props) {
 
 function ExchangeReviewActions({
   orderStatus,
-  difference,
-  amount,
   busy,
   submit,
 }: {
   orderStatus: string;
-  difference?: number;
-  amount: string;
   busy: boolean;
   submit: (decision: ExchangeDecision) => Promise<void>;
 }) {
@@ -128,9 +110,6 @@ function ExchangeReviewActions({
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const canConfirm = orderStatus === "cancelled";
-  const settlementLabel = difference
-    ? (difference > 0 ? "I collected " : "I returned ") + amount + " in person."
-    : undefined;
   const errorMessage = error && <p role="alert" className="text-destructive">{error}</p>;
 
   const submitDecision = async (decision: ExchangeDecision) => {
@@ -154,12 +133,8 @@ function ExchangeReviewActions({
           description="Confirm that the customer received the replacement outfit."
           actionLabel="Confirm handover"
           actionDisabled={busy || !canConfirm}
-          confirmationLabel={settlementLabel}
           content={errorMessage}
-          action={() => submitDecision({
-            decision: "complete",
-            settlementCents: difference ?? 0,
-          })}
+          action={() => submitDecision({decision: "complete"})}
         >
           <Button type="button" disabled={busy || !canConfirm} onClick={() => setError("")}>Confirm handover</Button>
         </AlertDialogComponent>

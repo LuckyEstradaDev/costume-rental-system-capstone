@@ -12,6 +12,10 @@ import {PaymentModel} from "../models/PaymentModel.js";
 import {entityIdentifierFilter} from "../utils/entityIdentifier.js";
 import {buildReservation} from "../utils/reservation.js";
 
+import {PaymentRepository} from "./PaymentRepository.js";
+
+const paymentRepo = new PaymentRepository();
+
 export class OrderRepository {
   async create(orderData: IOrder, payment: IPayment) {
     const reservation = buildReservation(payment, orderData.totalAmount);
@@ -21,16 +25,17 @@ export class OrderRepository {
       exchanges: [],
     });
 
-    const paymentDocument = await PaymentModel.create({
-      orderID: order._id,
-      totalAmount: order.totalAmount,
-      status: "pending",
-      method: reservation?.method === "cash" ? "cash" : payment.method,
-      ...(reservation ? {reservation} : {}),
-    });
-
-    order.paymentID = paymentDocument._id;
-    await order.save();
+    try {
+      const paymentDocument = await paymentRepo.createCheckoutPayments(
+        order._id, order.totalAmount, payment.method, reservation,
+      );
+      order.paymentID = paymentDocument._id;
+      await order.save();
+    } catch (error) {
+      await PaymentModel.deleteMany({orderID: order._id});
+      await OrderModel.deleteOne({_id: order._id});
+      throw error;
+    }
 
     return order;
   }
@@ -70,16 +75,17 @@ export class OrderRepository {
       ...(reservation ? {status: "pending" as const} : {}),
     });
 
-    const paymentDocument = await PaymentModel.create({
-      orderID: order._id,
-      totalAmount: order.totalAmount,
-      status: "pending",
-      method: reservation?.method === "cash" ? "cash" : payment.method,
-      ...(reservation ? {reservation} : {}),
-    });
-
-    order.paymentID = paymentDocument._id;
-    await order.save();
+    try {
+      const paymentDocument = await paymentRepo.createCheckoutPayments(
+        order._id, order.totalAmount, payment.method, reservation,
+      );
+      order.paymentID = paymentDocument._id;
+      await order.save();
+    } catch (error) {
+      await PaymentModel.deleteMany({orderID: order._id});
+      await OrderModel.deleteOne({_id: order._id});
+      throw error;
+    }
 
     //remove the purchased packages from the user's package cart
     await PackageCartModel.findOneAndUpdate(
@@ -111,16 +117,39 @@ export class OrderRepository {
     const paymentsByPaymentId = new Map(
       payments.map((payment) => [payment._id.toString(), payment]),
     );
-    const paymentsByOrderId = new Map(
-      payments.map((payment) => [payment.orderID?.toString(), payment]),
-    );
+    const paymentsByOrderId = new Map<string, any[]>();
+    for (const payment of payments) {
+      const key = payment.orderID?.toString();
+      if (!key) continue;
+      const group = paymentsByOrderId.get(key) ?? [];
+      group.push(payment);
+      paymentsByOrderId.set(key, group);
+    }
+    const compose = (group: any[] = []) => {
+      if (group.length === 0) return null;
+      if (group.length === 1) return group[0];
+      const reservation = group.find((payment) => payment.reservation?.requested);
+      const balance = group.find((payment) => !payment.reservation?.requested) ?? group[group.length - 1];
+      if (!reservation || !balance || reservation._id.toString() === balance._id.toString()) return balance;
+      const reservationAmount = Number(reservation.reservation?.amount ?? reservation.totalAmount ?? 0);
+      const balanceAmount = Number(balance.totalAmount ?? 0);
+      return {
+        ...balance,
+        totalAmount: Number((reservationAmount + balanceAmount).toFixed(2)),
+        reservation: reservation.reservation,
+        reservationPaymentId: reservation._id,
+        balancePaymentId: balance._id,
+        reservationPayment: reservation,
+        balancePayment: balance,
+      };
+    };
 
-    return items.map((item) => ({
-      ...item,
-      payment: item.paymentID
-        ? paymentsByPaymentId.get(item.paymentID.toString()) ||
-          paymentsByOrderId.get(item._id?.toString())
-        : paymentsByOrderId.get(item._id?.toString()) || null,
-    }));
+    return items.map((item) => {
+      const byOrder = compose(paymentsByOrderId.get(String(item._id)));
+      const byId = item.paymentID ? paymentsByPaymentId.get(item.paymentID.toString()) : null;
+      if (byOrder) return {...item, payment: byOrder};
+      if (byId && byId.reservation?.requested) return {...item, payment: byId};
+      return {...item, payment: byId ?? null};
+    });
   }
 }

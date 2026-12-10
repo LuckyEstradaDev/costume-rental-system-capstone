@@ -25,6 +25,12 @@ export const approveCashReservation = async (
     throw new HTTPError("Reservation amount is unavailable.", 409);
   }
 
+  const payment = await PaymentModel.findById(paymentId).select("orderID").lean();
+  const split = payment?.orderID && await PaymentModel.exists({
+    orderID: payment.orderID ?? null,
+    _id: {$ne: paymentId},
+    "reservation.requested": {$ne: true},
+  });
   const now = new Date();
   const claimed = await PaymentModel.findOneAndUpdate(
     {
@@ -40,6 +46,7 @@ export const approveCashReservation = async (
     },
     {
       $set: {
+        ...(split ? {status: "paid", paidAt: now} : {}),
         "reservation.status": "paid",
         "reservation.amount": amount,
         "reservation.paidAt": now,
@@ -60,8 +67,8 @@ export const approveCashReservation = async (
     await PaymentModel.updateOne(
       {_id: paymentId, "reservation.status": "paid", "reservation.paidAt": now},
       {
-        $set: {"reservation.status": "pending", "reservation.stockDeducted": false},
-        $unset: {"reservation.paidAt": "", "reservation.refundableUntil": ""},
+        $set: {"reservation.status": "pending", "reservation.stockDeducted": false, ...(split ? {status: "pending"} : {})},
+        $unset: {"reservation.paidAt": "", "reservation.refundableUntil": "", ...(split ? {paidAt: ""} : {})},
       },
     );
     throw error;
@@ -84,8 +91,8 @@ export const markReservationPayment = async (
   }
 
   if (!isPaid) {
-    return PaymentModel.findByIdAndUpdate(
-      paymentId,
+    return PaymentModel.findOneAndUpdate(
+      {_id: paymentId, "reservation.paymentIntentId": intentId, "reservation.status": {$nin: TERMINAL_RESERVATION_STATUSES}},
       {$set: {"reservation.status": "failed"}},
       {new: true},
     );
@@ -103,13 +110,18 @@ export const markReservationPayment = async (
     order.status === "cancelled" ||
     (deadlineAt && now.getTime() > deadlineAt.getTime())
   ) {
+    await PaymentModel.updateMany(
+      {orderID: payment.orderID ?? null, status: "pending", "reservation.requested": {$ne: true}},
+      {$set: {status: "cancelled"}},
+    );
     return PaymentModel.findByIdAndUpdate(
       paymentId,
-      {$set: {"reservation.status": "expired"}},
+      {$set: {"reservation.status": "expired", status: "cancelled"}},
       {new: true},
     );
   }
 
+  const split = order.paymentID && String(order.paymentID) !== paymentId;
   const paidAt = now;
   const claimed = await PaymentModel.findOneAndUpdate(
     {
@@ -120,6 +132,7 @@ export const markReservationPayment = async (
     {
       $set: {
         "reservation.status": "paid",
+        ...(split ? {status: "paid", paidAt} : {}),
         "reservation.paidAt": paidAt,
         "reservation.refundableUntil": getReservationRefundDeadline(paidAt),
         "reservation.stockDeducted": false,
@@ -146,10 +159,12 @@ export const markReservationPayment = async (
         {_id: paymentId},
         {
           $set: {
+            ...(split ? {status: "pending"} : {}),
             "reservation.status": "pending",
             "reservation.stockDeducted": false,
           },
           $unset: {
+            ...(split ? {paidAt: ""} : {}),
             "reservation.paidAt": "",
             "reservation.refundableUntil": "",
           },
@@ -199,6 +214,11 @@ export const expireUnpaidReservations = async () => {
     if (!claimed) {
       continue;
     }
+
+    await PaymentModel.updateMany(
+      {orderID: payment.orderID ?? null, "reservation.requested": {$ne: true}, status: {$in: ["pending", "failed"]}},
+      {$set: {status: "cancelled"}},
+    );
 
     const order = await OrderModel.findById(payment.orderID);
 

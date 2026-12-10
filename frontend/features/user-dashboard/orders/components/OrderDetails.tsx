@@ -69,11 +69,10 @@ export function OrderDetails({
     item.totalAmount,
     reservationAmount,
   );
-  const recordedReservationPayment =
+    const recordedReservationPayment =
     isReservation && !isLegacyCashReservation &&
     (reservationPaid || Boolean(reservation?.paidAt) ||
-      reservation?.status === "forfeited" ||
-      (reservation?.method !== "cash" && reservation?.status === "refunded"));
+      reservation?.status === "forfeited");
   const finalPaymentMethod = item.payment?.method;
   const paymentMethod =
     isReservation && !reservationPaid
@@ -92,7 +91,7 @@ export function OrderDetails({
           status={item.status}
           paymentMethod={paymentMethod}
           isPaymentPaid={isPaymentPaid}
-          isPaymentRefunded={item.payment?.status === "refunded"}
+          isPaymentRefunded={false}
           cancelledFrom={item.cancelledFrom}
           hasSecurityDeposit={item.type === "rent" ? Boolean(item.securityDeposit) : false}
           isReservationRequested={isReservation}

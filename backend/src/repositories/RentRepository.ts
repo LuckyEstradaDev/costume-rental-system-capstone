@@ -11,6 +11,10 @@ import {entityIdentifierFilter} from "../utils/entityIdentifier.js";
 import {HTTPError} from "../utils/HttpError.js";
 import {buildReservation} from "../utils/reservation.js";
 
+import {PaymentRepository} from "./PaymentRepository.js";
+
+const paymentRepo = new PaymentRepository();
+
 export class RentRepository {
   async createRent(data: IRent, paymentData: IPayment) {
     const reservation = buildReservation(paymentData, data.totalAmount);
@@ -18,16 +22,18 @@ export class RentRepository {
       ...data,
       ...(reservation ? {status: "pending" as const} : {}),
     });
-    const paymentDocument = await PaymentModel.create({
-      orderID: rent._id,
-      totalAmount: rent.totalAmount,
-      status: "pending",
-      method: reservation?.method === "cash" ? "cash" : paymentData.method,
-      ...(reservation ? {reservation} : {}),
-    });
 
-    rent.paymentID = paymentDocument._id;
-    await rent.save();
+    try {
+      const paymentDocument = await paymentRepo.createCheckoutPayments(
+        rent._id, rent.totalAmount, paymentData.method, reservation,
+      );
+      rent.paymentID = paymentDocument._id;
+      await rent.save();
+    } catch (error) {
+      await PaymentModel.deleteMany({orderID: rent._id});
+      await RentModel.deleteOne({_id: rent._id});
+      throw error;
+    }
 
     await Promise.all(
       data.items.map((item: Snapshot) =>
@@ -157,17 +163,17 @@ export class RentRepository {
       ...(reservation ? {status: "pending" as const} : {}),
     });
 
-    const paymentDocument = await PaymentModel.create({
-      orderID: rent._id,
-      totalAmount: rent.totalAmount,
-      status: "pending",
-      method: reservation?.method === "cash" ? "cash" : payment.method,
-      ...(reservation ? {reservation} : {}),
-    });
-
-    //add the payment document reference to the rent document
-    rent.paymentID = paymentDocument._id;
-    await rent.save();
+    try {
+      const paymentDocument = await paymentRepo.createCheckoutPayments(
+        rent._id, rent.totalAmount, payment.method, reservation,
+      );
+      rent.paymentID = paymentDocument._id;
+      await rent.save();
+    } catch (error) {
+      await PaymentModel.deleteMany({orderID: rent._id});
+      await RentModel.deleteOne({_id: rent._id});
+      throw error;
+    }
 
     //remove the package from the cart
 
@@ -196,13 +202,29 @@ export class RentRepository {
     }).lean();
     const payments = [...paymentsById, ...paymentsByOrder];
     const paymentsByPaymentId = new Map(payments.map((payment) => [payment._id.toString(), payment]));
-    const paymentsByOrderId = new Map(payments.map((payment) => [payment.orderID?.toString(), payment]));
+    const paymentsByOrderId = new Map<string, any[]>();
+    for (const payment of payments) {
+      const key = payment.orderID?.toString();
+      if (!key) continue;
+      const group = paymentsByOrderId.get(key) ?? [];
+      group.push(payment);
+      paymentsByOrderId.set(key, group);
+    }
+    const compose = (group: any[] = []) => {
+      if (group.length === 0) return null;
+      if (group.length === 1) return group[0];
+      const reservation = group.find((payment) => payment.reservation?.requested);
+      const balance = group.find((payment) => !payment.reservation?.requested) ?? group[group.length - 1];
+      if (!reservation || !balance || reservation._id.toString() === balance._id.toString()) return balance;
+      return {...balance, reservation: reservation.reservation, reservationPaymentId: reservation._id, balancePaymentId: balance._id};
+    };
 
-    return items.map((item) => ({
-      ...item,
-      payment: item.paymentID
-        ? paymentsByPaymentId.get(item.paymentID.toString()) || paymentsByOrderId.get(item._id?.toString())
-        : paymentsByOrderId.get(item._id?.toString()) || null,
-    }));
+    return items.map((item) => {
+      const byOrder = compose(paymentsByOrderId.get(String(item._id)));
+      const byId = item.paymentID ? paymentsByPaymentId.get(item.paymentID.toString()) : null;
+      if (byOrder) return {...item, payment: byOrder};
+      if (byId && byId.reservation?.requested) return {...item, payment: byId};
+      return {...item, payment: byId ?? null};
+    });
   }
 }

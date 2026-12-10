@@ -1,5 +1,5 @@
 export const reservationCancellationPolicy = {
-  title: "Reservation cancellations",
-  lead: "Cancellations made",
-  rule: "5 days or more after reservation are non-refundable",
+  title: "Reservation fee",
+  lead: "Reservation fees are",
+  rule: "non-refundable once your reservation is confirmed",
 };

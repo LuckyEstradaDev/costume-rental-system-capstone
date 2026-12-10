@@ -1,3 +1,4 @@
+import type {IPayment} from "../interfaces/IPayment.js";
 import {UserRepository} from "../repositories/UserRepository.js";
 import {OrderRepository} from "../repositories/OrderRepository.js";
 import {PaymentRepository} from "../repositories/PaymentRepository.js";
@@ -50,29 +51,26 @@ const applyCancellationToPayment = async (
   transactionId: string,
 ) => {
   if (!isReservationRequested(payment)) {
+    await PaymentModel.updateMany({orderID: transactionId, status: {$in: ["pending", "failed"]}}, {$set: {status: "cancelled"}});
     return;
   }
 
-  const set: Record<string, unknown> = {};
-
-  if (payment?.status !== "paid") {
-    set.status = "cancelled";
-  }
-
+  const reservationSet: Record<string, unknown> = {};
   if (isReservationPaid(payment) && !isWithinReservationRefundWindow(payment)) {
-    set["reservation.status"] = "forfeited";
+    reservationSet["reservation.status"] = "forfeited";
   }
-
   if (payment?.reservation?.stockDeducted) {
-    set["reservation.stockDeducted"] = false;
+    reservationSet["reservation.stockDeducted"] = false;
   }
 
-  if (Object.keys(set).length > 0) {
-    await PaymentModel.updateOne(
-      {orderID: transactionId, status: {$ne: "refunded"}},
-      {$set: set},
+  if (Object.keys(reservationSet).length > 0) {
+    await PaymentModel.updateMany(
+      {orderID: transactionId, "reservation.requested": true, status: {$ne: "refunded"}},
+      {$set: reservationSet},
     );
   }
+
+  await PaymentModel.updateMany({orderID: transactionId, status: {$in: ["pending", "failed"]}}, {$set: {status: "cancelled"}});
 };
 
 export const getAllRentsAndOrdersService = async () => {
@@ -202,16 +200,14 @@ export const updateOrderOrRentStatusService = async (
       throw new HTTPError("Invalid purchase status.", 400);
     }
 
-    const payment =
-      (order.paymentID
-        ? await paymentRepo.findById(order.paymentID.toString())
-        : null) || (await paymentRepo.findByOrderId(order._id.toString()));
+    const payment = await paymentRepo.findByOrderId(order._id.toString());
+    const reservationPayment = await paymentRepo.findReservationPaymentByOrderId(order._id.toString());
 
-    if (status === "reserved" && payment?._id) {
+    if (status === "reserved" && reservationPayment?._id) {
       await approveCashReservation(
-        payment._id.toString(),
+        reservationPayment._id.toString(),
         order.items,
-        payment.reservation?.amount ?? calculateReservationAmount(order.totalAmount),
+        reservationPayment.reservation?.amount ?? payment?.reservation?.amount ?? calculateReservationAmount(order.totalAmount),
       );
     }
 
@@ -301,16 +297,14 @@ export const updateOrderOrRentStatusService = async (
     throw new HTTPError("Invalid rent status.", 400);
   }
 
-  const payment =
-    (rent.paymentID
-      ? await paymentRepo.findById(rent.paymentID.toString())
-      : null) || (await paymentRepo.findByOrderId(rent._id.toString()));
+  const payment = await paymentRepo.findByOrderId(rent._id.toString());
+  const reservationPayment = await paymentRepo.findReservationPaymentByOrderId(rent._id.toString());
 
-  if (status === "reserved" && payment?._id) {
+  if (status === "reserved" && reservationPayment?._id) {
     await approveCashReservation(
-      payment._id.toString(),
+      reservationPayment._id.toString(),
       rent.items,
-      payment.reservation?.amount ?? calculateReservationAmount(rent.totalAmount),
+      reservationPayment.reservation?.amount ?? payment?.reservation?.amount ?? calculateReservationAmount(rent.totalAmount),
     );
   }
 
@@ -399,9 +393,7 @@ export const markOrderOrRentPaymentPaidService = async (
     }
 
     const payment =
-      (order.paymentID
-        ? await paymentRepo.findById(order.paymentID.toString())
-        : null) || (await paymentRepo.findByOrderId(order._id.toString()));
+      await paymentRepo.findByOrderId(order._id.toString(), order.paymentID?.toString());
 
     if (isReservationRequested(payment) && !isReservationPaid(payment) && !isCashReservationApproved(payment)) {
       throw new HTTPError(
@@ -410,20 +402,20 @@ export const markOrderOrRentPaymentPaidService = async (
       );
     }
 
-    const updateData: Record<string, Date | number | string> = {
+    const updateData: Partial<IPayment> = {
       paidAt: new Date(),
       status: "paid",
     };
 
     if (cash !== undefined) {
       updateData.cash = cash;
-      updateData.change = cash - getRemainingBalance(payment, order.totalAmount);
+      const amountDue = getRemainingBalance(payment, order.totalAmount);
+      if (cash < amountDue) throw new HTTPError("Cash amount must be at least the remaining balance.", 400);
+      updateData.change = Math.round((cash - amountDue) * 100) / 100;
     }
 
-    await PaymentModel.findByIdAndUpdate(order.paymentID, updateData, {
-      new: true,
-      runValidators: true,
-    });
+    if (!payment) throw new HTTPError("Payment not found.", 404);
+    await paymentRepo.updatePayment(String(payment._id), updateData);
 
     notifRepo.create(
       order.userID.toString(),
@@ -455,9 +447,7 @@ export const markOrderOrRentPaymentPaidService = async (
   }
 
   const payment =
-    (rent.paymentID
-      ? await paymentRepo.findById(rent.paymentID.toString())
-      : null) || (await paymentRepo.findByOrderId(rent._id.toString()));
+    await paymentRepo.findByOrderId(rent._id.toString(), rent.paymentID?.toString());
 
   if (isReservationRequested(payment) && !isReservationPaid(payment) && !isCashReservationApproved(payment)) {
     throw new HTTPError(
@@ -466,20 +456,20 @@ export const markOrderOrRentPaymentPaidService = async (
     );
   }
 
-  const updateData: Record<string, Date | number | string> = {
+  const updateData: Partial<IPayment> = {
     paidAt: new Date(),
     status: "paid",
   };
 
   if (cash !== undefined) {
     updateData.cash = cash;
-    updateData.change = cash - getRemainingBalance(payment, rent.totalAmount);
+    const amountDue = getRemainingBalance(payment, rent.totalAmount);
+    if (cash < amountDue) throw new HTTPError("Cash amount must be at least the remaining balance.", 400);
+    updateData.change = Math.round((cash - amountDue) * 100) / 100;
   }
 
-  await PaymentModel.findByIdAndUpdate(rent.paymentID, updateData, {
-    new: true,
-    runValidators: true,
-  });
+  if (!payment) throw new HTTPError("Payment not found.", 404);
+  await paymentRepo.updatePayment(String(payment._id), updateData);
 
   return userRepo.getOrderOrRentById(rent._id.toString());
 };

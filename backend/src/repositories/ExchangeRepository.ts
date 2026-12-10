@@ -4,9 +4,14 @@ import {OutfitModel} from "../models/OutfitModel.js";
 import {PaymentModel} from "../models/PaymentModel.js";
 import {UserModel} from "../models/UserModel.js";
 import {entityIdentifierFilter} from "../utils/entityIdentifier.js";
+import {OutfitRepository} from "./OutfitRepository.js";
+
+const outfitRepo = new OutfitRepository();
 
 export const exchangeRepo = {
   order: (id: string) => OrderModel.findOne(entityIdentifierFilter(id)),
+
+  ordersWithPendingExchanges: () => OrderModel.find({"exchanges.status": "requested"}),
 
   payment: async (orderID: Types.ObjectId, paymentID?: Types.ObjectId | null) =>
     (paymentID && await PaymentModel.findById(paymentID)) ||
@@ -17,16 +22,27 @@ export const exchangeRepo = {
   async saveOrder(order: InstanceType<typeof OrderModel>, previousStatus: string) {
     await order.validate();
 
+    const set: Record<string, unknown> = {
+      exchanges: order.toObject().exchanges,
+      status: order.status,
+    };
+    if (order.exchangeOriginalStockHeld !== undefined) {
+      set.exchangeOriginalStockHeld = order.exchangeOriginalStockHeld;
+    }
+
     const result = await OrderModel.updateOne(
       {_id: order._id, __v: order.__v ?? {$exists: false}, status: previousStatus},
       {
-        $set: {exchanges: order.toObject().exchanges, status: order.status},
+        $set: set,
         $inc: {__v: 1},
       },
     );
 
     return result.matchedCount === 1;
   },
+
+  restoreHeldStock: (order: {items: {outfitId: string; variantId: string; size: string; quantity: number}[]}) =>
+    outfitRepo.restoreStockFromItems(order.items as any),
 
   async changeStock(outfitId: string, variantId: string, size: string, delta: number) {
     const variant = new Types.ObjectId(variantId);

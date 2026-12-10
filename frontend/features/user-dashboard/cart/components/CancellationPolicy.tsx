@@ -7,8 +7,7 @@ const reservationCancellationInstruction = {
   title: reservationCancellationPolicy.title,
   description: (
     <>
-      {reservationCancellationPolicy.lead}{" "}
-      <strong className="font-semibold text-foreground">{reservationCancellationPolicy.rule}</strong>.
+      You may cancel a reservation, but the <strong className="font-semibold text-foreground">{reservationCancellationPolicy.lead.toLowerCase()} {reservationCancellationPolicy.rule}</strong>.
     </>
   ),
 };
@@ -27,7 +26,7 @@ export function CancellationPolicy({reservationOnly = false}: {reservationOnly?:
         {
           icon: CirclePercent,
           title: "Fully paid orders",
-          description: <><strong className="font-semibold text-foreground">Fully paid outfits are non-refundable for a change of mind.</strong> You may request an exchange after your fully paid purchase is cancelled. Choose a different in-stock outfit from the same category at any price. At handover, you pay the difference for a higher-priced outfit or receive the difference back in person for a lower-priced outfit. Staff confirm availability at the exchange.</>,
+          description: <><strong className="font-semibold text-foreground">Fully paid outfits cannot be cancelled for a change of mind.</strong> After a fully paid purchase is cancelled, you may request an exchange for a different in-stock outfit from the same category with the same price. Staff confirm availability at handover.</>,
         },
       ]}
     />

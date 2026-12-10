@@ -1,13 +1,63 @@
 import {Types} from "mongoose";
-import type {IPayment} from "../interfaces/IPayment.js";
+import type {IPayment, IReservation} from "../interfaces/IPayment.js";
 import {OrderModel} from "../models/OrderModel.js";
 import {PaymentModel} from "../models/PaymentModel.js";
 import {RentModel} from "../models/RentModel.js";
 import {UserModel} from "../models/UserModel.js";
 import {HTTPError} from "../utils/HttpError.js";
 import {RESERVATION_WINDOW_HOURS} from "../utils/reservation.js";
+import {exchangeItemKey, exchangeReference} from "../utils/exchangeReference.js";
+
+type PaymentRecord = NonNullable<Awaited<ReturnType<PaymentRepository["findById"]>>>;
+
+export function composeTransactionPayment(payments: PaymentRecord[], paymentId?: string) {
+  const linked = payments.find((payment) => String(payment._id) === paymentId);
+  const reservation = payments.find((payment) => payment.reservation?.requested);
+  const balance = linked && !linked.reservation?.requested
+    ? linked
+    : payments.find((payment) => !payment.reservation?.requested);
+
+  if (!reservation || !balance) return linked ?? payments[0] ?? null;
+
+  return {
+    ...balance,
+    ...(reservation.reservation?.status === "refunded" ? {
+      status: "refunded" as const,
+      refundedAt: reservation.refundedAt,
+      refundedAmount: reservation.refundedAmount,
+    } : {}),
+    reservation: reservation.reservation ?? null,
+    reservationPaymentId: reservation._id,
+    balancePaymentId: balance._id,
+  };
+}
 
 export class PaymentRepository {
+  async createCheckoutPayments(
+    orderID: Types.ObjectId,
+    totalAmount: number,
+    method: string,
+    reservation?: IReservation,
+  ) {
+    const reservationAmount = reservation?.amount ?? 0;
+    if (reservation) {
+      await PaymentModel.create({
+        orderID,
+        totalAmount: reservationAmount,
+        status: "pending",
+        method: reservation.method ?? method,
+        reservation,
+      });
+    }
+
+    return PaymentModel.create({
+      orderID,
+      totalAmount: reservation ? Math.round((totalAmount - reservationAmount) * 100) / 100 : totalAmount,
+      status: "pending",
+      method,
+    });
+  }
+
   async createPayment(data: IPayment) {
     try {
       const payment = await PaymentModel.create(data);
@@ -28,9 +78,29 @@ export class PaymentRepository {
     return payment;
   }
 
-  async findByOrderId(orderId: string) {
-    const payment = await PaymentModel.findOne({orderID: orderId}).lean();
+  async findPaymentsByOrderId(orderId: string) {
+    return PaymentModel.find({orderID: orderId}).sort({createdAt: 1, _id: 1}).lean();
+  }
+
+  async findReservationPaymentByOrderId(orderId: string) {
+    return PaymentModel.findOne({orderID: orderId, "reservation.requested": true}).lean();
+  }
+
+  async findBalancePaymentByOrderId(orderId: string) {
+    const payment = await PaymentModel.findOne({
+      orderID: orderId,
+      $or: [{"reservation.requested": {$ne: true}}, {reservation: {$exists: false}}],
+    }).sort({createdAt: -1, _id: -1}).lean();
     return payment;
+  }
+
+  async findByOrderId(orderId: string, paymentId?: string) {
+    const payments = await this.findPaymentsByOrderId(orderId);
+    if (paymentId && !payments.some((payment) => String(payment._id) === paymentId)) {
+      const linked = await this.findById(paymentId);
+      if (linked) payments.push(linked);
+    }
+    return composeTransactionPayment(payments, paymentId);
   }
 
   async updatePayment(id: string, data: Partial<IPayment>) {
@@ -80,33 +150,50 @@ export class PaymentRepository {
           {exchanges: {$elemMatch: {status: "exchanged", settlementCents: {$exists: true, $ne: 0}}}},
         ]}
         : {_id: {$in: transactionIds}})
-        .select(includeExchangeSettlements ? "userID referenceID exchanges" : "userID")
+        .select(includeExchangeSettlements ? "userID referenceID totalAmount exchanges" : "userID referenceID totalAmount")
         .lean(),
       RentModel.find({_id: {$in: transactionIds}})
-        .select("userID")
+        .select("userID referenceID totalAmount")
         .lean(),
     ]);
 
-    // An id lives in at most one collection, so a single map covers both.
-    const userIdByTransaction = new Map<string, Types.ObjectId>();
-    for (const transaction of [...orders, ...rents]) {
-      userIdByTransaction.set(transaction._id.toString(), transaction.userID);
-    }
-
+    const transactions = new Map([...orders, ...rents].map((record) => [String(record._id), record]));
     const users = await UserModel.find({
-      _id: {$in: [...new Set(userIdByTransaction.values())]},
-    })
-      .select("firstName lastName email")
-      .lean();
-
-    const usersById = new Map(users.map((user) => [user._id.toString(), user]));
+      _id: {$in: [...new Set([...transactions.values()].map((record) => String(record.userID)))]},
+    }).select("firstName lastName email").lean();
+    const usersById = new Map(users.map((user) => [String(user._id), user]));
+    const reservations = new Map(payments.filter((payment) => payment.reservation?.requested)
+      .map((payment) => [String(payment.orderID), payment]));
+    const balanceOrderIds = new Set(payments.filter((payment) => !payment.reservation?.requested)
+      .map((payment) => String(payment.orderID)));
 
     const paymentRecords = payments.map((payment) => {
-      const userId = payment.orderID ? userIdByTransaction.get(payment.orderID.toString()) : undefined;
+      const orderId = String(payment.orderID);
+      const transaction = transactions.get(orderId);
+      const reservation = reservations.get(orderId)?.reservation;
+      const isSplit = Boolean(reservation && balanceOrderIds.has(orderId));
+      const isReservation = isSplit && payment.reservation?.requested;
+      const amount = isReservation ? reservation?.amount : payment.totalAmount;
+      const balanceWasOverwritten = isSplit && !isReservation && transaction &&
+        amount === transaction.totalAmount && reservation?.amount !== undefined;
 
       return {
         ...payment,
-        user: userId ? (usersById.get(userId.toString()) ?? null) : null,
+        ...(isSplit ? {kind: isReservation ? "reservation" as const : "balance" as const} : {}),
+        totalAmount: balanceWasOverwritten
+          ? Math.round((transaction.totalAmount - (reservation?.amount ?? 0)) * 100) / 100
+          : amount,
+        ...(isReservation ? {
+          method: reservation?.method ?? payment.method,
+          paidAt: reservation?.paidAt ?? payment.paidAt,
+          status: reservation?.status === "paid" || reservation?.status === "forfeited"
+            ? "paid" as const
+            : reservation?.status === "failed" && payment.status === "pending"
+              ? "failed" as const
+              : payment.status,
+        } : {}),
+        orderReferenceID: transaction?.referenceID,
+        user: transaction ? (usersById.get(String(transaction.userID)) ?? null) : null,
       };
     });
 
@@ -154,10 +241,9 @@ export class PaymentRepository {
       });
     });
 
-    return [...paymentRecords, ...exchangeRecords].sort((left, right) =>
-      ((right.paidAt ?? right.createdAt)?.getTime() ?? 0) -
-      ((left.paidAt ?? left.createdAt)?.getTime() ?? 0),
-    );
+    const time = (value: {paidAt?: Date | null; refundedAt?: Date | null; createdAt?: Date | null}) =>
+      (value.paidAt ?? value.refundedAt ?? value.createdAt)?.getTime() ?? 0;
+    return [...paymentRecords, ...exchangeRecords].sort((left, right) => time(right as any) - time(left as any));
   }
 
   async markOrderOrRentPaymentRefunded(
@@ -184,4 +270,3 @@ export class PaymentRepository {
     );
   }
 }
-import {exchangeItemKey, exchangeReference} from "../utils/exchangeReference.js";

@@ -8,6 +8,10 @@ import {exchangeItemKey, exchangeReference} from "../utils/exchangeReference.js"
 const sameCategory = (left: string, right: string) =>
   !!left.trim() && left.trim().toLowerCase() === right.trim().toLowerCase();
 
+const samePrice = (left: number, right: number) => left === right;
+
+export const EXCHANGE_REQUEST_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 type ExchangeInput = {
   itemIndex?: unknown;
   outfitId?: unknown;
@@ -19,11 +23,81 @@ type ExchangeInput = {
   exchangeIds?: unknown;
   decision?: unknown;
   reason?: unknown;
-  settlementCents?: unknown;
 };
 
 const isExchangeInput = (value: unknown): value is ExchangeInput =>
   typeof value === "object" && value !== null;
+
+type OrderLike = {
+  items: {quantity: number}[];
+  exchanges: {status: string; replacement: {quantity: number}}[];
+  exchangeOriginalStockHeld?: boolean;
+  status: string;
+};
+
+export const hasPendingExchangeRequests = (order: Pick<OrderLike, "exchanges">) =>
+  order.exchanges.some((entry) => entry.status === "requested");
+
+export const allOrderUnitsExchanged = (order: Pick<OrderLike, "items" | "exchanges">) => {
+  const total = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const completed = order.exchanges.reduce((count, entry) =>
+    count + (entry.status === "exchanged" ? entry.replacement.quantity : 0), 0);
+  return total > 0 && completed === total;
+};
+
+export const shouldReleaseHeldExchangeStock = (order: OrderLike) =>
+  Boolean(order.exchangeOriginalStockHeld) && !hasPendingExchangeRequests(order) && !allOrderUnitsExchanged(order);
+
+export const getUnexchangedHeldItems = (order: {items: {outfitId: string; variantId: string; size: string; quantity: number}[]; exchanges: {itemIndex: number; status: string; replacement: {quantity: number}}[]}) =>
+  order.items.flatMap((item, itemIndex) => {
+    const exchanged = order.exchanges.reduce((sum, entry) =>
+      sum + (entry.itemIndex === itemIndex && entry.status === "exchanged" ? entry.replacement.quantity : 0), 0);
+    const quantity = item.quantity - exchanged;
+    return quantity > 0 ? [{
+      outfitId: item.outfitId,
+      variantId: item.variantId,
+      size: item.size,
+      quantity,
+    }] : [];
+  });
+
+export const expireStaleExchangeRequests = (order: {exchanges: {status: string; requestedAt?: Date | string; reason?: string | null; reviewedAt?: Date | null; reviewedBy?: unknown}[]}, now = new Date()) => {
+  let changed = false;
+  for (const entry of order.exchanges) {
+    if (entry.status !== "requested") continue;
+    const requestedAt = entry.requestedAt ? new Date(entry.requestedAt) : undefined;
+    if (!requestedAt || Number.isNaN(requestedAt.getTime())) continue;
+    if (now.getTime() - requestedAt.getTime() < EXCHANGE_REQUEST_WINDOW_MS) continue;
+    entry.status = "declined";
+    entry.reason = "Exchange request expired after 24 hours.";
+    entry.reviewedAt = now;
+    changed = true;
+  }
+  return changed;
+};
+
+export async function expirePendingExchangeRequestsService(now = new Date()) {
+  const orders = await exchangeRepo.ordersWithPendingExchanges();
+  let expired = 0;
+
+  for (const order of orders) {
+    const previousStatus = order.status;
+    if (!expireStaleExchangeRequests(order, now)) continue;
+
+    const releaseItems = shouldReleaseHeldExchangeStock(order as any)
+      ? getUnexchangedHeldItems(order as any)
+      : [];
+    if (releaseItems.length) order.exchangeOriginalStockHeld = false;
+
+    if (!(await exchangeRepo.saveOrder(order, previousStatus))) continue;
+    if (releaseItems.length) {
+      await exchangeRepo.restoreHeldStock({items: releaseItems as any} as any);
+    }
+    expired++;
+  }
+
+  return expired;
+}
 
 export async function handleExchange(
   id: string,
@@ -40,19 +114,38 @@ export async function handleExchange(
     throw new HTTPError("Purchase not found.", 404);
   }
 
+  const previousStatus = order.status;
+  const expired = expireStaleExchangeRequests(order);
+  let expiredReleasedItems: {outfitId: string; variantId: string; size: string; quantity: number}[] = [];
+  if (expired && shouldReleaseHeldExchangeStock(order as any)) {
+    expiredReleasedItems = getUnexchangedHeldItems(order as any);
+    order.exchangeOriginalStockHeld = false;
+  }
+
   if (!exchangeId || input.decision === "complete") {
     if (order.status !== "cancelled") {
       throw new HTTPError("Only cancelled purchases qualify for an exchange.", 409);
     }
 
     const payment = await exchangeRepo.payment(order._id, order.paymentID);
-    if (!payment || payment.status === "refunded" || !(payment.status === "paid" || payment.paidAt)) {
-      throw new HTTPError("Only fully paid purchases qualify.", 409);
+    if (!payment || payment.status !== "paid") {
+      throw new HTTPError("Only fully paid purchases qualify for an exchange.", 409);
     }
   }
 
-  const previousStatus = order.status;
+  if (expired) {
+    if (!(await exchangeRepo.saveOrder(order, previousStatus))) {
+      throw new HTTPError("This order changed. Refresh and try again.", 409);
+    }
+    if (expiredReleasedItems.length) {
+      await exchangeRepo.restoreHeldStock({items: expiredReleasedItems as any} as any);
+    }
+    order.__v = ((order.__v as number | undefined) ?? 0) + 1;
+  }
+
+  const saveBaseStatus = order.status;
   const stockChanges: Parameters<typeof exchangeRepo.changeStock>[] = [];
+  let declineReleasedItems: {outfitId: string; variantId: string; size: string; quantity: number}[] = [];
 
   if (exchangeId) {
     const exchangeIds = input.exchangeIds ?? [exchangeId];
@@ -62,7 +155,7 @@ export async function handleExchange(
       throw new HTTPError("Invalid exchange selection.", 400);
     }
 
-    const entries = order.exchanges.filter((entry) => exchangeIds.includes(entry.id) && entry.status === "requested");
+    const entries = order.exchanges.filter((entry) => exchangeIds.includes(entry._id.toString()) && entry.status === "requested");
     if (entries.length !== exchangeIds.length) {
       throw new HTTPError("No pending exchange to review.", 409);
     }
@@ -80,13 +173,16 @@ export async function handleExchange(
         entry.reviewedBy = reviewer;
         entry.reviewedAt = reviewedAt;
       }
+
+      if (shouldReleaseHeldExchangeStock(order as any)) {
+        declineReleasedItems = getUnexchangedHeldItems(order as any);
+        order.exchangeOriginalStockHeld = false;
+      }
     } else {
       if (input.decision !== "complete") {
         throw new HTTPError("Invalid exchange decision.", 400);
       }
 
-      let totalDifference = 0;
-      const settlements = new Map<string, number>();
       for (const entry of entries) {
         const replacement = entry.replacement;
         const original = order.items[entry.itemIndex];
@@ -97,41 +193,34 @@ export async function handleExchange(
         const outfit = await exchangeRepo.outfit(replacement.outfitId);
         const size = outfit?.variants.id(replacement.variantId)?.sizes.find((s) => s.size === replacement.size);
         const quantity = replacement.quantity;
-        if (!outfit || !size || size.stock < quantity || !sameCategory(outfit.category, original.category)) {
-          throw new HTTPError("Replacement is no longer available in the original category.", 409);
+        if (!outfit || !size || size.stock < quantity || !sameCategory(outfit.category, original.category) || !samePrice(Number(outfit.price), original.price)) {
+          throw new HTTPError("Replacement is no longer available in the original category at the same price.", 409);
+        }
+        if (!samePrice(replacement.price, original.price)) {
+          throw new HTTPError("Choose a replacement with the same price as the original outfit.", 409);
         }
 
-        const difference = (Math.round(replacement.price * 100) - Math.round(original.price * 100)) * quantity;
-        totalDifference += difference;
-        settlements.set(entry.id, difference);
         stockChanges.push([replacement.outfitId, replacement.variantId, replacement.size, -quantity]);
         if (order.exchangeOriginalStockHeld) {
           stockChanges.push([original.outfitId, original.variantId, original.size, quantity]);
         }
-
-      }
-
-      if (!Number.isSafeInteger(totalDifference) || (totalDifference !== 0 && input.settlementCents !== totalDifference)) {
-        throw new HTTPError("Confirm the exact amount collected or returned before completing the exchange.", 409);
       }
 
       const references = new Map<string, string>();
       for (const entry of entries) {
         const key = exchangeItemKey(entry.itemIndex, entry.replacement);
-        const referenceID = references.get(key) ?? exchangeReference(entry.id);
+        const referenceID = references.get(key) ?? exchangeReference(entry._id.toString());
         references.set(key, referenceID);
         entry.referenceID = referenceID;
-        entry.settlementCents = settlements.get(entry.id);
         entry.restocked = Boolean(order.exchangeOriginalStockHeld);
         entry.status = "exchanged";
         entry.reviewedBy = reviewer;
         entry.reviewedAt = reviewedAt;
       }
 
-      const completed = order.exchanges.reduce((count, entry) =>
-        count + (entry.status === "exchanged" ? entry.replacement.quantity : 0), 0);
-      if (completed === order.items.reduce((sum, item) => sum + item.quantity, 0)) {
+      if (allOrderUnitsExchanged(order as any)) {
         order.status = "exchanged";
+        order.exchangeOriginalStockHeld = false;
       }
     }
   } else {
@@ -176,8 +265,13 @@ export async function handleExchange(
       }
 
       const item = order.items[itemIndex];
-      if (!item || item.outfitId === outfitId.toLowerCase()) {
-        throw new HTTPError("Choose a different outfit.", 400);
+      if (!item) {
+        throw new HTTPError("Original item is unavailable.", 409);
+      }
+      if (item.outfitId === outfitId.toLowerCase() &&
+          item.variantId === variantId.toLowerCase() &&
+          item.size === size) {
+        throw new HTTPError("Choose a different size or outfit for exchange.", 400);
       }
 
       const existing = order.exchanges.filter((e) => e.itemIndex === itemIndex && e.status !== "declined");
@@ -196,13 +290,14 @@ export async function handleExchange(
         stock.stock < 1 ||
         outfit.price == null ||
         !Number.isFinite(outfit.price) ||
-        !sameCategory(outfit.category, item.category)
+        !sameCategory(outfit.category, item.category) ||
+        !samePrice(Number(outfit.price), item.price)
       ) {
-        throw new HTTPError("Choose an in-stock purchase outfit from the same category.", 409);
+        throw new HTTPError("Choose an in-stock outfit from the same category with the same price.", 409);
       }
 
       const matchesSize = ({replacement}: {replacement: Snapshot}) =>
-        replacement.outfitId === outfit.id && replacement.variantId === variant.id && replacement.size === size;
+        replacement.outfitId === outfit.id && replacement.variantId === String(variant._id) && replacement.size === size;
       const pendingForSize = [...order.exchanges.filter((entry) => entry.status === "requested"), ...draftEntries]
         .filter(matchesSize).reduce((sum, entry) => sum + entry.replacement.quantity, 0);
       if (quantity > stock.stock - pendingForSize) {
@@ -216,7 +311,7 @@ export async function handleExchange(
       } else {
         draftEntries.push({itemIndex, replacement: {
           outfitId: outfit.id,
-          variantId: variant.id,
+          variantId: String(variant._id),
           size,
           quantity,
           name: outfit.name,
@@ -244,8 +339,11 @@ export async function handleExchange(
       applied.push(change);
     }
 
-    if (!(await exchangeRepo.saveOrder(order, previousStatus))) {
+    if (!(await exchangeRepo.saveOrder(order, saveBaseStatus))) {
       throw new HTTPError("This order changed. Refresh and try again.", 409);
+    }
+    if (declineReleasedItems.length) {
+      await exchangeRepo.restoreHeldStock({items: declineReleasedItems as any} as any);
     }
   } catch (error) {
     for (const [outfitId, variantId, size, delta] of applied.reverse()) {

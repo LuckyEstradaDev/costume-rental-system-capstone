@@ -8,6 +8,9 @@ import {getOrderOrRentByIdService} from "./user.service.js";
 import {
   getRemainingBalance,
   hasReservationExpired,
+  isCashReservationApproved,
+  isReservationPaid,
+  isReservationRequested,
 } from "../utils/reservation.js";
 
 const paymentRepo = new PaymentRepository();
@@ -22,7 +25,7 @@ type MarkPaidPayment = {
     amount?: number | null;
     method?: string | null;
     deadlineAt?: Date | null;
-  } | null;
+  } | null | undefined;
 };
 
 const assertPaymentCanBeMarkedPaid = (
@@ -89,9 +92,7 @@ export const updatePaymentService = async (data: IPayment) => {
       throw new Error("Cannot mark payment as paid for a cancelled order.");
     }
 
-    const existingPayment = order.paymentID
-      ? await paymentRepo.findById(order.paymentID.toString())
-      : await paymentRepo.findByOrderId(order._id.toString());
+    const existingPayment = await paymentRepo.findByOrderId(order._id.toString(), order.paymentID.toString());
     const amountDue = getRemainingBalance(existingPayment, order.totalAmount);
 
     assertPaymentCanBeMarkedPaid(
@@ -104,7 +105,7 @@ export const updatePaymentService = async (data: IPayment) => {
     const updateData = {
       orderID: order._id,
       method: data.method,
-      totalAmount: order.totalAmount,
+      totalAmount: existingPayment && "balancePaymentId" in existingPayment ? amountDue : order.totalAmount,
       status: "paid" as const,
       paidAt: new Date(),
       ...(data.cash === undefined
@@ -133,9 +134,7 @@ export const updatePaymentService = async (data: IPayment) => {
       throw new Error("Cannot mark payment as paid for a cancelled rent.");
     }
 
-    const existingPayment = rent.paymentID
-      ? await paymentRepo.findById(rent.paymentID.toString())
-      : await paymentRepo.findByOrderId(rent._id.toString());
+    const existingPayment = await paymentRepo.findByOrderId(rent._id.toString(), rent.paymentID.toString());
     const amountDue = getRemainingBalance(existingPayment, rent.totalAmount);
 
     assertPaymentCanBeMarkedPaid(
@@ -148,7 +147,7 @@ export const updatePaymentService = async (data: IPayment) => {
     const updateData = {
       orderID: rent._id,
       method: data.method,
-      totalAmount: rent.totalAmount,
+      totalAmount: existingPayment && "balancePaymentId" in existingPayment ? amountDue : rent.totalAmount,
       status: "paid" as const,
       paidAt: new Date(),
       ...(data.cash === undefined
@@ -193,9 +192,16 @@ export const markOrderOrRentPaymentRefundedService = async (id: string) => {
     throw new HTTPError("This order has no refundable payment.", 409);
   }
 
+  const refundPayment = "reservationPaymentId" in payment
+    ? await paymentRepo.findReservationPaymentByOrderId(String(order._id))
+    : payment;
+  if (!refundPayment) {
+    throw new HTTPError("Reservation payment record is missing.", 409);
+  }
+
   const result = await paymentRepo.markOrderOrRentPaymentRefunded(
-    payment._id.toString(),
-    payment.updatedAt,
+    refundPayment._id.toString(),
+    refundPayment.updatedAt,
     canRefundReservationFee(payment, now),
     refundedAmount,
   );

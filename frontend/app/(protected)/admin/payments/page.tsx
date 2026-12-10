@@ -42,7 +42,9 @@ import {
 const payerName = (user?: PaymentPayer | null) =>
   user ? [user.firstName, user.lastName].filter(Boolean).join(" ") : "";
 
-const exchangeRecordLabels = {
+const paymentRecordLabels = {
+  reservation: "Reservation Payment",
+  balance: "Remaining Balance",
   "exchange-collection": "Exchange collection",
   "exchange-return": "Exchange return",
 };
@@ -101,7 +103,7 @@ export default function PaymentsPage() {
           payment.referenceID.toLowerCase().includes(normalizedSearch) ||
           payment.orderID?.toLowerCase().includes(normalizedSearch) ||
           payment.orderReferenceID?.toLowerCase().includes(normalizedSearch) ||
-          (payment.kind && exchangeRecordLabels[payment.kind].toLowerCase().includes(normalizedSearch)) ||
+          (payment.kind && paymentRecordLabels[payment.kind].toLowerCase().includes(normalizedSearch)) ||
           payment.method?.toLowerCase().includes(normalizedSearch) ||
           payment.status.toLowerCase().includes(normalizedSearch) ||
           payerName(payment.user).toLowerCase().includes(normalizedSearch)
@@ -298,7 +300,12 @@ export default function PaymentsPage() {
                   <TableCell>
                     {payment.kind ? (
                       <>
-                        {exchangeRecordLabels[payment.kind]}
+                        {paymentRecordLabels[payment.kind]}
+                        {(payment.kind === "reservation" || payment.kind === "balance") && (
+                          <div className="text-sm text-muted-foreground">
+                            <PaymentMethodDisplay method={payment.method} />
+                          </div>
+                        )}
                         {payment.quantity !== undefined && (
                           <span className="block text-sm text-muted-foreground">
                             {payment.quantity} {payment.quantity === 1 ? "unit" : "units"}
