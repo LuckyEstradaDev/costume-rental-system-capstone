@@ -306,7 +306,6 @@ export default function AccountsPage() {
     <div className="-m-6 flex min-h-[calc(100vh-4.5rem)] min-w-0 flex-col gap-6 bg-muted p-6 pb-24">
       <AdminPageHeader
         title={<AdminPageTitle icon={Users}>Accounts</AdminPageTitle>}
-        description={isStaffView ? "Manage staff accounts." : "Manage customer accounts."}
       />
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -324,8 +323,8 @@ export default function AccountsPage() {
           />
           <Popover>
             <PopoverTrigger asChild>
-              <Button type="button" variant="outline" size="sm"
-                className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground">
+              <Button type="button" variant="ghost" size="sm"
+                className="h-9 gap-2 border-border bg-transparent">
                 <SlidersHorizontal className="size-3.5" aria-hidden />
                 Filters
                 {statusFilter !== "all" && <span className="size-1.5 rounded-full bg-accent" aria-hidden />}

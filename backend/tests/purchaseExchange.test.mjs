@@ -15,8 +15,8 @@ test("same-category purchase exchanges preserve receipts and complete each unit 
   }));
   const [original, replacement] = outfits;
   const item = {name: original.name, outfitId: original.id, variantId: original.variants[0].id,
-    color: "blue", size: "S", category: "Gown", price: 100, quantity: 2, imageURL: "example.jpg"};
-  const order = new OrderModel({referenceID: "ORD-TEST", userID: owner, status: "ready", items: [item], totalAmount: 200});
+    color: "blue", size: "S", category: "Gown", price: 100, quantity: 3, imageURL: "example.jpg"};
+  const order = new OrderModel({referenceID: "ORD-TEST", userID: owner, status: "ready", items: [item], totalAmount: 300});
   const input = {itemIndex: 0, outfitId: replacement.id, variantId: replacement.variants[0].id, size: "S"};
   const purchase = {status: "pending"};
   t.mock.method(exchangeRepo, "order", async () => order);
@@ -32,24 +32,27 @@ test("same-category purchase exchanges preserve receipts and complete each unit 
     stock.stock += change;
     return true;
   });
-  const request = () => handleExchange(order.referenceID, owner, input);
+  const request = (quantity) => handleExchange(order.referenceID, owner, {...input, quantity});
   const review = (decision, options, user = staff) => handleExchange(order.referenceID, user,
     {decision, ...options}, order.exchanges.at(-1).id);
 
+  await assert.rejects(request, /cancelled purchases/);
+  order.status = "cancelled";
   await assert.rejects(request, /fully paid/);
   purchase.status = "paid";
-  order.status = "exchanged";
-  await assert.rejects(request, /already been exchanged/);
+  for (const status of ["pending", "reserved", "ready", "received", "exchanged"]) {
+    order.status = status;
+    await assert.rejects(request, /cancelled purchases/);
+  }
   assert.equal(order.exchanges.length, 0);
   assert.equal(notifications.mock.callCount(), 0);
-  for (const status of ["pending", "reserved", "ready", "received", "cancelled"]) {
-    order.status = status;
-    replacement.price = 80;
-    await request();
-    assert.equal(order.exchanges.at(-1).replacement.price, 80);
-    await review("decline", {reason: "Customer chose another replacement"});
+  order.status = "cancelled";
+  for (const quantity of [-1, 0, 1.5, "2"]) {
+    await assert.rejects(() => request(quantity), /Invalid replacement selection/);
   }
-  order.status = "ready";
+  await assert.rejects(() => request(4), /still eligible/);
+  await assert.rejects(() => request(3), /enough stock/);
+  assert.equal(order.exchanges.length, 0);
   await assert.rejects(() => handleExchange(order.referenceID, staff, input), /not found/);
   replacement.category = "Barong";
   await assert.rejects(request, /same category/);
@@ -57,8 +60,11 @@ test("same-category purchase exchanges preserve receipts and complete each unit 
   replacement.price = 150;
   await request();
   await assert.rejects(() => review("complete", {restock: false}, owner), /Staff access/);
-  order.status = "ready"; // A pre-pickup request saved under the previous policy.
-  await assert.rejects(() => review("complete", {restock: false}), /Record pickup/);
+  for (const status of ["ready", "received"]) {
+    order.status = status; // Simulate a pending request saved under the previous policy.
+    await assert.rejects(() => review("complete", {restock: false}), /cancelled purchases/);
+    assert.equal(order.exchanges.at(-1).status, "requested");
+  }
   await review("decline", {reason: "Item unavailable at handover"});
   assert.equal(order.exchanges.at(-1).status, "declined");
   order.status = "cancelled";
@@ -67,7 +73,7 @@ test("same-category purchase exchanges preserve receipts and complete each unit 
   stock.stock = 0;
   await assert.rejects(() => review("complete", {restock: true}), /no longer available/);
   assert.equal(order.exchanges.at(-1).status, "requested");
-  stock.stock = 2;
+  stock.stock = 3;
   replacement.category = "Barong";
   await assert.rejects(() => review("complete", {restock: false}), /original category/);
   replacement.category = "Gown";
@@ -78,13 +84,25 @@ test("same-category purchase exchanges preserve receipts and complete each unit 
   assert.equal(order.status, "cancelled");
   await assert.rejects(() => review("complete", {restock: true}), /No pending exchange/);
   replacement.price = 80;
-  await request();
-  await review("complete", {restock: false, settlementCents: -2000});
-  assert.equal(order.exchanges.at(-1).settlementCents, -2000);
+  const batch = (selections, replacements) =>
+    handleExchange(order.referenceID, owner, {selections, replacements});
+  const saveOrder = exchangeRepo.saveOrder;
+  const savedBeforeBatch = saveOrder.mock.callCount();
+  await assert.rejects(() => batch([{itemIndex: 0, quantity: 2}], [{...input, quantity: 1}]), /every selected unit/);
+  assert.equal(saveOrder.mock.callCount(), savedBeforeBatch);
+  assert.equal(order.exchanges.filter((entry) => entry.status === "requested").length, 0);
+  await batch([{itemIndex: 0, quantity: 2}], [{...input, quantity: 1}, {...input, quantity: 1}]);
+  const pending = order.exchanges.filter((entry) => entry.status === "requested");
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].replacement.quantity, 2);
+  assert.equal(original.variants[0].sizes[0].stock, 2);
+  order.exchangeOriginalStockHeld = true;
+  await review("complete", {settlementCents: -4000});
+  assert.equal(order.exchanges.at(-1).settlementCents, -4000);
   assert.equal(order.status, "exchanged");
   assert.equal(stock.stock, 0);
-  assert.equal(original.variants[0].sizes[0].stock, 2);
+  assert.equal(original.variants[0].sizes[0].stock, 4);
   assert.equal(order.items[0].outfitId, original.id);
-  assert.equal(order.totalAmount, 200);
-  assert.equal(notifications.mock.callCount(), 8);
+  assert.equal(order.totalAmount, 300);
+  assert.equal(notifications.mock.callCount(), 3);
 });

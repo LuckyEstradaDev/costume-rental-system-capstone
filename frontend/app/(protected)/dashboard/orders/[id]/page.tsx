@@ -241,7 +241,7 @@ export default function OrderDetailsPage() {
             </h1>
             {exchangeItemIndex >= 0 && (
               <Button asChild variant="secondary" size="lg">
-                <Link href={exchangePath(orderId, exchangeItemIndex)}>Request exchange</Link>
+                <Link href={exchangePath(orderId)}>Request exchange</Link>
               </Button>
             )}
           </div>

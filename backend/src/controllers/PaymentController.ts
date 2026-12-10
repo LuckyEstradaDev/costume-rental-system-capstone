@@ -52,7 +52,7 @@ export const getAllPaymentsController = async (
 ) => {
   try {
     await assertAdminAccess(req, {includeStaff: false});
-    const payments = await getAllPaymentsService();
+    const payments = await getAllPaymentsService(req.query.includeExchangeSettlements === "true");
     return res.status(200).json({
       message: "Payments retrieved successfully",
       data: payments,

@@ -82,7 +82,17 @@ export default function CartPage() {
     packages.map((pkg) => [pkg._id, pkg.referenceID]),
   );
 
-  const updateItemQuantity = (item: ICartItem["items"][number], change: number) => {
+  const getMaxQuantity = (item: ICartItem["items"][number]) => {
+    const stock = outfitsById[item.outfitId]?.variants
+      .find((variant) => variant._id === item.variantId)?.sizes
+      .find((size) => size.size === item.size)?.stock;
+    return typeof stock === "number" && Number.isFinite(stock)
+      ? Math.max(0, Math.floor(stock))
+      : 0;
+  };
+
+  const updateItemQuantity = (item: ICartItem["items"][number], quantity: number) => {
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > getMaxQuantity(item)) return;
     client.setQueryData(["cart", user?._id], (old: ICartItem | undefined) => {
       if (!old) return old;
       const itemIndex = old.items.findIndex(
@@ -96,7 +106,7 @@ export default function CartPage() {
         ...old,
         items: old.items.map((cartItem, index) =>
           index === itemIndex
-            ? {...cartItem, quantity: Math.max(1, cartItem.quantity + change)}
+            ? {...cartItem, quantity}
             : cartItem,
         ),
       };
@@ -283,6 +293,7 @@ export default function CartPage() {
                     : "No packages in cart yet"
                 }
                 onQuantityChange={updateItemQuantity}
+                getMaxQuantity={getMaxQuantity}
                 selectedKeys={selectedKeys}
                 packageKeys={selectedPackageKeys}
                 checkoutMode={checkoutMode}

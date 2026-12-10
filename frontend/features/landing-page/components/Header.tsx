@@ -89,7 +89,7 @@ export default function Header() {
             ))}
           </ul>
 
-          <Link href="/dashboard/browse" className={`ml-auto hidden min-h-10 items-center px-5 text-sm font-medium md:inline-flex ${isScrolled ? "bg-primary text-primary-foreground hover:bg-primary-hover" : "bg-secondary text-primary hover:bg-secondary/90"}`}>Get Started</Link>
+          <Link href="/dashboard/browse" className={`ml-auto hidden min-h-10 items-center px-5 text-sm font-medium md:inline-flex ${isScrolled ? "bg-primary text-primary-foreground hover:bg-primary-hover" : "bg-secondary text-primary hover:bg-secondary/90"}`}>Sign In</Link>
         </nav>
 
         {isMenuOpen && (
@@ -107,7 +107,7 @@ export default function Header() {
                 </li>
               ))}
             </ul>
-            <Link href="/dashboard/browse" className="mt-4 inline-flex min-h-10 items-center bg-primary px-5 text-sm text-primary-foreground">Get Started</Link>
+            <Link href="/dashboard/browse" className="mt-4 inline-flex min-h-10 items-center bg-primary px-5 text-sm text-primary-foreground">Sign In</Link>
           </div>
         )}
       </div>

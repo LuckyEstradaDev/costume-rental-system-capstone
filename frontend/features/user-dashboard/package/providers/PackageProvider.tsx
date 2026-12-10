@@ -147,7 +147,9 @@ export function PackageProvider({
       !activeOutfit ||
       !selectedVariant ||
       !selectedSize ||
-      selectedAmount <= 0
+      !Number.isSafeInteger(selectedAmount) ||
+      selectedAmount < 1 ||
+      selectedAmount > getMaxAmount()
     )
       return;
 
@@ -208,6 +210,7 @@ export function PackageProvider({
     selectedVariant,
     selectedSize,
     selectedAmount,
+    getMaxAmount,
     selectedColor,
     getOutfitCurrentQty,
     getMinQuantity,

@@ -6,8 +6,6 @@ import Image from "next/image";
 import Link from "next/link";
 import {useState} from "react";
 import {useExchangePicker, matchesExchange, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
-import {api} from "@/lib/axios";
-import {isAxiosError} from "axios";
 import {useRouter, useParams} from "next/navigation";
 import {motion} from "framer-motion";
 import {Portal} from "radix-ui";
@@ -17,8 +15,11 @@ import {Reveal, staggerContainer, staggerItem} from "@/components/motion";
 
 import {UserAvatar} from "@/components/UserAvatar";
 import {Button} from "@/components/ui/button";
+import {Label} from "@/components/ui/label";
+import {QuantityStepper} from "@/components/ui/quantity-stepper";
 import {OutfitSizeChartSidebar} from "@/features/user-dashboard/browse-tab/components/OutfitSizeChartSidebar";
 import {OutfitCard} from "@/features/user-dashboard/browse-tab/components/OutfitCard";
+import {ProductPricePanel} from "@/features/user-dashboard/browse-tab/components/ProductPricePanel";
 import {useNotification} from "@/components/ui/alert";
 import {IOutfit, Variant} from "@/features/admin-dashboard/inventory-tab/types/IOutfit";
 import {
@@ -218,6 +219,7 @@ function ReviewsSection({reviews, isLoading}: {reviews: IReview[]; isLoading: bo
 
 export default function BrowseOutfitPage() {
   const [selectedSize, setSelectedSize] = useState<string>();
+  const [quantity, setQuantity] = useState(1);
   const {user} = useAuth();
   const [selectedVariant, setSelectedVariant] = useState<Variant>();
   const [loading, setLoading] = useState(false);
@@ -288,42 +290,43 @@ export default function BrowseOutfitPage() {
     (sizeOption) => sizeOption.size === activeSize,
   );
   const activeSizeStock = activeSizeData?.stock ?? null;
+  const stockQuantity = Math.floor(activeSizeStock ?? 0);
+  const pendingForSize = exchange?.pendingReplacements.filter((replacement) =>
+    replacement.outfitId === currentOutfit?._id &&
+    replacement.variantId === activeVariant?._id &&
+    replacement.size === activeSize,
+  ).reduce((sum, replacement) => sum + replacement.quantity, 0) ?? 0;
+  const maxQuantity = Math.max(0, exchange
+    ? Math.min(stockQuantity - pendingForSize, exchange.quantity - exchange.picked)
+    : stockQuantity);
   const hasVariants = variants.length > 0;
-  const canAddToCart =
-    Boolean(activeVariant) && Boolean(activeSize) && activeSizeStock !== null && activeSizeStock > 0;
+  const canSubmitQuantity =
+    Boolean(activeVariant) && Boolean(activeSize) && Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= maxQuantity;
 
   const handleColorSelect = (variant: Variant) => {
     setSelectedVariant(variant);
     setSelectedSize(findDefaultSize(variant));
+    setQuantity(1);
   };
 
   const handleSizeSelect = (size: string) => {
     setSelectedSize(size);
+    if (size !== activeSize) setQuantity(1);
   };
 
-  const handlePick = async () => {
-    if (!exchange || !activeVariant?._id || !activeSize || !canAddToCart) return;
+  const handlePick = () => {
+    if (!exchange || !currentOutfit?._id || !activeVariant?._id || !activeSize || !canSubmitQuantity || loading) return;
     setLoading(true);
-    try {
-      await api.post("/api/users/orders/details/" + exchange.orderId + "/exchanges", {
-        itemIndex: exchange.itemIndex, outfitId: outfitID, variantId: activeVariant._id, size: activeSize,
-      });
-      const hasMoreToPick = exchange.picked + 1 < exchange.quantity;
-      await Promise.all([
-        queryClient.invalidateQueries({queryKey: ["user-order", exchange.orderId]}),
-        queryClient.invalidateQueries({
-          queryKey: ["exchange-order", user?._id, exchange.orderId],
-          // The last selection closes this picker. Keep its current data until navigation.
-          refetchType: hasMoreToPick ? "active" : "none",
-        }),
-      ]);
-      router.replace(hasMoreToPick
-        ? exchangePath(exchange.orderId, exchange.itemIndex)
-        : "/dashboard/orders/" + exchange.orderId);
-      notify({title: "Exchange requested", description: "Staff will review your selection.", variant: "success"});
-    } catch (error) {
-      notify({title: "Exchange request failed", description: isAxiosError(error) ? error.response?.data?.message ?? "Try again." : "Try again.", variant: "error"});
-    } finally { setLoading(false); }
+    exchange.addPick({
+      itemIndex: exchange.itemIndex,
+      outfitId: currentOutfit._id,
+      variantId: activeVariant._id,
+      size: activeSize,
+      quantity,
+      name: currentOutfit.name,
+      color: activeVariant.color,
+    });
+    router.replace(exchangePath(exchange.orderId));
   };
 
   const handleAddToCart = async () => {
@@ -342,10 +345,10 @@ export default function BrowseOutfitPage() {
       return;
     }
 
-    if (activeVariant.sizes?.find((s) => s.size === activeSize)?.stock === 0) {
+    if (!canSubmitQuantity) {
       notify({
-        title: "Out of stock",
-        description: "Selected variant and size is out of stock.",
+        title: "Invalid quantity",
+        description: "Choose a whole number within the available stock.",
         variant: "error",
       });
       return;
@@ -362,7 +365,7 @@ export default function BrowseOutfitPage() {
           variantId: activeVariant?._id || "",
           size: activeSize || "",
           color: activeVariant?.color || "",
-          quantity: 1,
+          quantity,
           name: currentOutfit?.name || "",
           category: currentOutfit?.category || "",
           branch: normalizeOutfitBranch(currentOutfit?.branch),
@@ -509,28 +512,15 @@ export default function BrowseOutfitPage() {
   );
 
   const priceBlock = (
-    <dl className="flex flex-col divide-y divide-border border-y border-border sm:flex-row sm:divide-x sm:divide-y-0">
-      {!exchange && currentOutfit?.rentalPrice ? (
-        <div className="min-w-0 flex-1 space-y-1 py-5 sm:px-6 sm:first:pl-0">
-          <dt className="text-base text-muted-foreground">Rental</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-primary">
-            {formatPrice(currentOutfit.rentalPrice)}
-          </dd>
-        </div>
-      ) : null}
-
-      {currentOutfit?.price ? (
-        <div className="min-w-0 flex-1 space-y-1 py-5 sm:px-6 sm:first:pl-0">
-          <dt className="text-base text-muted-foreground">Purchase</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-primary">
-            {formatPrice(currentOutfit.price)}
-          </dd>
-        </div>
-      ) : null}
-    </dl>
+    <ProductPricePanel
+      rental={!exchange && currentOutfit?.rentalPrice ? formatPrice(currentOutfit.rentalPrice) : undefined}
+      purchase={currentOutfit?.price ? formatPrice(currentOutfit.price) : undefined}
+    />
   );
 
-  const exchangeDifference = exchange ? (Math.round(Number(currentOutfit.price) * 100) - Math.round(exchange.originalPrice * 100)) / 100 : 0;
+  const exchangeDifference = exchange
+    ? (Math.round(Number(currentOutfit.price) * 100) - Math.round(exchange.originalPrice * 100)) * quantity / 100
+    : 0;
 
   const colorsBlock = (
     <div className="space-y-3">
@@ -681,7 +671,21 @@ export default function BrowseOutfitPage() {
           <div className="pt-6">{priceBlock}</div>
           <div className="pt-6">{colorsBlock}</div>
           <div className="pt-6">{sizesBlock}</div>
-          <div className="pt-6">{stockBlock}</div>
+          <div className="flex flex-wrap items-start gap-x-8 gap-y-4 pt-6">
+            {stockBlock}
+            <div className="space-y-1">
+              <Label htmlFor="outfit-quantity" className="text-base font-semibold text-primary">
+                Quantity
+              </Label>
+              <QuantityStepper
+                id="outfit-quantity"
+                value={quantity}
+                max={maxQuantity}
+                disabled={loading}
+                onChange={setQuantity}
+              />
+            </div>
+          </div>
         </section>
       </Reveal>
 
@@ -713,10 +717,10 @@ export default function BrowseOutfitPage() {
               className="min-w-0 flex-1 cursor-pointer whitespace-nowrap sm:flex-none sm:px-6"
               size="lg"
               loading={loading}
-              disabled={!canAddToCart}
+              disabled={!canSubmitQuantity}
               onClick={exchange ? handlePick : handleAddToCart}
             >
-              {exchange ? "Pick for exchange" : "Add to Cart"}
+              {exchange ? "Select replacement" : "Add to Cart"}
             </Button>
           </div>
         </div>
@@ -734,7 +738,7 @@ export default function BrowseOutfitPage() {
         />
       )}
 
-      {exchange && <p className="text-base text-muted-foreground">{exchangeDifference === 0 ? "Even exchange. No payment is due." : (exchangeDifference > 0 ? "You pay " : "You receive ") + formatPrice(Math.abs(exchangeDifference)) + " at handover."}</p>}
+      {exchange && canSubmitQuantity && <p className="text-base text-muted-foreground">{exchangeDifference === 0 ? "Even exchange. No payment is due." : (exchangeDifference > 0 ? "You pay " : "You receive ") + formatPrice(Math.abs(exchangeDifference)) + " at handover."}</p>}
       <ReviewsSection reviews={outfitReviews} isLoading={isReviewsLoading} />
 
       {relatedOutfits.length > 0 && (

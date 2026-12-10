@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { activateDialogPrimaryAction } from "./dialog-keyboard"
 import { spring } from "@/components/motion/variants"
 import { XIcon } from "lucide-react"
 
@@ -65,6 +66,7 @@ function DialogContent({
   overlayClassName,
   showCloseButton = true,
   placement = "center",
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   overlayClassName?: string
@@ -77,7 +79,14 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay sidebar={isRight} className={overlayClassName} />
-      <DialogPrimitive.Content asChild {...props}>
+      <DialogPrimitive.Content
+        asChild
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          activateDialogPrimaryAction(event)
+        }}
+        {...props}
+      >
         <motion.div
           data-slot="dialog-content"
           className={cn(

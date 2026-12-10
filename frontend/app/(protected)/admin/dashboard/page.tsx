@@ -119,7 +119,6 @@ export default function AdminDashboardPage() {
         title={
           <AdminPageTitle icon={LayoutDashboard}>Dashboard</AdminPageTitle>
         }
-        description="Revenue, orders, and customer activity at a glance."
       />
       <DateRangeSlicer
         presetId={controls.presetId}

@@ -210,9 +210,9 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
             <PopoverTrigger asChild>
               <Button
                 type="button"
-                variant="default"
+                variant="ghost"
                 size="sm"
-                className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
+                className="h-9 gap-2 border-border bg-transparent"
               >
                 <SlidersHorizontal className="size-3.5" />
                 Filters

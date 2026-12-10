@@ -42,6 +42,11 @@ import {
 const payerName = (user?: PaymentPayer | null) =>
   user ? [user.firstName, user.lastName].filter(Boolean).join(" ") : "";
 
+const exchangeRecordLabels = {
+  "exchange-collection": "Exchange collection",
+  "exchange-return": "Exchange return",
+};
+
 const PAYMENT_STATUS_OPTIONS = [
   {value: "all", label: "All"},
   {value: "pending", label: formatStatusLabel("pending")},
@@ -59,7 +64,7 @@ function SectionHeading({children}: {children: ReactNode}) {
 
 export default function PaymentsPage() {
   const {data: payments = [], isLoading} = useQuery({
-    queryKey: ["payments"],
+    queryKey: ["payments", "records"],
     queryFn: fetchPaymentsService,
   });
   const [statusFilter, setStatusFilter] = useState<PaymentStatus | "all">(
@@ -95,6 +100,8 @@ export default function PaymentsPage() {
         return (
           payment.referenceID.toLowerCase().includes(normalizedSearch) ||
           payment.orderID?.toLowerCase().includes(normalizedSearch) ||
+          payment.orderReferenceID?.toLowerCase().includes(normalizedSearch) ||
+          (payment.kind && exchangeRecordLabels[payment.kind].toLowerCase().includes(normalizedSearch)) ||
           payment.method?.toLowerCase().includes(normalizedSearch) ||
           payment.status.toLowerCase().includes(normalizedSearch) ||
           payerName(payment.user).toLowerCase().includes(normalizedSearch)
@@ -155,7 +162,6 @@ export default function PaymentsPage() {
     <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-muted p-6">
       <AdminPageHeader
         title={<AdminPageTitle icon={WalletCards}>Payments</AdminPageTitle>}
-        description="Collections and pending payouts."
       />
       <DateRangeSlicer
         presetId={dateWindow.presetId}
@@ -207,9 +213,9 @@ export default function PaymentsPage() {
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="default"
+                  variant="ghost"
                   size="sm"
-                  className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
+                  className="h-9 gap-2 border-border bg-transparent"
                 >
                   <SlidersHorizontal className="size-4" />
                   Filters
@@ -278,6 +284,9 @@ export default function PaymentsPage() {
                 >
                   <TableCell className="font-medium whitespace-nowrap text-foreground">
                     {payment.referenceID}
+                    {payment.orderReferenceID && (
+                      <span className="block text-sm font-normal text-muted-foreground">{payment.orderReferenceID}</span>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {payerName(payment.user) || (
@@ -286,14 +295,25 @@ export default function PaymentsPage() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell><PaymentMethodDisplay method={payment.method} /></TableCell>
+                  <TableCell>
+                    {payment.kind ? (
+                      <>
+                        {exchangeRecordLabels[payment.kind]}
+                        {payment.quantity !== undefined && (
+                          <span className="block text-sm text-muted-foreground">
+                            {payment.quantity} {payment.quantity === 1 ? "unit" : "units"}
+                          </span>
+                        )}
+                      </>
+                    ) : <PaymentMethodDisplay method={payment.method} />}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {formatReadableDate(
                       payment.paidAt || payment.createdAt,
                     )}
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={payment.status === "refunded" ? "reversed" : payment.status} />
+                    <StatusBadge status={payment.kind === "exchange-return" ? "returned" : payment.status === "refunded" ? "reversed" : payment.status} />
                   </TableCell>
                   <TableCell className="text-right font-medium text-foreground">
                     {formatCurrency(

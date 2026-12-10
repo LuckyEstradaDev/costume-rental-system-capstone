@@ -173,8 +173,8 @@ export const updatePaymentService = async (data: IPayment) => {
   }
 };
 
-export const getAllPaymentsService = async () => {
-  return await paymentRepo.getAllPayments();
+export const getAllPaymentsService = async (includeExchangeSettlements = false) => {
+  return await paymentRepo.getAllPayments(includeExchangeSettlements);
 };
 
 export const markOrderOrRentPaymentRefundedService = async (id: string) => {

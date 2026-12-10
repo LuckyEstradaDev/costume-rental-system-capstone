@@ -2,6 +2,7 @@
 
 import {ArrowLeft, Minus, Plus, Package, Hash, AlertTriangle} from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
 import {usePackage} from "../hooks/usePackage";
 import {OutfitSizeChartSidebar} from "@/features/user-dashboard/browse-tab/components/OutfitSizeChartSidebar";
 
@@ -20,7 +21,7 @@ export function AmountPickerStep() {
 
   if (!activeOutfit || !selectedVariant || !selectedSize) return null;
 
-  const maxAmount = getMaxAmount();
+  const maxAmount = Math.floor(getMaxAmount());
   const remaining = getOutfitRemaining(activeOutfit._id!);
   const sizeData = selectedVariant.sizes.find((s) => s.size === selectedSize);
   const stock = sizeData?.stock ?? 0;
@@ -89,9 +90,20 @@ export function AmountPickerStep() {
             <Minus className="size-4 text-primary" />
           </button>
           <div className="min-w-[5rem] text-center">
-            <span className="text-[32px] font-bold tabular-nums">
-              {selectedAmount}
-            </span>
+            <Input
+              type="text"
+              inputMode="numeric"
+              aria-label="Quantity"
+              value={selectedAmount || ""}
+              disabled={maxAmount < 1}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (/^[0-9]*$/.test(value)) {
+                  setSelectedAmount(Math.min(Number(value), maxAmount));
+                }
+              }}
+              className="h-10 w-24 text-center text-2xl font-bold tabular-nums md:text-2xl"
+            />
             <p className="text-base text-muted-foreground">
               unit{selectedAmount === 1 ? "" : "s"}
             </p>

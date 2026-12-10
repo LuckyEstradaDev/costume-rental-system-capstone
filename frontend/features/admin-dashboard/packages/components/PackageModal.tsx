@@ -9,12 +9,16 @@ import {
   ChevronDown,
   ChevronUp,
   Building2,
+  CalendarDays,
   ImagePlus,
+  PackageCheck,
   PackagePlus,
+  ShoppingBag,
   Tent,
   Trash2,
   Upload,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
 import {
@@ -27,7 +31,6 @@ import {Dialog} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
-import ComboboxComponent from "@/components/Combobox";
 import type {IOutfit, OutfitBranch} from "../../inventory-tab/types/IOutfit";
 import {getOutfitBranchLabel, OUTFIT_BRANCH_LABELS} from "../../inventory-tab/constants/constants";
 import {OutfitBranchBadge} from "@/features/reusable/OutfitBranchBadge";
@@ -67,15 +70,41 @@ type PackageItemDraft = {
 };
 
 const availabilityOptions = [
-  {value: "rental", label: "For rent"},
-  {value: "purchase", label: "For purchase"},
-  {value: "both", label: "For rent and purchase"},
+  {value: "rental", label: "For rent", icon: CalendarDays},
+  {value: "purchase", label: "For purchase", icon: ShoppingBag},
+  {value: "both", label: "For rent and purchase", icon: PackageCheck},
 ] as const;
 
 const branchCards = [
   {value: "main" as const, label: OUTFIT_BRANCH_LABELS.main, icon: Building2},
   {value: "stadium" as const, label: OUTFIT_BRANCH_LABELS.stadium, icon: Tent},
 ];
+
+function PackageOptionCard({label, icon: Icon, selected, onClick}: {
+  label: string;
+  icon: LucideIcon;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        "flex flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        selected
+          ? "border-primary bg-muted ring-1 ring-primary/40"
+          : "border-border bg-background hover:border-primary/40 hover:bg-muted",
+      )}
+    >
+      <span className="grid size-9 place-items-center rounded-full bg-muted">
+        <Icon aria-hidden="true" className={cn("size-4.5", selected ? "text-primary" : "text-muted-foreground")} />
+      </span>
+      <span className="text-xs font-semibold leading-tight text-foreground">{label}</span>
+    </button>
+  );
+}
 
 const createImageId = (file: File) =>
   `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2)}`;
@@ -506,42 +535,31 @@ export function PackageModal({
                 <div className="space-y-1.5">
                   <Label className="text-sm font-semibold text-foreground">Branch</Label>
                   <div className="grid max-w-lg grid-cols-2 gap-3">
-                    {branchCards.map(({value, label, icon: Icon}) => {
-                      const selected = branch === value;
-                      return (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => changeBranch(value)}
-                          className={cn(
-                            "flex flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                            selected
-                              ? "border-primary bg-muted ring-1 ring-primary/40"
-                              : "border-border bg-background hover:border-primary/40 hover:bg-muted",
-                          )}
-                        >
-                          <span className="grid size-9 place-items-center rounded-full bg-muted">
-                            <Icon className={cn("size-4.5", selected ? "text-primary" : "text-muted-foreground")} />
-                          </span>
-                          <span className="text-xs font-semibold leading-tight text-foreground">{label}</span>
-                        </button>
-                      );
-                    })}
+                    {branchCards.map(({value, label, icon}) => (
+                      <PackageOptionCard
+                        key={value}
+                        label={label}
+                        icon={icon}
+                        selected={branch === value}
+                        onClick={() => changeBranch(value)}
+                      />
+                    ))}
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="package-mode">Package availability</Label>
-                  <ComboboxComponent
-                    id="package-mode"
-                    items={availabilityOptions.map((option) => option.label)}
-                    value={availabilityOptions.find((option) => option.value === mode)?.label ?? ""}
-                    onChange={(label) => {
-                      const selected = availabilityOptions.find((option) => option.label === label);
-                      if (selected) setMode(selected.value);
-                    }}
-                  />
-                </div>
+                <fieldset className="min-w-0">
+                  <legend className="mb-1.5 text-sm font-semibold text-foreground">Package availability</legend>
+                  <div className="grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3">
+                    {availabilityOptions.map(({value, label, icon}) => (
+                      <PackageOptionCard
+                        key={value}
+                        label={label}
+                        icon={icon}
+                        selected={mode === value}
+                        onClick={() => setMode(value)}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
                 <div className="grid grid-cols-2 gap-3 rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5 text-sm">
                   {(mode === "purchase" || mode === "both") && (
                     <div>

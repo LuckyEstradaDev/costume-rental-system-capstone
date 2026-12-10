@@ -28,9 +28,9 @@ export const exchangeRepo = {
     return result.matchedCount === 1;
   },
 
-  async changeStock(outfitId: string, variantId: string, size: string, delta: -1 | 1) {
+  async changeStock(outfitId: string, variantId: string, size: string, delta: number) {
     const variant = new Types.ObjectId(variantId);
-    const sizeFilter = delta === -1 ? {size, stock: {$gte: 1}} : {size};
+    const sizeFilter = delta < 0 ? {size, stock: {$gte: -delta}} : {size};
 
     const result = await OutfitModel.updateOne(
       {

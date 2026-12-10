@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { activateDialogPrimaryAction } from "./dialog-keyboard"
 import { spring } from "@/components/motion/variants"
 
 function AlertDialog({
@@ -56,6 +57,8 @@ function AlertDialogContent({
   className,
   children,
   size = "default",
+  onOpenAutoFocus,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
@@ -65,7 +68,20 @@ function AlertDialogContent({
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
-      <AlertDialogPrimitive.Content asChild {...props}>
+      <AlertDialogPrimitive.Content
+        asChild
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event)
+          if (event.defaultPrevented || !(event.target instanceof HTMLElement)) return
+          event.preventDefault()
+          event.target.focus({ preventScroll: true })
+        }}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          activateDialogPrimaryAction(event)
+        }}
+        {...props}
+      >
         <motion.div
           data-slot="alert-dialog-content"
           data-size={size}

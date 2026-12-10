@@ -2,6 +2,7 @@
 import {createContext, useContext} from "react";
 import type {IOutfit} from "@/features/admin-dashboard/inventory-tab/types/IOutfit";
 import type {PurchaseExchange} from "./components/PurchaseExchanges";
+import type {IOrder} from "../buy/types/IOrder";
 
 type ExchangeOrder = {
   status: string;
@@ -11,21 +12,56 @@ type ExchangeOrder = {
 };
 
 export function countPickedUnits(order: ExchangeOrder, index: number) {
-  return order.exchanges?.filter(entry => entry.itemIndex === index && entry.status !== "declined").length ?? 0;
+  return order.exchanges?.reduce((count, entry) => count +
+    (entry.itemIndex === index && entry.status !== "declined" ? entry.replacement.quantity : 0), 0) ?? 0;
 }
 
 export function canExchangeUnit(order: ExchangeOrder, index: number) {
   const item = order.items[index];
-  return !!item && order.status !== "exchanged" &&
+  return !!item && order.status === "cancelled" &&
     order.payment?.status !== "refunded" && (order.payment?.status === "paid" || !!order.payment?.paidAt) &&
     countPickedUnits(order, index) < item.quantity;
 }
 
-export function exchangePath(orderId: string, index: number) {
-  return `/dashboard/orders/${encodeURIComponent(orderId)}/exchange/${index}`;
+export function exchangePath(orderId: string, index?: number) {
+  const path = `/dashboard/orders/${encodeURIComponent(orderId)}/exchange`;
+  return index === undefined ? path : `${path}/${index}`;
 }
 
-export type ExchangePicker = {orderId: string; itemIndex: number; originalPrice: number; category: string; originalId: string; picked: number; quantity: number};
+export type ExchangePick = {
+  itemIndex: number;
+  outfitId: string;
+  variantId: string;
+  size: string;
+  quantity: number;
+  name: string;
+  color: string;
+};
+
+type ExchangeDraft = {
+  orderId: string;
+  order: IOrder;
+  quantities: Record<number, number>;
+  picks: ExchangePick[];
+  setQuantity: (index: number, quantity: number) => void;
+  addPick: (pick: ExchangePick) => void;
+  removePick: (pick: ExchangePick) => void;
+};
+
+export const ExchangeDraftContext = createContext<ExchangeDraft | null>(null);
+export const useExchangeDraft = () => useContext(ExchangeDraftContext);
+
+export type ExchangePicker = {
+  orderId: string;
+  itemIndex: number;
+  originalPrice: number;
+  category: string;
+  originalId: string;
+  picked: number;
+  quantity: number;
+  pendingReplacements: Pick<ExchangePick, "outfitId" | "variantId" | "size" | "quantity">[];
+  addPick: (pick: ExchangePick) => void;
+};
 export const ExchangeContext = createContext<ExchangePicker | null>(null);
 export const useExchangePicker = () => useContext(ExchangeContext);
 export function matchesExchange(outfit: IOutfit, exchange: ExchangePicker) {

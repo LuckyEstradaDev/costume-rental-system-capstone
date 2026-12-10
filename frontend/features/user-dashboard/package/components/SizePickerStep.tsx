@@ -2,9 +2,9 @@
 
 import {Ruler as EmptyIcon} from "lucide-react";
 import {EmptyState} from "@/components/ui/empty-state";
-import {ArrowLeft, PersonStanding, Ruler} from "lucide-react";
+import {ArrowLeft, Ruler} from "lucide-react";
 import {Skeleton} from "@/components/ui/skeleton";
-import {compareSizes, formatSizeLabel, getSizeIconClass} from "@/lib/size";
+import {compareSizes, formatSizeLabel} from "@/lib/size";
 import {cn} from "@/lib/utils";
 import {usePackage} from "../hooks/usePackage";
 import {useEffect, useMemo, useState} from "react";
@@ -73,14 +73,14 @@ export function SizePickerStep() {
       {sizes.length === 0 ? (
         <EmptyState icon={EmptyIcon} title="No sizes available for this color" className="min-h-0 py-6" />
       ) : (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           {loading ? (
             <>
               {Array.from({length: sizes.length}).map((_, i) => (
                 <Skeleton
                   key={i}
                   aria-hidden
-                  className="size-14 rounded-xl"
+                  className="size-12 rounded-xl"
                 />
               ))}
             </>
@@ -90,24 +90,21 @@ export function SizePickerStep() {
               const sizeLabel = formatSizeLabel(size);
               const isAvailable = sizeOption.stock > 0;
               return (
-                <button
-                  key={`${selectedVariant._id ?? selectedColor}-${size}`}
-                  type="button"
-                  onClick={() => isAvailable && selectSize(size)}
-                  disabled={!isAvailable}
-                  className={cn(
-                    "group flex size-14 flex-col items-center justify-center gap-0.5 rounded-xl border-[3px] border-primary transition-colors",
-                    isAvailable
-                      ? "cursor-pointer bg-background hover:bg-primary hover:text-primary-foreground"
-                      : "cursor-not-allowed bg-muted/50 opacity-50",
-                  )}
-                >
-                  <span className="flex items-center gap-0.5 text-xs font-semibold">
-                    <PersonStanding
-                      className={cn("text-primary", getSizeIconClass(size))}
-                    />
+                <div key={`${selectedVariant._id ?? selectedColor}-${size}`} className="flex flex-col items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => selectSize(size)}
+                    disabled={!isAvailable}
+                    aria-label={`Size ${sizeLabel}, ${isAvailable ? `${sizeOption.stock} in stock` : "sold out"}`}
+                    className={cn(
+                      "size-12 rounded-xl border text-sm font-semibold transition-all duration-200",
+                      isAvailable
+                        ? "cursor-pointer border-primary bg-background text-primary hover:bg-primary-hover hover:text-primary-foreground"
+                        : "cursor-not-allowed border-border bg-muted/50 text-muted-foreground",
+                    )}
+                  >
                     {sizeLabel}
-                  </span>
+                  </button>
                   <span
                     className={cn(
                       "text-center text-[10px] leading-tight",
@@ -120,7 +117,7 @@ export function SizePickerStep() {
                       ? `${sizeOption.stock} in stock`
                       : "Out of stock"}
                   </span>
-                </button>
+                </div>
               );
             })
           )}

@@ -27,7 +27,7 @@ export function CancellationPolicy({reservationOnly = false}: {reservationOnly?:
         {
           icon: CirclePercent,
           title: "Fully paid orders",
-          description: <><strong className="font-semibold text-foreground">Fully paid outfits are non-refundable for a change of mind.</strong> Once your purchase is fully paid, you may request an exchange before pickup, after pickup, or after cancellation. Choose a different in-stock outfit from the same category at any price. At handover, you pay the difference for a higher-priced outfit or receive the difference back in person for a lower-priced outfit. Staff confirm availability at the exchange.</>,
+          description: <><strong className="font-semibold text-foreground">Fully paid outfits are non-refundable for a change of mind.</strong> You may request an exchange after your fully paid purchase is cancelled. Choose a different in-stock outfit from the same category at any price. At handover, you pay the difference for a higher-priced outfit or receive the difference back in person for a lower-priced outfit. Staff confirm availability at the exchange.</>,
         },
       ]}
     />

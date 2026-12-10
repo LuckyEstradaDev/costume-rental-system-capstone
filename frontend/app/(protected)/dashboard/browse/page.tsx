@@ -137,10 +137,13 @@ export default function Dashboard() {
     });
 
     const filteredPackages = packages.filter((packageItem) => {
+      const itemCount = packageItem.items?.length ?? 0;
+      if (itemCount === 0) return false;
+
       const searchableText = [
         packageItem.name,
         "package",
-        `${packageItem.items?.length ?? 0} outfits`,
+        `${itemCount} outfits`,
       ]
         .join(" ")
         .toLowerCase();

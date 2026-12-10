@@ -51,7 +51,6 @@ export default function AdminOrdersPage() {
       {/* Page Header */}
       <AdminPageHeader
         title={<AdminPageTitle icon={PackageCheck}>Orders</AdminPageTitle>}
-        description="Every rental and purchase across the shop."
       />
       <DateRangeSlicer
         presetId={dateWindow.presetId}

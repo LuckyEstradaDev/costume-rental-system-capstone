@@ -13,6 +13,9 @@ export type PaymentItem = {
   _id: string;
   referenceID: string;
   orderID?: string;
+  orderReferenceID?: string;
+  kind?: "exchange-collection" | "exchange-return";
+  quantity?: number;
   method?: string;
   status: PaymentStatus;
   totalAmount?: number;
@@ -27,6 +30,7 @@ export type PaymentItem = {
 export const fetchPaymentsService = async (): Promise<PaymentItem[]> => {
   const {data} = await api.get<{message: string; data: PaymentItem[]}>(
     "/api/payment/",
+    {params: {includeExchangeSettlements: true}},
   );
   return data.data || [];
 };

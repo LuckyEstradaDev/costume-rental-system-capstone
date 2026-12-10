@@ -65,7 +65,7 @@ export class PaymentRepository {
     }
   }
 
-  async getAllPayments() {
+  async getAllPayments(includeExchangeSettlements = false) {
     const payments = await PaymentModel.find().sort({paidAt: -1}).lean();
 
     // A payment stores no payer. Its `orderID` points at either an order or a
@@ -74,8 +74,13 @@ export class PaymentRepository {
     const transactionIds = payments.map((payment) => payment.orderID).filter((id): id is Types.ObjectId => Boolean(id));
 
     const [orders, rents] = await Promise.all([
-      OrderModel.find({_id: {$in: transactionIds}})
-        .select("userID")
+      OrderModel.find(includeExchangeSettlements
+        ? {$or: [
+          {_id: {$in: transactionIds}},
+          {exchanges: {$elemMatch: {status: "exchanged", settlementCents: {$exists: true, $ne: 0}}}},
+        ]}
+        : {_id: {$in: transactionIds}})
+        .select(includeExchangeSettlements ? "userID referenceID exchanges" : "userID")
         .lean(),
       RentModel.find({_id: {$in: transactionIds}})
         .select("userID")
@@ -96,7 +101,7 @@ export class PaymentRepository {
 
     const usersById = new Map(users.map((user) => [user._id.toString(), user]));
 
-    return payments.map((payment) => {
+    const paymentRecords = payments.map((payment) => {
       const userId = payment.orderID ? userIdByTransaction.get(payment.orderID.toString()) : undefined;
 
       return {
@@ -104,6 +109,55 @@ export class PaymentRepository {
         user: userId ? (usersById.get(userId.toString()) ?? null) : null,
       };
     });
+
+    if (!includeExchangeSettlements) return paymentRecords;
+
+    const exchangeRecords = orders.flatMap((order) => {
+      const groups = new Map<string, {referenceID: string; cents: number; quantity: number; reviewedAt: Date}>();
+      for (const entry of order.exchanges ?? []) {
+        const {settlementCents, reviewedAt, replacement} = entry;
+        if (entry.status !== "exchanged" || !reviewedAt || typeof settlementCents !== "number" ||
+            !Number.isSafeInteger(settlementCents) || settlementCents === 0) continue;
+
+        const key = entry.referenceID ?? JSON.stringify([
+          exchangeItemKey(entry.itemIndex, replacement), reviewedAt.getTime(), Math.sign(settlementCents),
+        ]);
+        const group = groups.get(key);
+        if (group) {
+          group.cents += settlementCents;
+          group.quantity += replacement.quantity;
+        } else {
+          groups.set(key, {
+            referenceID: entry.referenceID ?? exchangeReference(String(entry._id)),
+            cents: settlementCents,
+            quantity: replacement.quantity,
+            reviewedAt,
+          });
+        }
+      }
+
+      return [...groups.values()].map(({referenceID, cents, quantity, reviewedAt}) => {
+        const returned = cents < 0;
+        return {
+          _id: referenceID,
+          referenceID,
+          orderID: order._id,
+          orderReferenceID: order.referenceID,
+          kind: returned ? "exchange-return" : "exchange-collection",
+          status: returned ? "refunded" : "paid",
+          totalAmount: cents / 100,
+          quantity,
+          createdAt: reviewedAt,
+          ...(returned ? {refundedAt: reviewedAt} : {paidAt: reviewedAt}),
+          user: usersById.get(order.userID.toString()) ?? null,
+        };
+      });
+    });
+
+    return [...paymentRecords, ...exchangeRecords].sort((left, right) =>
+      ((right.paidAt ?? right.createdAt)?.getTime() ?? 0) -
+      ((left.paidAt ?? left.createdAt)?.getTime() ?? 0),
+    );
   }
 
   async markOrderOrRentPaymentRefunded(
@@ -130,3 +184,4 @@ export class PaymentRepository {
     );
   }
 }
+import {exchangeItemKey, exchangeReference} from "../utils/exchangeReference.js";

@@ -288,9 +288,6 @@ export default function Testimonial() {
 
             {!hasReviews && (
               <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-lg font-semibold text-white">
-                  Reviews will appear here after your first rental.
-                </p>
                 <Button asChild size="lg" className="h-11 gap-2 px-6 text-sm">
                   <Link href="/dashboard/browse">
                     Browse outfits

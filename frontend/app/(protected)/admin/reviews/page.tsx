@@ -173,7 +173,6 @@ export default function AdminReviewsPage() {
         title={
           <AdminPageTitle icon={MessageSquare}>Outfit reviews</AdminPageTitle>
         }
-        description="What customers are saying about each outfit."
       />
       <DateRangeSlicer
         presetId={dateWindow.presetId}
@@ -241,9 +240,9 @@ export default function AdminReviewsPage() {
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="default"
+                  variant="ghost"
                   size="sm"
-                  className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
+                  className="h-9 gap-2 border-border bg-transparent"
                 >
                   <SlidersHorizontal className="size-4" />
                   Filters

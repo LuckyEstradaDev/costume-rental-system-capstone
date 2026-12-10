@@ -183,7 +183,6 @@ function OrderDetailsSkeleton() {
     <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-muted p-6">
       <AdminPageHeader
         title={<AdminPageTitle icon={Package}>Order details</AdminPageTitle>}
-        description="Status, payment, and rental progress for one order."
       />
 
       <div className="flex flex-col items-start gap-3">
@@ -396,7 +395,7 @@ export default function AdminOrderDetailsPage() {
     }
 
     if (order.payment?.method === "cash") {
-      setCashAmount("");
+      setCashAmount(String(amountDue));
       setCashError("");
       setIsCashDialogOpen(true);
       return;
@@ -411,14 +410,6 @@ export default function AdminOrderDetailsPage() {
     }
 
     const cash = Number(cashAmount);
-    const reservation = order.payment?.reservation;
-    const reservationAmount = Number(
-      reservation?.amount ?? calculateReservationAmount(order.totalAmount),
-    );
-    const amountDue =
-      reservation?.status === "paid"
-        ? getRemainingBalance(order.totalAmount, reservationAmount)
-        : order.totalAmount;
 
     if (!Number.isFinite(cash) || cash < amountDue) {
       setCashError("Cash must be at least the remaining balance.");

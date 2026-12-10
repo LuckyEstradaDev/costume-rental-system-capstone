@@ -3,7 +3,6 @@ import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {isAxiosError} from "axios";
 import {AlertDialogComponent} from "@/components/AlertDialog";
 import {Button} from "@/components/ui/button";
-import {Checkbox} from "@/components/ui/checkbox";
 import {Input} from "@/components/ui/input";
 import {api} from "@/lib/axios";
 import {formatCurrency, formatReadableDateTime} from "@/lib/formatters";
@@ -15,7 +14,7 @@ import {getSafeOrderImageSrc} from "../utils/image";
 import type {Snapshot} from "../../cart/types/ISnapshot";
 
 type ExchangeDecision =
-  | {decision: "complete"; restock: boolean; settlementCents: number}
+  | {decision: "complete"; settlementCents: number}
   | {decision: "decline"; reason: string};
 
 export interface PurchaseExchange {
@@ -40,33 +39,46 @@ export function PurchaseExchanges({order, staff = false}: Props) {
   const client = useQueryClient();
   const exchanges = order.exchanges ?? [];
   const mutation = useMutation({
-    mutationFn: async ({id, body}: {id: string; body: ExchangeDecision}) => {
+    mutationFn: async ({ids, body}: {ids: string[]; body: ExchangeDecision}) => {
       const path = `/api/users/orders/details/${order.referenceID}/exchanges`;
-      await api.patch(`${path}/${id}`, body);
+      await api.patch(`${path}/${ids[0]}`, {...body, exchangeIds: ids});
     },
     onSuccess: async () => {
-      await Promise.all(["user-order", "user-orders", "admin-order", "admin-orders", "dashboard-orders", "outfits", "outfit-stats"]
+      await Promise.all(["user-order", "user-orders", "admin-order", "admin-orders", "dashboard-orders", "outfits", "outfit-stats", "payments"]
         .map(key => client.invalidateQueries({queryKey: [key]})));
     },
     onError: () => client.invalidateQueries({queryKey: ["outfits"]}),
   });
   if (!exchanges.length) return null;
+  const grouped = new Map<string, PurchaseExchange[]>();
+  for (const entry of exchanges) {
+    const {outfitId, variantId, size, price} = entry.replacement;
+    const key = JSON.stringify([entry.itemIndex, outfitId, variantId, size, price, entry.status, entry.reason]);
+    const group = grouped.get(key);
+    if (group) group.push(entry);
+    else grouped.set(key, [entry]);
+  }
   return <section className="min-w-0 space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
     <h2 className="text-xl font-semibold text-primary md:text-2xl">Outfit exchanges</h2>
-    {exchanges.map(entry => {
+    {[...grouped.entries()].map(([key, entries]) => {
+      const entry = entries[0];
       const original = order.items[entry.itemIndex];
-      const target = entry.replacement;
+      const quantity = entries.reduce((total, exchange) => total + exchange.replacement.quantity, 0);
+      const target = {...entry.replacement, quantity};
       const picked = countPickedUnits(order, entry.itemIndex);
       const difference = entry.status === "requested" && original
-        ? Math.round(target.price * 100) - Math.round(original.price * 100)
-        : entry.settlementCents;
+        ? (Math.round(target.price * 100) - Math.round(original.price * 100)) * quantity
+        : entries.some((exchange) => exchange.settlementCents !== undefined)
+          ? entries.reduce((total, exchange) => total + (exchange.settlementCents ?? 0), 0)
+          : undefined;
       const amount = formatCurrency(Math.abs(difference ?? 0) / 100);
-      return <section key={entry._id} className="space-y-2">
+      return <section key={key} className="space-y-2">
         <div className="grid items-center gap-4 py-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-6">
           <ExchangeOutfit label="Original outfit" item={original} />
           <ArrowRight aria-label="Exchanges to" className="ml-10 size-6 rotate-90 text-primary md:ml-0 md:rotate-0" />
           <ExchangeOutfit label="Replacement outfit" item={target} />
         </div>
+        <p className="text-base text-foreground">Quantity: {quantity}</p>
         {original && original.quantity > 1 && (
           <p className="text-base text-foreground">
             Replacements selected for {picked} of {original.quantity} outfits.
@@ -79,7 +91,7 @@ export function PurchaseExchanges({order, staff = false}: Props) {
           : (difference > 0 ? "Collected: " : "Returned to customer: ") + amount}</p>}
         {entry.status === "requested" && original && difference !== undefined && difference !== 0 && (
           <p className="text-muted-foreground">
-            The original outfit cost {formatCurrency(original.price)} and the replacement costs {formatCurrency(target.price)}.
+            The original outfit cost {formatCurrency(original.price)} per unit and the replacement costs {formatCurrency(target.price)} per unit.
             {" "}{difference > 0 ? "The customer pays the difference." : "The customer gets the difference back."}
           </p>
         )}
@@ -90,7 +102,7 @@ export function PurchaseExchanges({order, staff = false}: Props) {
             amount={amount}
             busy={mutation.isPending}
             submit={async (body) => {
-              await mutation.mutateAsync({id: entry._id, body});
+              await mutation.mutateAsync({ids: entries.map(({_id}) => _id), body});
             }}
           />
         )}
@@ -112,12 +124,10 @@ function ExchangeReviewActions({
   busy: boolean;
   submit: (decision: ExchangeDecision) => Promise<void>;
 }) {
-  const restockId = useId();
   const reasonId = useId();
-  const [restock, setRestock] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
-  const canConfirm = orderStatus === "received" || orderStatus === "cancelled";
+  const canConfirm = orderStatus === "cancelled";
   const settlementLabel = difference
     ? (difference > 0 ? "I collected " : "I returned ") + amount + " in person."
     : undefined;
@@ -138,12 +148,6 @@ function ExchangeReviewActions({
 
   return (
     <div className="space-y-2">
-      {orderStatus === "received" && (
-        <div className="flex items-center gap-2">
-          <Checkbox id={restockId} checked={restock} disabled={busy} onCheckedChange={(checked) => setRestock(checked === true)} />
-          <label htmlFor={restockId}>Return the original outfit to sellable stock</label>
-        </div>
-      )}
       <div className="flex flex-wrap gap-2">
         <AlertDialogComponent
           title="Confirm exchange handover?"
@@ -154,7 +158,6 @@ function ExchangeReviewActions({
           content={errorMessage}
           action={() => submitDecision({
             decision: "complete",
-            restock: orderStatus === "received" && restock,
             settlementCents: difference ?? 0,
           })}
         >
@@ -177,7 +180,7 @@ function ExchangeReviewActions({
           <Button type="button" variant="outline" disabled={busy} onClick={() => setError("")}>Decline</Button>
         </AlertDialogComponent>
       </div>
-      {!canConfirm && <p>Record pickup before confirming the exchange.</p>}
+      {!canConfirm && <p>The order must be cancelled before confirming the exchange.</p>}
     </div>
   );
 }

@@ -4,9 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import type React from "react";
 import {useEffect, useState} from "react";
-import {CalendarClock, CreditCard, Minus, Plus} from "lucide-react";
+import {CalendarClock, CreditCard} from "lucide-react";
 import {CartRemoveButton} from "./CartRemoveButton";
-import {Button} from "@/components/ui/button";
+import {QuantityStepper} from "@/components/ui/quantity-stepper";
 import {AlertDialogComponent} from "@/components/AlertDialog";
 import {fetchOutfitById} from "@/features/admin-dashboard/inventory-tab/services/outfitService";
 import type {IOutfit} from "@/features/admin-dashboard/inventory-tab/types/IOutfit";
@@ -24,7 +24,8 @@ type CartItemProps = {
   item: ICartItem["items"][number];
   checked: boolean;
   checkoutMode: CheckoutMode;
-  onQuantityChange: (item: ICartItem["items"][number], change: number) => void;
+  maxQuantity: number;
+  onQuantityChange: (item: ICartItem["items"][number], quantity: number) => void;
   onCheckedChange: (checked: boolean) => void;
 };
 
@@ -32,6 +33,7 @@ export function CartItem({
   item,
   checked,
   checkoutMode,
+  maxQuantity,
   onQuantityChange,
   onCheckedChange,
 }: CartItemProps) {
@@ -168,27 +170,12 @@ export function CartItem({
       </div>
 
       <div className="col-span-2 col-start-2 flex shrink-0 items-center justify-end gap-2">
-        <div className="flex items-center gap-1 rounded-md border border-input p-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="size-7 rounded-md p-0 hover:bg-muted"
-            onClick={() => onQuantityChange(item, -1)}
-          >
-            <Minus className="size-3.5" />
-          </Button>
-          <span className="w-7 text-center text-base font-semibold">
-            {item.quantity || 1}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="size-7 rounded-md p-0 hover:bg-muted"
-            onClick={() => onQuantityChange(item, 1)}
-          >
-            <Plus className="size-3.5" />
-          </Button>
-        </div>
+        <QuantityStepper
+          value={item.quantity || 1}
+          max={maxQuantity || undefined}
+          disabled={maxQuantity === 0}
+          onChange={(quantity) => onQuantityChange(item, quantity)}
+        />
         <AlertDialogComponent
           action={handleRemoveItem}
           isLoading={isDeleting}

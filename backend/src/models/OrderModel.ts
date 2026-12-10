@@ -24,6 +24,7 @@ const orderSchema = new mongoose.Schema(
 
     items: [snapshotSchema],
     exchanges: [{
+      referenceID: String,
       itemIndex: {type: Number, required: true},
       replacement: {type: snapshotSchema, required: true},
       status: {type: String, enum: ["requested", "exchanged", "declined"], default: "requested"},
@@ -62,6 +63,7 @@ const orderSchema = new mongoose.Schema(
     cancelledAt: {
       type: Date,
     },
+    exchangeOriginalStockHeld: Boolean,
 
     cancelledFrom: {
       type: String,

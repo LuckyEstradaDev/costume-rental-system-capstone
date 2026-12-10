@@ -17,7 +17,8 @@ type CartListProps = {
   selectedKeys: string[];
   packageKeys: string[];
   checkoutMode: CheckoutMode;
-  onQuantityChange: (item: Snapshot, change: number) => void;
+  getMaxQuantity: (item: Snapshot) => number;
+  onQuantityChange: (item: Snapshot, quantity: number) => void;
   onToggleItem: (item: Snapshot, index: number, checked: boolean) => void;
   onTogglePackage: (packageId: string, checked: boolean) => void;
 };
@@ -28,6 +29,7 @@ export function CartList({
   selectedKeys,
   packageKeys,
   checkoutMode,
+  getMaxQuantity,
   onQuantityChange,
   onToggleItem,
   onTogglePackage,
@@ -86,6 +88,7 @@ export function CartList({
             >
               <CartItem
                 onQuantityChange={onQuantityChange}
+                maxQuantity={getMaxQuantity(item)}
                 item={item}
                 checked={selectedKeys.includes(itemKey)}
                 checkoutMode={checkoutMode}

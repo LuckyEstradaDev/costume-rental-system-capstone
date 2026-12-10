@@ -215,18 +215,25 @@ export const updateOrderOrRentStatusService = async (
       );
     }
 
+    const stockWasDeducted = order.status === "received" || Boolean(payment?.reservation?.stockDeducted);
+    const keepStockForExchange = stockWasDeducted && payment?.status !== "refunded" &&
+      (payment?.status === "paid" || Boolean(payment?.paidAt));
     const updateData: {
       status: OrderStatus;
       readyAt?: Date;
       receivedAt?: Date;
       cancelledAt?: Date;
       cancelledFrom?: OrderStatus;
+      exchangeOriginalStockHeld?: boolean;
     } = {
       status,
       ...(status === "ready" ? {readyAt: new Date()} : {}),
       ...(status === "received" ? {receivedAt: new Date()} : {}),
       ...(status === "cancelled"
         ? {cancelledAt: new Date(), cancelledFrom: order.status}
+        : {}),
+      ...(status === "cancelled" && order.status !== "cancelled"
+        ? {exchangeOriginalStockHeld: keepStockForExchange}
         : {}),
     };
 
@@ -245,7 +252,7 @@ export const updateOrderOrRentStatusService = async (
         );
       }
 
-      if (order.status === "received" || payment?.reservation?.stockDeducted) {
+      if (order.status !== "cancelled" && stockWasDeducted && !keepStockForExchange) {
         await outfitRepo.restoreStockFromItems(order.items);
       }
 
