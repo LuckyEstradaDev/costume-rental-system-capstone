@@ -15,8 +15,7 @@ import {
   ChartData,
 } from "chart.js";
 import type {ScriptableContext} from "chart.js";
-import type {IOrder} from "@/features/user-dashboard/buy/types/IOrder";
-import type {IRent} from "@/features/user-dashboard/rent/types/IRent";
+import type {DashboardOrder, DashboardRent} from "../services/services";
 import {
   AXIS_TICK_COLOR,
   CHART_COLORS,
@@ -113,7 +112,7 @@ const toChartData = (
 };
 
 interface OutfitBarChartProps {
-  transactions: Array<IOrder | IRent>;
+  transactions: Array<DashboardOrder | DashboardRent>;
   label: string;
   color: string;
   emptyLabel: string;
@@ -142,7 +141,7 @@ function OutfitBarChart({
 export function MostRentedOutfitChart({
   rents,
 }: {
-  rents: IRent[];
+  rents: DashboardRent[];
 }) {
   const completed = useMemo(
     () => rents.filter((rent) => rent.status === "returned"),
@@ -159,7 +158,7 @@ export function MostRentedOutfitChart({
   );
 }
 
-export function MostBoughtOutfitChart({orders}: {orders: IOrder[]}) {
+export function MostBoughtOutfitChart({orders}: {orders: DashboardOrder[]}) {
   return (
     <OutfitBarChart
       transactions={orders}

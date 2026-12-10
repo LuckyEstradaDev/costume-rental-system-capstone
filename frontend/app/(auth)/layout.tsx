@@ -18,7 +18,7 @@ export default function AuthLayout({
       return;
     }
 
-    if (user?.role === "admin") {
+    if (user?.role === "admin" || user?.role === "owner") {
       router.replace("/admin/dashboard");
     } else if (user?.role === "staff") {
       router.replace("/admin/orders");

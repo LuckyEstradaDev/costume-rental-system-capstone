@@ -272,6 +272,15 @@ export function OutfitModal() {
   };
 
   const handleSubmit = async () => {
+    if (!outfitFormData.imageURL) {
+      notify({
+        title: "Picture required",
+        description: "Upload a picture before adding the outfit.",
+        variant: "error",
+      });
+      return;
+    }
+
     if (submittingRef.current) return;
     submittingRef.current = true;
     setIsSubmitting(true);

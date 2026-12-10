@@ -2,13 +2,15 @@
 
 import {useCallback, useMemo, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import type {IOrder} from "@/features/user-dashboard/buy/types/IOrder";
-import type {IRent} from "@/features/user-dashboard/rent/types/IRent";
+import {useAuth} from "@/features/auth/hooks/useAuth";
 import {
   getAllActiveRentsService,
   getAllOrdersService,
   getAllPaymentsService,
   getUserCountService,
+  getOwnerDashboardService,
+  type DashboardOrder,
+  type DashboardRent,
   type PaymentItem,
 } from "../services/services";
 import {
@@ -81,39 +83,52 @@ const initialControls = (): DashboardControls => {
 export function useDashboardFilters() {
   const [controls, setControls] = useState<DashboardControls>(initialControls);
 
+  const {user} = useAuth();
+  const isOwner = user?.role === "owner";
+  const ownerQuery = useQuery({
+    queryKey: ["owner-dashboard", user?._id],
+    queryFn: getOwnerDashboardService,
+    enabled: isOwner,
+  });
+
   // --- queries ------------------------------------------------------------
   const rentsQuery = useQuery({
     queryKey: ["dashboard-rents"],
     queryFn: getAllActiveRentsService,
+    enabled: user?.role === "admin",
   });
   const ordersQuery = useQuery({
     queryKey: ["dashboard-orders"],
     queryFn: getAllOrdersService,
+    enabled: user?.role === "admin",
   });
   const usersQuery = useQuery({
     queryKey: ["dashboard-users"],
     queryFn: getUserCountService,
+    enabled: user?.role === "admin",
   });
   const paymentsQuery = useQuery({
     queryKey: ["payments"],
     queryFn: getAllPaymentsService,
+    enabled: user?.role === "admin",
   });
 
   // Stable empty identities, otherwise `?? []` hands every memo a brand new
   // array on each render and nothing downstream can cache.
-  const EMPTY_ORDERS = useMemo<IOrder[]>(() => [], []);
-  const EMPTY_RENTS = useMemo<IRent[]>(() => [], []);
+  const EMPTY_ORDERS = useMemo<DashboardOrder[]>(() => [], []);
+  const EMPTY_RENTS = useMemo<DashboardRent[]>(() => [], []);
   const EMPTY_PAYMENTS = useMemo<PaymentItem[]>(() => [], []);
   const EMPTY_AGGREGATE = useMemo<{date: string; count: number}[]>(() => [], []);
 
-  const rents = rentsQuery.data?.allRents ?? EMPTY_RENTS;
-  const orders = ordersQuery.data?.allOrders ?? EMPTY_ORDERS;
-  const payments = paymentsQuery.data ?? EMPTY_PAYMENTS;
+  const rents = (isOwner ? ownerQuery.data?.rents : rentsQuery.data?.allRents) ?? EMPTY_RENTS;
+  const orders = (isOwner ? ownerQuery.data?.orders : ordersQuery.data?.allOrders) ?? EMPTY_ORDERS;
+  const payments = (isOwner ? ownerQuery.data?.payments : paymentsQuery.data) ?? EMPTY_PAYMENTS;
   const events = useMemo(() => revenueEvents(payments, orders), [payments, orders]);
-  const userAggregate = usersQuery.data?.data.aggregate ?? EMPTY_AGGREGATE;
-  const totalCustomers = usersQuery.data?.data.count ?? 0;
+  const userCounts = isOwner ? ownerQuery.data?.users : usersQuery.data?.data;
+  const userAggregate = userCounts?.aggregate ?? EMPTY_AGGREGATE;
+  const totalCustomers = userCounts?.count ?? 0;
 
-  const isLoading =
+  const isLoading = isOwner ? ownerQuery.isLoading :
     rentsQuery.isLoading ||
     ordersQuery.isLoading ||
     usersQuery.isLoading ||

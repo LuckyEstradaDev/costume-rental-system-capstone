@@ -1,0 +1,69 @@
+# AR Virtual Try-On — Developer Guide
+
+Morena's AR feature uses the customer's camera to place a 3D gown or barong over their live image. It also estimates how a selected size may fit. The moving preview and the fit result are two parts of the same feature. The preview follows the user's current pose. The result compares one accepted body measurement snapshot with the shop's measurements for the selected size.
+
+## 1. Try it as a customer
+
+1. Run the frontend and backend using the project setup. Open the site on localhost or HTTPS so the browser can ask for camera access.
+2. Open an outfit with a working 3D model and at least one size with a positive shoulder or waist measurement. Choose the color variant you want to try.
+3. Open virtual try-on and allow camera access. Frame your shoulders, arms, and hips in good light.
+4. If prompted, calibrate with a standard landscape ID-sized card. Hold its long edge flat against your chest and line it up with the guide. Keep still during the countdown and sampling.
+5. Select **Measure body**. Enter your tape-measured waist circumference in inches if you want a waist result. Review the captured measurements and choose **Start try-on**.
+6. Move your arms and turn slightly to see the overlay follow you. Change the size to update the fit result, or retake the measurement if your first capture was poor.
+
+## 2. How an outfit gets AR support
+
+| Step | What the system does |
+| --- | --- |
+| Staff prepares an outfit | In the inventory editor, staff adds a 3D model and enters the actual garment measurements for each variant and size in inches. Add shoulder and waist, plus sleeve length and outfit length where applicable. |
+| Backend stores the model URL | The editor sends the GLB file as the multipart field named `model` to `POST /api/cloudinary/upload-model`. The backend uploads the file to Cloudinary as a raw asset, returns its URL, and the outfit is saved with that URL in `modelURL`. |
+| Product page checks eligibility | `getOutfitArFit()` reads the model URL and the selected variant. It includes sizes with a positive shoulder or waist measurement. With no selected variant, it scans the outfit's variants. The page only opens AR when it has a model URL and eligible sizes. |
+| Product page opens AR | The page passes `modelUrl`, `sizes`, `sizeMeasurements`, `category`, and the signed-in account ID when available. |
+
+Start with an existing Barong GLB under [artifacts/AR](../artifacts/AR/) when checking a new Blender export. Export a `.glb` at its real garment size, using one Blender unit per metre. Export the armature with the mesh for moving sleeves. The loader recognizes names such as `arm.l`, `forearm.l`, and their right-side equivalents after normalizing punctuation and case. A model without a compatible rig can load as a static overlay. A size change compares measurements against the selected size while the preview continues to use the uploaded model.
+
+## 3. What happens while AR is running
+
+1. **Set up the preview.** The product page mounts `ARRoot`. It displays the mirrored webcam, the canvas for the garment, calibration controls, and fit results. The model loader fetches the GLB and prepares the mesh and its bones.
+2. **Find body points.** MediaPipe Pose Landmarker looks for *landmarks*, meaning body points such as shoulders, elbows, wrists, and hips. It uses the model at `frontend/public/models/pose_landmarker_full.task` and loads matching WebAssembly files from a CDN. Pose detection tries GPU first, with CPU as a fallback.
+3. **Place the garment.** The tracker maps the mirrored camera image to the Three.js scene. It accounts for empty space around the video when the whole camera image is fitted inside the preview. It uses the shoulders to place the garment, the torso to estimate turning and tilt, and the arms to guide compatible sleeve bones.
+4. **Keep movement smooth.** The tracker updates a shared object called the *runtime* with the garment's desired position and rotation. Pose detection runs up to about 30 times per second. Three.js runs a separate drawing loop that gradually moves the garment toward those targets. React state is used for controls and messages.
+5. **Measure and compare.** Calibration uses the known 85.6 mm card width to correct the camera-based scale. Body capture samples steady frames and produces shoulder, torso, and sleeve estimates. After the customer accepts the capture, the fit calculator compares it with the selected size's garment measurements in inches.
+6. **Close the session.** The AR screen unmounts. The webcam component releases the camera, the pose hook cancels detection and closes MediaPipe, and the renderer disposes of its WebGL renderer.
+
+### How to read the fit result
+
+- A comparison can show a fit, a warning, or unavailable data. The general measurement tolerance is 2 inches. Waist has its own fit rules in `bodyFit.ts`.
+- Long-cut categories such as gowns, dresses, and Filipiniana show shoulder and waist results. Other categories can also show sleeve and outfit length results.
+- The optional waist value comes from the customer's tape measurement. An empty waist field leaves waist fit unknown. The camera estimate depends on visibility, calibration, and pose. Use a tape measurement when accurate sizing matters.
+- Calibration can be saved in the browser for a known signed-in account and camera. The camera frames and live fit calculations stay in the browser. The browser fetches the pose assets and the uploaded garment model. Choose **Reset** before fitting a different person on the same account and camera.
+
+## 4. Where to make changes
+
+Most AR code is under [frontend/features/user-dashboard/AR](../frontend/features/user-dashboard/AR/).
+
+| If you want to change… | Start here |
+| --- | --- |
+| Which outfits or variants can open AR | [outfitAr.ts](../frontend/features/user-dashboard/browse-tab/utils/outfitAr.ts) |
+| Preview layout, capture controls, and size selection | `ARRoot.tsx`, `components/WebCam.tsx`, `components/MeasurementCapture.tsx`, `components/Hud.tsx` |
+| How the webcam pose updates the garment | `hooks/useARTracking.ts`, `hooks/usePoseTracking.ts`, `lib/overlayTargets.ts`, `lib/objectFit.ts` |
+| How the model loads and its sleeves move | `hooks/useGarmentModel.ts`, `lib/modelRig.ts`, `lib/poseMath.ts`, `hooks/useRenderer.ts` |
+| Card calibration and body measurement | `hooks/useCalibration.ts`, `lib/calibration.ts`, `lib/measurementCapture.ts`, `lib/fitFeedback.ts` |
+| Size selection and fit rules | `lib/bodyFit.ts` |
+| Tracking speed, visibility thresholds, and alignment debugging | `config.ts`. Set `SHOW_ALIGNMENT_DEBUG` for a local alignment check. |
+| How models are uploaded | [modelUploadService.ts](../frontend/services/modelUploadService.ts), [ImageRoutes.ts](../backend/src/routes/ImageRoutes.ts), [ImageController.ts](../backend/src/controllers/ImageController.ts) |
+
+Read `index.tsx` and `ARRoot.tsx` first. Follow `useARTracking.ts` into the three tracking, model, and renderer hooks. Open `runtime.ts` and `types.ts` if you need to see what the hooks share.
+
+## 5. Quick troubleshooting
+
+| Symptom | First thing to check |
+| --- | --- |
+| Try-on button is missing | Confirm the outfit has a model URL and the selected color has at least one size with a shoulder or waist measurement above zero. |
+| Camera never starts | Check browser permission and use localhost or HTTPS. Close any app that's using the camera. |
+| Camera works but pose never starts | In the Network panel, check the pose model and CDN WebAssembly requests. Look for `[pose]` messages in the console. |
+| Garment is invisible or sleeves stay still | Check that the GLB opens and the URL loads in the browser. Inspect the armature and bone names. |
+| Garment slides away from the image after resizing | Check mirrored coordinates, video letterboxing, and the canvas sizing before adjusting garment offsets. |
+| Fit says no data or seems inaccurate | Check that garment measurements use inches. Retake calibration and capture in good light. Enter a tape measurement for waist results. |
+
+Before handing over an AR change, try a gown and a barong. Check camera denial, calibration, capture and retake, a size change, rotation and arm motion, and closing the preview. If alignment changed, also try a narrow mobile view and a resized desktop window. The existing `lib/measurements.test.ts` covers measurement and fit logic. The browser checks exercise the camera and 3D preview.

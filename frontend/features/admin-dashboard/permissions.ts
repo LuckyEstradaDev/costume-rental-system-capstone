@@ -9,6 +9,10 @@ export function canAccessAdminPath(role: string | undefined, pathname: string) {
     return true;
   }
 
+  if (role === "owner") {
+    return pathname === "/admin/dashboard" || pathname === "/admin/reviews";
+  }
+
   if (role !== "staff") {
     return false;
   }

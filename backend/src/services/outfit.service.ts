@@ -1,9 +1,14 @@
 import type {IOutfit} from "../interfaces/IOutfit.js";
 import {OutfitRepository} from "../repositories/OutfitRepository.js";
+import {HTTPError} from "../utils/HttpError.js";
 
 const outfitRepo = new OutfitRepository();
 
 export const createOutfitService = async (data: IOutfit) => {
+  if (typeof data?.imageURL !== "string" || !data.imageURL.trim()) {
+    throw new HTTPError("An outfit picture is required.", 400);
+  }
+
   return outfitRepo.createOutfit(data);
 };
 

@@ -25,7 +25,7 @@ export interface IUserInterface {
   phoneNumber: string;
   dateOfBirth?: string | Date;
   age?: number;
-  role: "user" | "admin" | "staff";
+  role: "user" | "admin" | "staff" | "owner";
   address?: IUserAddressInterface | null;
   notifications?: INotification[];
 }

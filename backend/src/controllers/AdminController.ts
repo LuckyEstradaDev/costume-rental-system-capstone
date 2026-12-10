@@ -1,7 +1,15 @@
 import {updateProfileService} from "../services/auth.service.js";
 import type {Request, Response} from "express";
-import {getAdminService, getUserCount, getCustomerAccount, getCustomerAccounts, setAccountStatus, isStaffAccount} from "../services/admin.service.js";
+import {getOwnerDashboard, getAdminService, getUserCount, getCustomerAccount, getCustomerAccounts, setAccountStatus, isStaffAccount} from "../services/admin.service.js";
 import {sendErrorResponse} from "../utils/sendErrorResponse.js";
+
+export const getOwnerDashboardController = async (_req: Request, res: Response) => {
+  try {
+    return res.json(await getOwnerDashboard());
+  } catch (error) {
+    return sendErrorResponse(res, error, "Failed to load the dashboard.");
+  }
+};
 
 export const getUserCountController = async (req: Request, res: Response) => {
   try {

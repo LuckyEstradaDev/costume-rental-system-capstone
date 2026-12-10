@@ -54,6 +54,14 @@ const withTotals = async (packageItem: unknown) => {
 };
 
 export const createPackageService = async (data: IPackage) => {
+  if (
+    !Array.isArray(data?.imageURL) ||
+    data.imageURL.length === 0 ||
+    data.imageURL.some((image) => typeof image !== "string" || !image.trim())
+  ) {
+    throw new HTTPError("At least one package picture is required.", 400);
+  }
+
   if (!data.branch) throw new HTTPError("Choose a package branch.", 400);
   await validatePackageOutfits(data.branch, data.items);
   return withTotals((await packageRepo.createPackage(data)).toObject());

@@ -1,22 +1,20 @@
-import type {IOrder} from "@/features/user-dashboard/buy/types/IOrder";
-import type {IRent} from "@/features/user-dashboard/rent/types/IRent";
-import type {PaymentItem} from "../services/services";
+import type {DashboardOrder, DashboardRent, PaymentItem} from "../services/services";
 import {buildBuckets, isWithinRange, startOfBucket} from "./dateRange";
 import type {DateRange, Granularity} from "../types/filters";
 
-type AnyTransaction = IOrder | IRent;
+type AnyTransaction = DashboardOrder | DashboardRent;
 
 export interface FilterInput {
   payments: PaymentItem[];
-  orders: IOrder[];
-  rents: IRent[];
+  orders: DashboardOrder[];
+  rents: DashboardRent[];
   range: DateRange;
 }
 
 export interface FilteredData {
   payments: PaymentItem[];
-  orders: IOrder[];
-  rents: IRent[];
+  orders: DashboardOrder[];
+  rents: DashboardRent[];
 }
 
 export interface SeriesPoint {
@@ -74,7 +72,7 @@ const toSeries = (
 
 export type RevenueEvent = {date: Date; cents: number; kind: "receipt" | "refund" | "exchangeReturn"};
 
-export function revenueEvents(payments: PaymentItem[], orders: IOrder[]) {
+export function revenueEvents(payments: PaymentItem[], orders: DashboardOrder[]) {
   const events: RevenueEvent[] = [];
   function record(at: string | undefined, cents: number, kind: RevenueEvent["kind"]) {
     if (at && Number.isSafeInteger(cents) && cents > 0 && Number.isFinite(Date.parse(at))) {
@@ -115,7 +113,7 @@ export function revenueTotals(events: RevenueEvent[], range: DateRange) {
     net: (receipts - refunds - exchangeReturns) / 100};
 }
 
-export function exchangeSettlements(orders: IOrder[]) {
+export function exchangeSettlements(orders: DashboardOrder[]) {
   return orders.flatMap(order => (order.exchanges ?? []).flatMap(entry =>
     entry.status === "exchanged" && entry.reviewedAt && typeof entry.settlementCents === "number"
       ? [{date: new Date(entry.reviewedAt), cents: entry.settlementCents}] : []));

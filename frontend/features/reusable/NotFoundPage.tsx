@@ -24,7 +24,7 @@ export default function NotFoundPage() {
     }
 
     const homePath =
-      user?.role === "admin"
+      user?.role === "admin" || user?.role === "owner"
         ? "/admin/dashboard"
         : user?.role === "staff"
           ? "/admin/orders"
@@ -56,7 +56,7 @@ export default function NotFoundPage() {
     </div>
   );
 
-  if (user?.role === "admin" || user?.role === "staff") {
+  if (user?.role === "admin" || user?.role === "staff" || user?.role === "owner") {
     return (
       <AdminHeaderSlotsProvider>
         <div className="flex min-h-screen bg-background">

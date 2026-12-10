@@ -31,7 +31,7 @@ export default function AdminLayout({
     }
 
     if (!canAccessAdminPath(user.role, pathname)) {
-      router.replace("/admin/orders");
+      router.replace(user.role === "staff" ? "/admin/orders" : "/admin/dashboard");
     }
   }, [user, isLoading, router, pathname]);
 
@@ -39,7 +39,7 @@ export default function AdminLayout({
     return <Loading label="Loading" />;
   }
 
-  if (user.role === "admin" || user.role === "staff") {
+  if (user.role === "admin" || user.role === "staff" || user.role === "owner") {
     return (
       <AdminHeaderSlotsProvider>
         <div className="flex min-h-screen bg-muted">

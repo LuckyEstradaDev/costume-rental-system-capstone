@@ -76,7 +76,7 @@ const userSchema = new mongoose.Schema(
     deactivated: {type: Boolean, default: false},
     role: {
       type: String,
-      enum: ["user", "admin", "staff"],
+      enum: ["user", "admin", "staff", "owner"],
       default: "user",
     },
 

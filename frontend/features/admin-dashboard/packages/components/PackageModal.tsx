@@ -422,6 +422,16 @@ export function PackageModal({
     event.preventDefault();
     if (submittingRef.current || isSubmitting) return;
 
+    if (!packageItem?._id && !images.length && !existingImageUrls.length) {
+      notify({
+        title: "Picture required",
+        description: "Upload at least one picture before creating the package.",
+        variant: "error",
+      });
+      return;
+    }
+
+
     submittingRef.current = true;
     setIsSaving(true);
 
@@ -567,7 +577,7 @@ export function PackageModal({
                         Purchase total
                       </p>
                       <p className="font-semibold">
-                        Γé▒{purchaseTotal.toLocaleString()}
+                        ₱{purchaseTotal.toLocaleString()}
                       </p>
                     </div>
                   )}
@@ -577,7 +587,7 @@ export function PackageModal({
                         Rental total
                       </p>
                       <p className="font-semibold">
-                        Γé▒{rentalTotal.toLocaleString()}
+                        ₱{rentalTotal.toLocaleString()}
                       </p>
                     </div>
                   )}
@@ -818,7 +828,7 @@ export function PackageModal({
                                   </Label>
                                   <div className="relative">
                                     <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground">
-                                      Γé▒
+                                      ₱
                                     </span>
                                     <Input
                                       id={`purchase-package-${item._id}`}
@@ -848,7 +858,7 @@ export function PackageModal({
                                   </Label>
                                   <div className="relative">
                                     <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground">
-                                      Γé▒
+                                      ₱
                                     </span>
                                     <Input
                                       id={`rental-package-${item._id}`}

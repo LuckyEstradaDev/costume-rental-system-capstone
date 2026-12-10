@@ -1,6 +1,19 @@
+import {OrderModel} from "../models/OrderModel.js";
+import {PaymentModel} from "../models/PaymentModel.js";
+import {RentModel} from "../models/RentModel.js";
 import {UserModel} from "../models/UserModel.js";
 
 export class AdminRepository {
+  async getOwnerDashboard() {
+    const [orders, rents, payments, users] = await Promise.all([
+      OrderModel.find().select("status createdAt items.name items.quantity exchanges.status exchanges.reviewedAt exchanges.settlementCents").lean(),
+      RentModel.find().select("status createdAt items.name items.quantity").lean(),
+      PaymentModel.find().select("-_id status orderID totalAmount createdAt paidAt refundedAt refundedAmount reservation.status reservation.paidAt reservation.amount").lean(),
+      this.getUserCount(),
+    ]);
+    return {orders, rents, payments, users};
+  }
+
   async getUserCount() {
     const count = await UserModel.countDocuments({role:"user"});
     const aggregate = await UserModel.aggregate([

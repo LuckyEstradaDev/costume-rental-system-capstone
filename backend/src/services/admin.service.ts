@@ -13,3 +13,5 @@ export const getCustomerAccounts = () => adminRepo.getCustomers();
 export const getCustomerAccount = (id: string) => adminRepo.getCustomer(id);
 export const setAccountStatus = (id: string, deactivated: boolean) => adminRepo.setAccountStatus(id, deactivated);
 export const isStaffAccount = (id: string) => adminRepo.isStaff(id);
+
+export const getOwnerDashboard = () => adminRepo.getOwnerDashboard();

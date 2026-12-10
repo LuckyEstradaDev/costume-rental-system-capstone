@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/table";
 import {formatReadableDate} from "@/lib/formatters";
 import {fetchOutfitsService} from "@/features/admin-dashboard/inventory-tab/services/outfitService";
+import {useAuth} from "@/features/auth/hooks/useAuth";
 import {getModerationReviews} from "@/features/admin-dashboard/reviews-tab/services/reviewService";
 import {useDateWindow} from "@/features/admin-dashboard/dashboard/hooks/useDateWindow";
 import {EmptyState} from "@/components/ui/empty-state";
@@ -78,6 +79,8 @@ function OutfitThumbnail({src}: {src?: string}) {
 
 export default function AdminReviewsPage() {
   //fetchers
+  const {user} = useAuth();
+  const canModerate = user?.role === "admin" || user?.role === "staff";
   const queryClient = useQueryClient();
   const moderation = useMutation({
     mutationFn: ({id, changes}: {id: string; changes: {reply?: string; commentHidden?: boolean}}) =>
@@ -385,7 +388,7 @@ export default function AdminReviewsPage() {
                       : "Unknown"}
                   </TableCell>
                   <TableCell className="text-right">
-                    {row.review._id && row.review.comment && (
+                    {canModerate && row.review._id && row.review.comment && (
                       <CardDropdownMenu
                         label={`Actions for ${row.review.userSnapshot?.fullname ?? "customer"} review`}
                         triggerId={`review-actions-${rowIndex}`}

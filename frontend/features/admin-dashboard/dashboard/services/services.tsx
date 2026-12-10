@@ -2,6 +2,14 @@ import {IOrder} from "@/features/user-dashboard/buy/types/IOrder";
 import {IRent} from "@/features/user-dashboard/rent/types/IRent";
 import {api} from "@/lib/axios";
 
+type DashboardOutfit = {name: string; quantity: number};
+
+export type DashboardOrder = Pick<IOrder, "_id" | "status" | "createdAt"> & {
+  items: DashboardOutfit[];
+  exchanges?: Pick<NonNullable<IOrder["exchanges"]>[number], "status" | "reviewedAt" | "settlementCents">[];
+};
+export type DashboardRent = Pick<IRent, "_id" | "status" | "createdAt"> & {items: DashboardOutfit[]};
+
 export interface RentsResponse {
   activeRents: IRent[];
   allRents: IRent[];
@@ -26,7 +34,7 @@ export interface PaymentItem {
   refundedAt?: string;
   refundedAmount?: number;
   reservation?: {status?: string; paidAt?: string; amount?: number};
-  totalAmount: string;
+  totalAmount: string | number;
   status: string;
   method?: string;
   referenceID?: string;
@@ -68,4 +76,15 @@ export const getAllPaymentsService = async (): Promise<PaymentItem[]> => {
     "/api/payment/",
   );
   return data.data ?? [];
+};
+
+
+export const getOwnerDashboardService = async () => {
+  const {data} = await api.get<{
+    orders: DashboardOrder[];
+    rents: DashboardRent[];
+    payments: PaymentItem[];
+    users: UserCountResponse["data"];
+  }>("/api/admin/owner-dashboard");
+  return data;
 };

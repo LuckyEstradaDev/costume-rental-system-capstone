@@ -18,7 +18,7 @@ export default function UserLayout({
   const isOrderDetails = /^\/dashboard\/orders\/[^/]+\/?$/.test(pathname);
   const [isBannerDismissed, setIsBannerDismissed] = useState(false);
 
-  const isAdmin = user?.role === "admin";
+  const isAdmin = user?.role === "admin" || user?.role === "owner";
   const isStaff = user?.role === "staff";
 
   useEffect(() => {
