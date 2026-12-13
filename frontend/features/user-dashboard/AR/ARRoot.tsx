@@ -2,13 +2,12 @@
 
 import {useCallback, useMemo, useRef, useState} from "react";
 import {X} from "lucide-react";
+import {Portal} from "radix-ui";
 import WebCam, {type WebcamHandle} from "./components/WebCam";
-import {CalibrationButton, CalibrationPanel} from "./components/CalibrationPanel";
 import {MeasurementCapture} from "./components/MeasurementCapture";
 import {CriterionSelect, FitToast, SizePicker, TrackingHud} from "./components/Hud";
 import {AR_FOCUS} from "./components/tones";
 import {useARTracking} from "./hooks/useARTracking";
-import {useCalibration} from "./hooks/useCalibration";
 import {
   FIT_CRITERION_KEYS,
   evaluateFit,
@@ -16,18 +15,29 @@ import {
   normalizeOutfitSizes,
   type FitCriterionKey,
 } from "./lib/bodyFit";
-import type {ARProps} from "./types";
-import type {AcceptedCapture, MeasurementRequest} from "./lib/measurementCapture";
+import type {ARProps, CalibrationSample} from "./types";
+import type {AcceptedCapture} from "./lib/measurementCapture";
+import type {FrameRequest} from "./lib/measurementFrame";
+
+export function ARRoot(props: ARProps) {
+  return (
+    <Portal.Root className="contents">
+      <ARModal {...props} />
+    </Portal.Root>
+  );
+}
 
 /**
  * AR virtual try-on. Split into hooks (renderer, garment, pose, calibration)
  * and presentational components; this file only wires state and layout.
  */
-export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, wearerId}: ARProps) {
+function ARModal({modelUrl, sizes, sizeMeasurements, category, onClose}: ARProps) {
   const webcamRef = useRef<WebcamHandle | null>(null);
   const threeContainerRef = useRef<HTMLDivElement | null>(null);
   const poseDebugRef = useRef<HTMLCanvasElement | null>(null);
-  const measurementRequest = useRef<MeasurementRequest | null>(null);
+  const frameRequest = useRef<FrameRequest | null>(null);
+  const calibrationFactor = useRef(1);
+  const calibrationSample = useRef<CalibrationSample>({capturedAt: 0, shoulderM: null, shoulderFrac: null, cosYaw: 0});
   const [cameraSession, setCameraSession] = useState(0);
 
   const [statusMessage, setStatusMessage] = useState("Starting camera...");
@@ -40,6 +50,7 @@ export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, we
   }, []);
 
   const [accepted, setAccepted] = useState<AcceptedCapture | null>(null);
+  const [measuring, setMeasuring] = useState(false);
   const [dismissedWarning, setDismissedWarning] = useState<string | null>(null);
   const [pickedSize, setPickedSize] = useState<string | null>(null);
   const [selectedCriterion, setSelectedCriterion] = useState<FitCriterionKey>("shoulder");
@@ -47,9 +58,7 @@ export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, we
   const offeredSizes = normalizeOutfitSizes(sizes);
   const manualSize = pickedSize && offeredSizes.includes(pickedSize) ? pickedSize : null;
 
-  const calibration = useCalibration(webcamRef, threeContainerRef, wearerId);
-  const measuring = calibration.open;
-  const tryingOn = calibration.calibrated && !measuring && accepted !== null;
+  const tryingOn = accepted !== null && !measuring;
   const fit = useMemo(() => tryingOn && accepted
     ? evaluateFit(accepted.values.body, null, manualSize, sizes, sizeMeasurements, category, accepted.waistInches)
     : null, [tryingOn, accepted, manualSize, sizes, sizeMeasurements, category]);
@@ -60,7 +69,9 @@ export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, we
     : null;
 
   function beginMeasurement() {
+    calibrationFactor.current = 1;
     setAccepted(null);
+    setMeasuring(false);
     setPickedSize(null);
     setDismissedWarning(null);
   }
@@ -70,23 +81,20 @@ export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, we
     : FIT_CRITERION_KEYS;
 
   useARTracking({
-    measurementRequest,
+    frameRequest,
     modelUrl,
 
     containerRef: threeContainerRef,
     webcamRef,
     poseDebugRef,
-    calibrationFactor: calibration.factorRef,
-    cardShoulderRef: calibration.cardShoulderRef,
-    calibrationSample: calibration.sampleRef,
+    calibrationFactor,
+    calibrationSample,
     setStatus,
   });
 
   return (
     <>
-      {/* Desktop modal backdrop; the box fills the screen on phones. */}
-      <div className="fixed inset-0 z-50 hidden bg-black/80 lg:block" aria-hidden />
-
+      <div className="fixed inset-0 z-50 hidden bg-black lg:block" aria-hidden />
       {/* Full-screen on mobile, centered 16:9 modal on desktop (lg+). */}
       <div className="fixed inset-0 z-50 overflow-hidden bg-black lg:inset-auto lg:left-1/2 lg:top-1/2 lg:h-[min(85vh,52vw)] lg:aspect-video lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl lg:shadow-2xl lg:ring-1 lg:ring-white/10">
         <button
@@ -99,12 +107,10 @@ export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, we
 
         <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
           <div className="absolute inset-0">
-            <WebCam ref={webcamRef} onStatusChange={setStatus} onCameraReady={(deviceId) => {
-              measurementRequest.current = null;
+            <WebCam ref={webcamRef} onStatusChange={setStatus} onCameraReady={() => {
+              frameRequest.current = null;
               beginMeasurement();
               setCameraSession((session) => session + 1);
-
-              calibration.onCameraReady(deviceId);
             }} />
           </div>
 
@@ -117,13 +123,6 @@ export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, we
             }`}
           />
 
-          {/* Debug overlay: MediaPipe landmarks, connectors and live measurements. */}
-          <canvas
-            ref={poseDebugRef}
-            hidden={tryingOn}
-            className="pointer-events-none absolute inset-0 h-full w-full"
-            style={{zIndex: 30}}
-          />
         </div>
 
         <TrackingHud statusMessage={statusMessage} fitChips={fit?.criteria ?? null} />
@@ -144,36 +143,16 @@ export function ARRoot({modelUrl, sizes, sizeMeasurements, category, onClose, we
           onDismiss={() => setDismissedWarning(fitToast?.text ?? null)}
         />
 
-        {!measuring && <CalibrationButton
-          calibrated={calibration.calibrated}
-          factor={calibration.factor}
-          onCalibrate={calibration.openCalibration}
-          onReset={() => {
-            beginMeasurement();
-
-            calibration.resetCalibration();
-            calibration.openCalibration();
-          }}
-        />}
-
-        {!measuring && calibration.calibrated && (
-          <div className="absolute bottom-16 right-4 z-40 flex flex-col items-end gap-2">
-            <MeasurementCapture key={cameraSession} requestRef={measurementRequest} accepted={accepted} onAccept={setAccepted} onRetake={beginMeasurement} />
-          </div>
-        )}
-        {calibration.open && (
-          <CalibrationPanel
-            rect={calibration.rect}
-            frameFraction={calibration.frameFraction}
-            countdown={calibration.countdown}
-            result={calibration.result}
-            message={calibration.message}
-            onCapture={calibration.captureCalibration}
-            onClose={calibration.closeCalibration}
-            onRetry={calibration.retryCalibration}
-            onApply={calibration.applyResult}
-          />
-        )}
+        <div className="absolute bottom-16 right-4 z-40">
+          <MeasurementCapture key={cameraSession} requestRef={frameRequest} accepted={accepted}
+            onMeasuringChange={setMeasuring}
+            onAccept={(capture, factor) => {
+              calibrationFactor.current = factor;
+              setPickedSize(null);
+              setDismissedWarning(null);
+              setAccepted(capture);
+            }} />
+        </div>
       </div>
     </>
   );
