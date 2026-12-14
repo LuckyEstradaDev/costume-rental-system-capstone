@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject} from "react";
+import {useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type RefObject} from "react";
 import Image from "next/image";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import {M_TO_IN} from "../lib/bodyFit";
 import {ID_CARD_LONG_EDGE_M, sanitizeFactor} from "../lib/calibration";
 import type {AcceptedCapture} from "../lib/measurementCapture";
 import type {FramePoint, FrameRequest, MeasurementFrame} from "../lib/measurementFrame";
+import {CardMagnifier, type MagnifierPosition} from "./CardMagnifier";
 
 type Props = {
   requestRef: RefObject<FrameRequest | null>;
@@ -23,6 +24,28 @@ type Props = {
 type Handle = "card" | "cardResize" | "shoulderLeft" | "shoulderRight" | "top" | "bottom" | "box" | "cuff";
 type Box = {x: number; y: number; width: number; height: number};
 type Phase = "card" | "shoulders" | "torso" | "sleeve" | "review";
+type Drag = {
+  handle: Handle;
+  pointerId: number;
+  offset: FramePoint;
+  cardCorner?: Pick<MagnifierPosition, "cornerX" | "cornerY">;
+};
+
+const DESKTOP_QUERY = "(min-width: 64rem)";
+const MOBILE_HEADER = "shrink-0 pl-[max(0.75rem,env(safe-area-inset-left))] pr-14 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2";
+const MOBILE_BAR = "mt-auto shrink-0 border-t bg-popover pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]";
+
+function subscribeToDesktop(change: () => void) {
+  const query = window.matchMedia(DESKTOP_QUERY);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+}
+
+function subscribeToViewport(change: () => void) {
+  const viewport = window.visualViewport ?? window;
+  viewport.addEventListener("resize", change);
+  return () => viewport.removeEventListener("resize", change);
+}
 
 const MARKING_GUIDES = {
   shoulders: {
@@ -49,9 +72,10 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const distance = (a: FramePoint, b: FramePoint) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: FramePoint, b: FramePoint) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
 
-function FrameEditor({frame, waistInches, onRetake, onAccept}: {
+function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
   frame: MeasurementFrame;
   waistInches: number | null;
+  fullscreen: boolean;
   onRetake: () => void;
   onAccept: Props["onAccept"];
 }) {
@@ -80,7 +104,8 @@ function FrameEditor({frame, waistInches, onRetake, onAccept}: {
   });
   const [cuff, setCuff] = useState<FramePoint | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<{handle: Handle; offset: FramePoint} | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const [magnifier, setMagnifier] = useState<MagnifierPosition | null>(null);
   const cuffShoulder = cuff && (cuff.x < (shoulderLeft.x + shoulderRight.x) / 2 ? shoulderLeft : shoulderRight);
   const cardHeight = card.width * ID_CARD_ASPECT;
   const scale = ID_CARD_LONG_EDGE_M / card.width;
@@ -99,8 +124,10 @@ function FrameEditor({frame, waistInches, onRetake, onAccept}: {
   const radius = Math.min(frame.width, frame.height) * 0.018;
 
   function goToStep(next: Phase) {
+    drag.current = null;
     setPhase(next);
     setGuideOpen(next !== "card" && next !== "review");
+    setMagnifier(null);
   }
 
   function framePoint(event: PointerEvent<SVGElement>): FramePoint | null {
@@ -152,12 +179,36 @@ function FrameEditor({frame, waistInches, onRetake, onAccept}: {
   }
 
   function startDrag(event: PointerEvent<SVGElement>, handle: Handle, origin: FramePoint) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || drag.current) return;
     const point = framePoint(event);
     if (!point) return;
     event.stopPropagation();
-    drag.current = {handle, offset: {x: point.x - origin.x, y: point.y - origin.y}};
+    const active: Drag = {handle, pointerId: event.pointerId, offset: {x: point.x - origin.x, y: point.y - origin.y}};
+    if (fullscreen && (handle === "card" || handle === "cardResize")) {
+      active.cardCorner = {
+        cornerX: handle === "cardResize" || point.x >= card.x + card.width / 2 ? 1 : 0,
+        cornerY: handle === "cardResize" || point.y >= card.y + cardHeight / 2 ? 1 : 0,
+      };
+      showMagnifier(event, active.cardCorner);
+    }
+    drag.current = active;
     svgRef.current?.setPointerCapture(event.pointerId);
+  }
+
+  function showMagnifier(event: PointerEvent<SVGElement>, corner: NonNullable<Drag["cardCorner"]>) {
+    const bounds = svgRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    setMagnifier({
+      ...corner,
+      left: event.clientX > bounds.left + bounds.width / 2,
+      top: event.clientY > bounds.top + bounds.height / 2,
+    });
+  }
+
+  function stopDrag(event: PointerEvent<SVGElement>) {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    drag.current = null;
+    setMagnifier(null);
   }
 
   function nudge(event: KeyboardEvent<SVGElement>, handle: Handle, point: FramePoint) {
@@ -181,6 +232,9 @@ function FrameEditor({frame, waistInches, onRetake, onAccept}: {
         aria-label={label} className="group cursor-grab"
         onPointerDown={(event) => startDrag(event, handle, point)}
         onKeyDown={(event) => nudge(event, handle, point)}>
+        {fullscreen && (
+          <circle r={radius} fill="transparent" stroke="transparent" strokeWidth={20} vectorEffect="non-scaling-stroke" />
+        )}
         {isBodyPoint ? (
           <>
             <circle r={radius} fill="transparent" />
@@ -211,22 +265,48 @@ function FrameEditor({frame, waistInches, onRetake, onAccept}: {
     }, previewFactor);
   }
 
+  const readout = liveReadout && (
+    <p className="flex items-baseline justify-between gap-4 text-sm">
+      <span>{liveReadout.label}</span>
+      <strong className="tabular-nums">
+        {liveReadout.metres > 0 ? `${(liveReadout.metres * M_TO_IN).toFixed(1)} in` : "Unmeasured"}
+      </strong>
+    </p>
+  );
+
+  if (fullscreen && guideOpen && markingGuide) {
+    return (
+      <>
+        <div className={MOBILE_HEADER}>
+          <h3 className="font-medium">{markingGuide.title}</h3>
+          <p>{markingGuide.instruction}</p>
+        </div>
+        <div className="relative min-h-0 flex-1 bg-black">
+          <Image src={markingGuide.image} alt={markingGuide.alt} fill sizes="100vw" className="object-contain" />
+        </div>
+        <div className={MOBILE_BAR}>
+          <Button className="w-full" onClick={() => setGuideOpen(false)}>Start marking</Button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       {phase === "card" && (
-        <div className="space-y-1 text-sm">
+        <div className={fullscreen ? MOBILE_HEADER : "space-y-1 text-sm"}>
           <h3 className="font-medium">1. Match the card</h3>
           <p>Drag the rectangle over your card and resize it with the bottom-right handle. Line up the <strong>green border directly on the card’s four outer edges</strong>, including the top, bottom, left, and right sides.</p>
-          <p>The left and right edges set the scale for every measurement. Once the border matches the card, select <strong>Confirm card</strong>.</p>
+          <p className={fullscreen ? "hidden" : undefined}>The left and right edges set the scale for every measurement. Once the border matches the card, select <strong>Confirm card</strong>.</p>
           <p className="text-muted-foreground">If an edge is covered or the card looks tilted, select <strong>Retake frame</strong> and hold it flat with all four corners visible.</p>
         </div>
       )}
       {markingGuide && (
         <>
-          <div className="space-y-1 text-sm">
+          <div className={fullscreen ? MOBILE_HEADER : "space-y-1 text-sm"}>
             <h3 ref={stepTitleRef} tabIndex={-1} className="font-medium">{markingGuide.title}</h3>
             <p>{markingGuide.instruction}</p>
-            {phase === "shoulders" && <p>Use the arrow keys to fine-tune a selected crosshair.</p>}
+            {phase === "shoulders" && !fullscreen && <p>Use the arrow keys to fine-tune a selected crosshair.</p>}
           </div>
           <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
             <DialogContent className="max-h-[90dvh] overflow-y-auto"
@@ -247,81 +327,90 @@ function FrameEditor({frame, waistInches, onRetake, onAccept}: {
           </Dialog>
         </>
       )}
-      {phase === "review" && <p className="text-sm">5. Review the measurements. Select <strong>Back to sleeve</strong> to make adjustments or <strong>Start try-on</strong> to continue.</p>}
+      {phase === "review" && <p className={fullscreen ? MOBILE_HEADER : "text-sm"}>5. Review the measurements. Select <strong>{fullscreen ? "Back" : "Back to sleeve"}</strong> to make adjustments or <strong>Start try-on</strong> to continue.</p>}
       {phase !== "review" && (
-        <svg ref={svgRef} viewBox={`0 0 ${frame.width} ${frame.height}`} className="block max-h-[58dvh] w-full touch-none"
-          aria-label="Frozen camera frame"
-          onPointerDown={(event) => {
-            if (phase !== "sleeve" || event.button !== 0) return;
-            const point = framePoint(event);
-            if (point) move("cuff", point);
-          }}
-          onPointerMove={(event) => {
-            const active = drag.current;
-            const point = framePoint(event);
-            if (active && point) move(active.handle, {x: point.x - active.offset.x, y: point.y - active.offset.y});
-          }}
-          onLostPointerCapture={() => { drag.current = null; }}>
-          <image href={frame.image} width={frame.width} height={frame.height} />
-          {phase === "card" && (
-            <>
-              <rect x={card.x} y={card.y} width={card.width} height={cardHeight}
-                fill="#34d399" fillOpacity={0.15} stroke="#34d399" strokeWidth={3}
-                role="button" tabIndex={0} aria-label="Move card outline" className="cursor-move focus:stroke-blue-600"
-                onPointerDown={(event) => startDrag(event, "card", card)}
-                onKeyDown={(event) => nudge(event, "card", card)} />
-              {marker("cardResize", {x: card.x + card.width, y: card.y + cardHeight}, "Resize card outline")}
-            </>
+        <div className={fullscreen ? "relative min-h-0 flex-1 overflow-hidden bg-black" : undefined}>
+          <svg ref={svgRef} viewBox={`0 0 ${frame.width} ${frame.height}`}
+            className={fullscreen ? "absolute inset-0 size-full touch-none" : "block max-h-[58dvh] w-full touch-none"}
+            aria-label="Frozen camera frame"
+            onPointerDown={(event) => {
+              if (phase !== "sleeve" || event.button !== 0) return;
+              const point = framePoint(event);
+              if (point && point.x >= 0 && point.y >= 0 && point.x <= frame.width && point.y <= frame.height) move("cuff", point);
+            }}
+            onPointerMove={(event) => {
+              const active = drag.current;
+              if (!active || active.pointerId !== event.pointerId) return;
+              const point = framePoint(event);
+              if (!point) return;
+              move(active.handle, {x: point.x - active.offset.x, y: point.y - active.offset.y});
+              if (active.cardCorner) showMagnifier(event, active.cardCorner);
+            }}
+            onPointerUp={stopDrag}
+            onPointerCancel={stopDrag}
+            onLostPointerCapture={stopDrag}>
+            <image href={frame.image} width={frame.width} height={frame.height} />
+            {phase === "card" && (
+              <>
+                <rect x={card.x} y={card.y} width={card.width} height={cardHeight}
+                  fill="#34d399" fillOpacity={0.15} stroke="#34d399" strokeWidth={3}
+                  role="button" tabIndex={0} aria-label="Move card outline" className="cursor-move focus:stroke-blue-600"
+                  onPointerDown={(event) => startDrag(event, "card", card)}
+                  onKeyDown={(event) => nudge(event, "card", card)} />
+                {marker("cardResize", {x: card.x + card.width, y: card.y + cardHeight}, "Resize card outline")}
+              </>
+            )}
+            {phase === "shoulders" && (
+              <>
+                <line x1={shoulderLeft.x} y1={shoulderLeft.y} x2={shoulderRight.x} y2={shoulderRight.y}
+                  stroke="#34d399" strokeWidth={3} pointerEvents="none" />
+                {marker("shoulderLeft", shoulderLeft, "Shoulder on the left of the image")}
+                {marker("shoulderRight", shoulderRight, "Shoulder on the right of the image")}
+              </>
+            )}
+            {phase === "torso" && (
+              <>
+                <rect x={box.x} y={box.y} width={box.width} height={box.height}
+                  fill="#34d399" fillOpacity={0.15} stroke="#34d399" strokeWidth={3}
+                  className="cursor-move" onPointerDown={(event) => startDrag(event, "box", box)} />
+                {marker("top", {x: box.x + box.width / 2, y: box.y}, "Torso box top")}
+                {marker("bottom", {x: box.x + box.width / 2, y: box.y + box.height}, "Torso box bottom")}
+              </>
+            )}
+            {phase === "sleeve" && cuff && cuffShoulder && (
+              <>
+                <circle cx={cuffShoulder.x} cy={cuffShoulder.y} r={radius / 5} fill="#34d399" pointerEvents="none" />
+                <line x1={cuffShoulder.x} y1={cuffShoulder.y} x2={cuff.x} y2={cuff.y}
+                  stroke="#34d399" strokeWidth={3} pointerEvents="none" />
+                {marker("cuff", cuff, "Sleeve cuff point")}
+              </>
+            )}
+          </svg>
+          {fullscreen && phase === "card" && magnifier && (
+            <CardMagnifier frame={frame} outline={{...card, height: cardHeight}} position={magnifier} />
           )}
-          {phase === "shoulders" && (
-            <>
-              <line x1={shoulderLeft.x} y1={shoulderLeft.y} x2={shoulderRight.x} y2={shoulderRight.y}
-                stroke="#34d399" strokeWidth={3} pointerEvents="none" />
-              {marker("shoulderLeft", shoulderLeft, "Shoulder on the left of the image")}
-              {marker("shoulderRight", shoulderRight, "Shoulder on the right of the image")}
-            </>
-          )}
-          {phase === "torso" && (
-            <>
-              <rect x={box.x} y={box.y} width={box.width} height={box.height}
-                fill="#34d399" fillOpacity={0.15} stroke="#34d399" strokeWidth={3}
-                className="cursor-move" onPointerDown={(event) => startDrag(event, "box", box)} />
-              {marker("top", {x: box.x + box.width / 2, y: box.y}, "Torso box top")}
-              {marker("bottom", {x: box.x + box.width / 2, y: box.y + box.height}, "Torso box bottom")}
-            </>
-          )}
-          {phase === "sleeve" && cuff && cuffShoulder && (
-            <>
-              <circle cx={cuffShoulder.x} cy={cuffShoulder.y} r={radius / 5} fill="#34d399" pointerEvents="none" />
-              <line x1={cuffShoulder.x} y1={cuffShoulder.y} x2={cuff.x} y2={cuff.y}
-                stroke="#34d399" strokeWidth={3} pointerEvents="none" />
-              {marker("cuff", cuff, "Sleeve cuff point")}
-            </>
-          )}
-        </svg>
+        </div>
       )}
-      {liveReadout && (
-        <p className="flex items-baseline justify-between gap-4 text-sm">
-          <span>{liveReadout.label}</span>
-          <strong className="tabular-nums">
-            {liveReadout.metres > 0 ? `${(liveReadout.metres * M_TO_IN).toFixed(1)} in` : "Unmeasured"}
-          </strong>
-        </p>
-      )}
+      {!fullscreen && readout}
       {phase === "review" && (
-        <Measurements shoulder={shoulderWidth * M_TO_IN} torso={torsoLength * M_TO_IN} sleeve={sleeveLength * M_TO_IN} waist={waistInches} />
+        <div className={fullscreen ? "px-3" : undefined}>
+          <Measurements shoulder={shoulderWidth * M_TO_IN} torso={torsoLength * M_TO_IN} sleeve={sleeveLength * M_TO_IN} waist={waistInches} />
+        </div>
       )}
-      <DialogFooter>
-        <Button variant="outline" onClick={onRetake}>Retake frame</Button>
-        {phase === "card" && <Button onClick={() => goToStep("shoulders")}>Confirm card</Button>}
-        {phase === "shoulders" && <Button variant="outline" onClick={() => goToStep("card")}>Back to card</Button>}
-        {phase === "shoulders" && <Button disabled={shoulderWidth <= 0} onClick={() => goToStep("torso")}>Continue to torso</Button>}
-        {phase === "torso" && <Button variant="outline" onClick={() => goToStep("shoulders")}>Back to shoulders</Button>}
-        {phase === "torso" && <Button onClick={() => goToStep("sleeve")}>Continue to sleeve</Button>}
-        {phase === "sleeve" && <Button variant="outline" onClick={() => goToStep("torso")}>Back to torso</Button>}
-        {phase === "sleeve" && <Button disabled={!ready} onClick={() => goToStep("review")}>Review measurements</Button>}
-        {phase === "review" && <Button variant="outline" onClick={() => goToStep("sleeve")}>Back to sleeve</Button>}
-        {phase === "review" && <Button onClick={confirm}>Start try-on</Button>}
+      <DialogFooter className={fullscreen ? `mx-0 mb-0 flex-col gap-1 rounded-none sm:flex-col ${MOBILE_BAR}` : undefined}>
+        {fullscreen && readout}
+        <div className={fullscreen ? "flex flex-wrap items-center gap-2 [&>button:last-child]:ml-auto" : "contents"}>
+          <Button variant="outline" onClick={onRetake}>{fullscreen ? "Retake" : "Retake frame"}</Button>
+          {phase === "card" && <Button onClick={() => goToStep("shoulders")}>Confirm card</Button>}
+          {phase === "shoulders" && <Button variant="outline" onClick={() => goToStep("card")}>{fullscreen ? "Back" : "Back to card"}</Button>}
+          {phase === "shoulders" && <Button disabled={shoulderWidth <= 0} onClick={() => goToStep("torso")}>{fullscreen ? "Continue" : "Continue to torso"}</Button>}
+          {phase === "torso" && <Button variant="outline" onClick={() => goToStep("shoulders")}>{fullscreen ? "Back" : "Back to shoulders"}</Button>}
+          {phase === "torso" && <Button onClick={() => goToStep("sleeve")}>{fullscreen ? "Continue" : "Continue to sleeve"}</Button>}
+          {phase === "sleeve" && <Button variant="outline" onClick={() => goToStep("torso")}>{fullscreen ? "Back" : "Back to torso"}</Button>}
+          {phase === "sleeve" && <Button disabled={!ready} onClick={() => goToStep("review")}>{fullscreen ? "Review" : "Review measurements"}</Button>}
+          {phase === "review" && <Button variant="outline" onClick={() => goToStep("sleeve")}>{fullscreen ? "Back" : "Back to sleeve"}</Button>}
+          {phase === "review" && <Button onClick={confirm}>Start try-on</Button>}
+        </div>
       </DialogFooter>
     </>
   );
@@ -347,6 +436,14 @@ function Measurements({shoulder, torso, sleeve, waist}: {shoulder: number; torso
 }
 
 export function MeasurementCapture({requestRef, accepted, onMeasuringChange, onAccept}: Props) {
+  const isDesktop = useSyncExternalStore(subscribeToDesktop, () => window.matchMedia(DESKTOP_QUERY).matches, () => false);
+  const visibleHeight = useSyncExternalStore(
+    subscribeToViewport,
+    () => window.visualViewport?.height ?? window.innerHeight,
+    () => undefined,
+  );
+  const fullscreen = !isDesktop;
+  const compactSetup = fullscreen && visibleHeight !== undefined && visibleHeight < 430;
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -392,11 +489,16 @@ export function MeasurementCapture({requestRef, accepted, onMeasuringChange, onA
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild><Button>{accepted ? "View measurements" : "Measure body"}</Button></DialogTrigger>
-      <DialogContent className={frame ? "max-h-[95dvh] overflow-y-auto sm:max-w-4xl" : "top-auto bottom-4 max-h-[85dvh] translate-y-0 overflow-y-auto"}
+      <DialogContent
+        placement={fullscreen ? "fullscreen" : "center"}
+        style={fullscreen && visibleHeight ? {height: visibleHeight} : undefined}
+        className={fullscreen
+          ? frame || viewing ? undefined : "bg-transparent"
+          : frame ? "max-h-[95dvh] overflow-y-auto sm:max-w-4xl" : "top-auto bottom-4 max-h-[85dvh] translate-y-0 overflow-y-auto"}
         overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none">
-        <DialogHeader>
+        <DialogHeader className={fullscreen ? frame ? "sr-only" : `${MOBILE_HEADER} gap-1 bg-popover` : undefined}>
           <DialogTitle>{viewing ? "Your measurements" : "Measure your body"}</DialogTitle>
-          <DialogDescription aria-live="polite">
+          <DialogDescription aria-live="polite" className={fullscreen ? "text-sm leading-snug" : undefined}>
             {countdown !== null ? (countdown > 0 ? `Capture in ${countdown}. Hold the card flat and keep your free arm angled down and out.` : "Capturing frame…")
               : retry ? "Keep both shoulders, both hips, and your free wrist visible. Reposition the device and start the countdown again."
               : frame ? "Your frame is frozen. You can put the card down."
@@ -406,9 +508,11 @@ export function MeasurementCapture({requestRef, accepted, onMeasuringChange, onA
         </DialogHeader>
         {viewing && accepted && (
           <>
-            <Measurements shoulder={accepted.values.shoulderIn} torso={accepted.values.torsoIn}
-              sleeve={accepted.values.sleeveIn} waist={accepted.waistInches} />
-            <DialogFooter>
+            <div className={fullscreen ? "px-3" : undefined}>
+              <Measurements shoulder={accepted.values.shoulderIn} torso={accepted.values.torsoIn}
+                sleeve={accepted.values.sleeveIn} waist={accepted.waistInches} />
+            </div>
+            <DialogFooter className={fullscreen ? `mx-0 mb-0 rounded-none ${MOBILE_BAR}` : undefined}>
               <Button onClick={() => {
                 setViewing(false);
                 onMeasuringChange(true);
@@ -416,29 +520,37 @@ export function MeasurementCapture({requestRef, accepted, onMeasuringChange, onA
             </DialogFooter>
           </>
         )}
-        {frame && <FrameEditor frame={frame} waistInches={waist} onRetake={() => setFrame(null)} onAccept={(capture, factor) => {
+        {frame && <FrameEditor frame={frame} waistInches={waist} fullscreen={fullscreen} onRetake={() => setFrame(null)} onAccept={(capture, factor) => {
           onAccept(capture, factor);
           changeOpen(false);
         }} />}
         {!viewing && !frame && countdown === null && (
-          <>
-            <Image
-              src={poseGuide}
-              alt="Face the camera with the card flat against your upper chest and your free arm angled down and out."
-              sizes="224px"
-              className="mx-auto h-40 w-auto max-w-full rounded-md object-contain"
-            />
-            <ol className="list-decimal space-y-1 pl-5 text-sm">
-              <li>Set the device on a stable surface and face the camera. Step back until both shoulders, both hips, and your free wrist fit in the preview.</li>
-              <li>Hold a standard 8.56 cm card sideways, flat against your upper chest. Grip a short edge so all four corners stay visible.</li>
-              <li>Select <strong>Start countdown</strong> and make a one-arm <strong>A-pose</strong>. Keep your shoulders relaxed and your free elbow straight. Angle that arm down and out about 30–45° from your side, with the wrist clear of your torso. Hold still until the frame freezes.</li>
-            </ol>
+          <div className={fullscreen ? `grid gap-2 ${MOBILE_BAR}` : "contents"}>
+            <div className={fullscreen ? compactSetup ? "grid grid-cols-[minmax(0,6rem)_1fr] items-center gap-2" : "grid gap-2" : "contents"}>
+              <Image
+                src={poseGuide}
+                alt="Face the camera with the card flat against your upper chest and your free arm angled down and out."
+                sizes={compactSetup ? "96px" : "224px"}
+                className={`mx-auto w-auto max-w-full rounded-md object-contain ${compactSetup ? "h-16" : fullscreen ? "h-28" : "h-40"}`}
+              />
+              {fullscreen ? (
+                <p className="text-sm leading-snug">Set the device down and face the camera. Hold the card sideways, flat against your upper chest. Angle your free arm down and out so both shoulders, hips, and your wrist stay in view.</p>
+              ) : (
+                <ol className="list-decimal space-y-1 pl-5 text-sm">
+                  <li>Set the device on a stable surface and face the camera. Step back until both shoulders, both hips, and your free wrist fit in the preview.</li>
+                  <li>Hold a standard 8.56 cm card sideways, flat against your upper chest. Grip a short edge so all four corners stay visible.</li>
+                  <li>Select <strong>Start countdown</strong> and make a one-arm <strong>A-pose</strong>. Keep your shoulders relaxed and your free elbow straight. Angle that arm down and out about 30–45° from your side, with the wrist clear of your torso. Hold still until the frame freezes.</li>
+                </ol>
+              )}
+            </div>
             <label htmlFor="ar-waist">Waist circumference in inches (optional)</label>
             <Input id="ar-waist" inputMode="decimal" value={waistInput} aria-invalid={waistError}
               onChange={(event) => setWaistInput(event.target.value)} />
             {waistError && <p className="text-sm text-destructive">Enter a number greater than zero.</p>}
-            <DialogFooter><Button disabled={waistError} onClick={() => { setRetry(false); setCountdown(5); }}>Start countdown</Button></DialogFooter>
-          </>
+            <DialogFooter className={fullscreen ? "mx-0 mb-0 border-0 bg-transparent p-0" : undefined}>
+              <Button className={fullscreen ? "w-full" : undefined} disabled={waistError} onClick={() => { setRetry(false); setCountdown(5); }}>Start countdown</Button>
+            </DialogFooter>
+          </div>
         )}
       </DialogContent>
     </Dialog>

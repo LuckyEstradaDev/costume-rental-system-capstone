@@ -96,11 +96,11 @@ function ARModal({modelUrl, sizes, sizeMeasurements, category, onClose}: ARProps
     <>
       <div className="fixed inset-0 z-50 hidden bg-black lg:block" aria-hidden />
       {/* Full-screen on mobile, centered 16:9 modal on desktop (lg+). */}
-      <div className="fixed inset-0 z-50 overflow-hidden bg-black lg:inset-auto lg:left-1/2 lg:top-1/2 lg:h-[min(85vh,52vw)] lg:aspect-video lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl lg:shadow-2xl lg:ring-1 lg:ring-white/10">
+      <div className="fixed inset-0 z-50 h-dvh overflow-hidden bg-black lg:inset-auto lg:left-1/2 lg:top-1/2 lg:h-[min(85vh,52vw)] lg:aspect-video lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl lg:shadow-2xl lg:ring-1 lg:ring-white/10">
         <button
           onClick={() => onClose((prev) => !prev)}
           aria-label="Close AR try-on"
-          className={`absolute right-4 top-4 z-40 flex size-10 items-center justify-center rounded-lg border border-white/10 bg-black/55 text-white shadow-lg transition-colors hover:bg-black/70 ${AR_FOCUS}`}
+          className={`absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] z-40 flex size-10 items-center justify-center rounded-lg border border-white/10 bg-black/55 text-white shadow-lg transition-colors hover:bg-black/70 ${AR_FOCUS}`}
         >
           <X className="size-5" />
         </button>
@@ -143,7 +143,7 @@ function ARModal({modelUrl, sizes, sizeMeasurements, category, onClose}: ARProps
           onDismiss={() => setDismissedWarning(fitToast?.text ?? null)}
         />
 
-        <div className="absolute bottom-16 right-4 z-40">
+        <div className="absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40">
           <MeasurementCapture key={cameraSession} requestRef={frameRequest} accepted={accepted}
             onMeasuringChange={setMeasuring}
             onAccept={(capture, factor) => {
