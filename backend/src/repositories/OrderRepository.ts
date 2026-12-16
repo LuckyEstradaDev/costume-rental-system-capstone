@@ -45,8 +45,8 @@ export class OrderRepository {
     return order;
   }
 
-  async findByIdAndUpdate(id: string, updateData: Partial<IOrder>) {
-    return await OrderModel.findByIdAndUpdate(id, updateData, {
+  async findByIdAndUpdate(id: string, updateData: Partial<IOrder>, filter: Record<string, unknown> = {}) {
+    return await OrderModel.findOneAndUpdate({_id: id, ...filter}, updateData, {
       new: true,
       runValidators: true,
     });

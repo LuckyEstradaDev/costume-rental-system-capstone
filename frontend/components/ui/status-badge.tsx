@@ -6,6 +6,7 @@ import {cn} from "@/lib/utils";
 type StatusBadgeProps = {
   status?: string | null;
   type?: "purchase" | "rent";
+  label?: string;
   className?: string;
 };
 
@@ -31,7 +32,7 @@ const statusTones: Partial<Record<string, keyof typeof tones>> = {
   approved: "submitted", refunded: "submitted",
 };
 
-export function StatusBadge({status, type, className}: StatusBadgeProps) {
+export function StatusBadge({status, type, label, className}: StatusBadgeProps) {
   const normalized = status?.trim().toLowerCase().replace(/[_-]+/g, " ") ?? "";
   const tone = Object.hasOwn(statusTones, normalized) ? statusTones[normalized] : undefined;
   const {icon: Icon, color} = tones[tone ?? "neutral"];
@@ -46,7 +47,7 @@ export function StatusBadge({status, type, className}: StatusBadgeProps) {
       )}
     >
       <Icon aria-hidden="true" strokeWidth={2} />
-      {formatStatusLabel(normalized, type)}
+      {label ?? formatStatusLabel(normalized, type)}
     </Badge>
   );
 }

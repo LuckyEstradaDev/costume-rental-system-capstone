@@ -18,6 +18,7 @@ import PackageRoutes from "./routes/PackageRoutes.js";
 import PackageCartRoutes from "./routes/PackageCartRoutes.js";
 import PaymongoRoutes from "./routes/PaymongoRoutes.js";
 import OTPRoutes from "./routes/OTPRoutes.js";
+import DamageRoutes from "./routes/DamageRoutes.js";
 const app = express();
 
 export const databaseConnection = connectDB();
@@ -40,6 +41,7 @@ app.get("/", (req: Request, res: Response) => {
 });
 
 app.use(express.json());
+app.use("/api/damage", DamageRoutes);
 app.use("/api/auth", AuthRoutes);
 app.use("/api/otp", OTPRoutes);
 app.use("/api/outfits", OutfitRoutes);

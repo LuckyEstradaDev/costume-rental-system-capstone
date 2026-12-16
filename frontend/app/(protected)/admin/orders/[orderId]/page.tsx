@@ -46,6 +46,10 @@ import {getOrderProgressDates, OrderProgress} from "@/features/reusable/OrderPro
 import {OrderDetailField, OrderDetailPanel} from "@/features/reusable/OrderDetailPanel";
 import {formatAddress} from "@/features/address/utils/formatAddress";
 import {AdminOrderStatusBadge} from "@/features/admin-dashboard/orders-tab/components/AdminOrderStatusBadge";
+import {DamageInspectionDialog} from "@/features/damage/DamageInspectionDialog";
+import {OrderDamageCases} from "@/features/damage/DamageCases";
+import {CancelDamagedReservation} from "@/features/damage/CancelDamagedReservation";
+import {useInspectionContext} from "@/features/damage/damageApi";
 import {PurchaseExchanges} from "@/features/user-dashboard/orders/components/PurchaseExchanges";
 import {
   fetchAdminOrderByIdService,
@@ -152,9 +156,9 @@ const getStatusActionLabel = (status: AdminOrderStatus) => {
     ready: "Ready for fitting",
     received: "Received",
     exchanged: "Exchanged",
-    active: "Active",
+    active: "Set active rent",
     overdue: "Mark overdue",
-    returned: "Mark returned",
+    returned: "Mark as returned",
     cancelled: "Cancel order",
   };
 
@@ -249,6 +253,7 @@ export default function AdminOrderDetailsPage() {
   // Package orders only store their costumes, so the package they belong to is
   // resolved from the package list.
   const {data: packages = []} = usePackages();
+  const inspection = useInspectionContext(order?._id);
 
   const updateAdminOrderStatusMutation = useMutation({
     mutationFn: updateAdminOrderStatusService,
@@ -555,10 +560,13 @@ export default function AdminOrderDetailsPage() {
     };
   })();
 
+  const reservationBlocked = Boolean(inspection.data?.reservationDamage.length) && order.status !== "cancelled";
+  const handoverRecorded = Boolean(inspection.data?.evidence.length);
+
   // Keep action eligibility centralized, then place contextual controls in
   // their sections and the primary next step in the fixed bar.
   const actions: OrderAction[] = [
-    ...(isRent && (hasSecurityDeposit || order.status === "ready")
+    ...(isRent && !inspection.data?.depositSettlement && !inspection.data?.returnPending && (hasSecurityDeposit || order.status === "ready")
       ? [
           {
             key: "deposit",
@@ -568,7 +576,7 @@ export default function AdminOrderDetailsPage() {
           },
         ]
       : []),
-    ...(canMarkPaymentPaid
+    ...(canMarkPaymentPaid && !reservationBlocked
       ? [
           {
             key: "mark-paid",
@@ -579,7 +587,11 @@ export default function AdminOrderDetailsPage() {
           },
         ]
       : []),
-    ...getStatuses(order, isPaymentPaid, hasSecurityDeposit).map((status) => ({
+    ...getStatuses(order, isPaymentPaid, hasSecurityDeposit)
+      .filter((status) => !reservationBlocked &&
+        !(status === "cancelled" && isRent && (handoverRecorded || inspection.data?.returnPending) &&
+          (order.status === "active" || order.status === "overdue")))
+      .map((status) => ({
       key: `status-${status}`,
       icon: status === "cancelled" ? XCircle : CheckCircle2,
       label: getStatusActionLabel(status),
@@ -588,7 +600,8 @@ export default function AdminOrderDetailsPage() {
       confirmationDescription: status === "reserved"
         ? `Confirm that you received the ${formatCurrency(reservationAmount)} cash reservation fee. The remaining ${formatCurrency(remainingBalance)} is due at pickup.`
         : undefined,
-      disabled: isUpdating || order.status === status,
+      disabled: isUpdating || order.status === status || (status === "received" && !handoverRecorded) ||
+        ((status === "active" || status === "returned") && !inspection.data),
       onClick: () => handleStatusChange(status),
     })),
   ];
@@ -665,6 +678,17 @@ export default function AdminOrderDetailsPage() {
             <OrderActionButton action={cancelAction} isUpdating={isUpdating} />
           )}
         </div>
+        {inspection.isError && <p role="alert" className="text-destructive">Unable to load garment inspection.</p>}
+        {reservationBlocked && inspection.data?.reservationDamage.some(({state}) => state === "missing") &&
+          <CancelDamagedReservation orderId={order._id} savedReason={inspection.data.cancellationReason} />}
+        {reservationBlocked && inspection.data?.reservationDamage.every(({state}) => state === "checking") &&
+          <p className="text-sm text-muted-foreground">A reserved garment is being inspected.</p>}
+        {order.status === "cancelled" && order.cancellationReason &&
+          <p>Cancellation reason: {order.cancellationReason}</p>}
+        {order.status === "ready" && !reservationBlocked && inspection.data && (
+          handoverRecorded ? <p className="text-sm text-muted-foreground">Handover photos recorded.</p>
+            : !isRent && <DamageInspectionDialog orderId={order._id} items={order.items} context={inspection.data} mode="handover" />
+        )}
         <OrderProgress
           type={order.type}
           status={order.status}
@@ -684,6 +708,7 @@ export default function AdminOrderDetailsPage() {
       </section>
 
       {order.type === "purchase" && <PurchaseExchanges order={order} staff />}
+      <OrderDamageCases orderId={order._id} staff />
 
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
         <section className="col-span-full rounded-lg border border-border/50 bg-background p-5 md:p-6">
@@ -798,7 +823,13 @@ export default function AdminOrderDetailsPage() {
             </div>
             <div className="mt-6">
               {order.securityDeposit ? (
-                <DepositSummary deposit={order.securityDeposit} />
+                <>
+                  <DepositSummary deposit={order.securityDeposit} />
+                  {inspection.data?.depositSettlement && <div className="mt-3 space-y-1 text-sm">
+                    <p>Applied to damage fees: {formatCurrency((inspection.data.depositSettlement.cashDepositCents - inspection.data.depositSettlement.returnedCents) / 100)}</p>
+                    <p>Cash returned: {formatCurrency(inspection.data.depositSettlement.returnedCents / 100)}</p>
+                  </div>}
+                </>
               ) : (
                 <div>
                   <p className="text-base font-medium text-primary">
@@ -844,14 +875,18 @@ export default function AdminOrderDetailsPage() {
             <p className="mr-auto hidden text-sm text-muted-foreground sm:block">
               Next order action
             </p>
-            {primaryActions.map((action) => (
-              <OrderActionButton
-                key={action.key}
-                action={action}
-                isUpdating={isUpdating}
-                primary
-              />
-            ))}
+            {primaryActions.map((action) => {
+              const mode = action.key === "status-active" ? "handover" : action.key === "status-returned" ? "return" : undefined;
+              const context = inspection.data;
+              return <OrderActionButton key={action.key} action={action} isUpdating={isUpdating} primary
+                renderTrigger={mode && context ? (trigger) => <DamageInspectionDialog
+                  orderId={order._id} items={order.items} context={context} mode={mode} trigger={trigger}
+                  activateRental={mode === "handover" ? () => updateAdminOrderStatusMutation.mutateAsync({
+                    orderId: order._id, status: "active",
+                  }) : undefined}
+                /> : undefined}
+              />;
+            })}
           </div>
         </div>
       )}
@@ -936,12 +971,14 @@ type OrderActionButtonProps = {
   action: OrderAction;
   isUpdating: boolean;
   primary?: boolean;
+  renderTrigger?: (button: React.ReactElement) => React.ReactNode;
 };
 
 function OrderActionButton({
   action,
   isUpdating,
   primary = false,
+  renderTrigger,
 }: OrderActionButtonProps) {
   const needsConfirmation = primary || action.destructive || Boolean(action.confirmationDescription);
   const button = (
@@ -957,16 +994,15 @@ function OrderActionButton({
       }
       className={cn(primary && "h-11 gap-2 px-5 text-[0.95rem]")}
       disabled={isUpdating || action.disabled}
-      onClick={needsConfirmation ? undefined : action.onClick}
+      onClick={needsConfirmation || renderTrigger ? undefined : action.onClick}
     >
       <action.icon className="size-4" />
       {action.label}
     </Button>
   );
 
-  if (!needsConfirmation) {
-    return button;
-  }
+  if (renderTrigger) return renderTrigger(button);
+  if (!needsConfirmation) return button;
 
   return (
     <AlertDialogComponent

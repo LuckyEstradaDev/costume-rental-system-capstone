@@ -25,6 +25,8 @@ interface RefundRequestDetails {
 
 export type UserOrderDetails = (IOrder | IRent) & {
   refund?: RefundRequestDetails;
+  cancellationReason?: string;
+  returnInspectionRequired?: boolean;
 };
 
 export const fetchOrderByIdService = async (orderId: string): Promise<UserOrderDetails> => {

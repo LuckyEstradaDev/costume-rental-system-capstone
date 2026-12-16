@@ -1,6 +1,6 @@
 type SecurityDepositBase = {
   _id?: string;
-  status: "Pending" | "Held" | "Returned" | "Forfeited";
+  status: "Pending" | "Held" | "Returned" | "Forfeited" | "Applied";
   verificationStatus?: "Pending" | "Verified" | "Rejected";
   dateSurrendered?: Date;
   dateReturned?: Date;
@@ -13,6 +13,9 @@ export type ISecurityDeposit = SecurityDepositBase &
     | {
         type: "Cash";
         amount: string | number;
+        originalAmount?: number;
+        appliedAmount?: number;
+        returnedAmount?: number;
         IDType?: never;
       }
     | {

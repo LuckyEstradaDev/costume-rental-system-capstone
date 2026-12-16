@@ -57,7 +57,7 @@ export const updateRentByID = async (
   id: string,
   updateData: Partial<IRent>,
 ) => {
-  return rentRepo.findByIdAndUpdate(id, updateData);
+  return rentRepo.findByIdAndUpdate(id, updateData, {returnInspectionId: null});
 };
 
 export const packageRentService = async (

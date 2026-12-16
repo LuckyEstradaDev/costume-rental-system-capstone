@@ -202,6 +202,10 @@ export const expireUnpaidReservations = async () => {
   let expired = 0;
 
   for (const payment of duePayments) {
+    const blocked = (await OrderModel.exists({_id: payment.orderID, "reservationDamage.0": {$exists: true}})) ||
+      await RentModel.exists({_id: payment.orderID, "reservationDamage.0": {$exists: true}});
+    if (blocked) continue;
+
     const claimed = await PaymentModel.findOneAndUpdate(
       {
         ...expiryFilter,

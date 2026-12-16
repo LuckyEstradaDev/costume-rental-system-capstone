@@ -1,4 +1,6 @@
 "use client";
+import {FileUpload} from "@/components/FileUpload";
+import {UploadError} from "@/services/fileUpload";
 
 import {useEffect, useRef, useState} from "react";
 import {motion, useReducedMotion} from "framer-motion";
@@ -32,8 +34,6 @@ import {
   Palette,
   Ruler,
   PackagePlus,
-  ImagePlus,
-  Box,
   X,
   ChevronDown,
   ChevronUp,
@@ -152,7 +152,6 @@ export function OutfitModal() {
   >({});
   const {notify} = useNotification();
   const reduceMotion = useReducedMotion();
-  const [localImagePreview, setLocalImagePreview] = useState<string>();
 
   // `isSubmitting` covers the file-upload phase (which runs before any
   // mutation starts), the `isPending` flags cover the request itself.
@@ -170,19 +169,6 @@ export function OutfitModal() {
       : defaultOutfit
     : defaultOutfit;
   const isDirty = isFormDirty(toOutfit(outfitFormData), baselineOutfit);
-  const image = outfitFormData.imageURL;
-  const imagePreview = typeof image === "string" ? image : image ? localImagePreview : undefined;
-
-  useEffect(() => {
-    if (!(image instanceof File)) {
-      setLocalImagePreview(undefined);
-      return;
-    }
-
-    const url = URL.createObjectURL(image);
-    setLocalImagePreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [image]);
 
   const closeModal = () => {
     setModalOpen(false);
@@ -261,15 +247,6 @@ export function OutfitModal() {
     updateVariant(variantKey, (variant) => ({...variant, sizes: [...variant.sizes, size]}));
   };
 
-  const handleFilePicker = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    setFormData((prev) => ({...prev, imageURL: selectedFile}));
-  };
-
-  const handleModelFilePicker = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    setFormData((prev) => ({...prev, modelURL: selectedFile}));
-  };
 
   const handleSubmit = async () => {
     if (!outfitFormData.imageURL) {
@@ -333,7 +310,7 @@ export function OutfitModal() {
       console.error(error);
       notify({
         title: "Save failed",
-        description: "Unable to add outfit. Please try again.",
+        description: error instanceof UploadError ? error.message : "Unable to add outfit. Please try again.",
         variant: "error",
       });
     } finally {
@@ -394,7 +371,7 @@ export function OutfitModal() {
       console.error(error);
       notify({
         title: "Update failed",
-        description: "Unable to update outfit. Please try again.",
+        description: error instanceof UploadError ? error.message : "Unable to update outfit. Please try again.",
         variant: "error",
       });
     } finally {
@@ -562,113 +539,25 @@ export function OutfitModal() {
                   Outfit image
                 </Label>
 
-                {/* Preview replaces the drop area once a file (or stored URL)
-                    is present. Click the image to replace it. */}
-                {imagePreview ? (
-                  <div className="relative w-full overflow-hidden rounded-xl border border-border/60 bg-muted/20">
-                    <label className="block cursor-pointer">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={imagePreview}
-                        alt="Outfit preview"
-                        className="h-56 w-full object-contain p-2 sm:h-64"
-                      />
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-xs font-semibold text-transparent transition-colors hover:bg-black/40 hover:text-white">
-                        Click to replace image
-                      </span>
-                      <Input
-                        onChange={handleFilePicker}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFormData((prev) => ({...prev, imageURL: undefined}))
-                      }
-                      className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70"
-                      aria-label="Remove image"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/60 bg-muted/20 px-4 py-6 text-center transition-colors hover:bg-muted/40">
-                    <ImagePlus className="size-6 text-muted-foreground" />
-                    <div>
-                      <p className="text-base font-medium leading-relaxed text-primary">
-                        Click to upload image
-                      </p>
-                      <p className="text-base text-muted-foreground leading-relaxed">
-                        PNG, JPG, WEBP up to 10MB
-                      </p>
-                    </div>
-                    <Input
-                      onChange={handleFilePicker}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                    />
-                  </label>
-                )}
+                <FileUpload
+                  label="Outfit image"
+                  disabled={isBusy}
+                  files={outfitFormData.imageURL ? [outfitFormData.imageURL] : []}
+                  onChange={([file]) => setFormData((prev) => ({...prev, imageURL: file}))}
+                  onRemove={() => setFormData((prev) => ({...prev, imageURL: undefined}))}
+                />
               </div>
 
-              {/* 3D model upload */}
               <div className="space-y-1.5">
-                <Label className="text-sm font-semibold text-foreground">
-                  3D Model (.glb)
-                </Label>
-
-                {/* The picked GLB replaces the drop area. Click the name to
-                    replace it; a GLB can't preview as an image. */}
-                {outfitFormData.modelURL ? (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/20 px-3 py-2">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                      <Box className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="truncate text-sm font-medium text-foreground">
-                        {outfitFormData.modelURL instanceof File
-                          ? outfitFormData.modelURL.name
-                          : outfitFormData.modelURL.toString().split("/").pop()}
-                      </span>
-                      <Input
-                        onChange={handleModelFilePicker}
-                        type="file"
-                        accept=".glb,model/gltf-binary"
-                        className="hidden"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFormData((prev) => ({...prev, modelURL: undefined}))
-                      }
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
-                      aria-label="Remove 3D model"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/60 bg-muted/20 px-4 py-6 text-center transition-colors hover:bg-muted/40">
-                    <Box className="size-6 text-muted-foreground" />
-                    <div>
-                      <p className="text-base font-medium leading-relaxed text-primary">
-                        Click to upload 3D model
-                      </p>
-                      <p className="text-base text-muted-foreground leading-relaxed">
-                        GLB files only
-                      </p>
-                    </div>
-                    <Input
-                      onChange={handleModelFilePicker}
-                      type="file"
-                      accept=".glb,model/gltf-binary"
-                      className="hidden"
-                    />
-                  </label>
-                )}
+                <Label className="text-sm font-semibold text-foreground">3D Model (.glb)</Label>
+                <FileUpload
+                  model
+                  label="AR model"
+                  disabled={isBusy}
+                  files={outfitFormData.modelURL ? [outfitFormData.modelURL] : []}
+                  onChange={([file]) => setFormData((prev) => ({...prev, modelURL: file}))}
+                  onRemove={() => setFormData((prev) => ({...prev, modelURL: undefined}))}
+                />
               </div>
 
               <div className="space-y-1.5">

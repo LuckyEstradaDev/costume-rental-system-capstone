@@ -1,14 +1,4 @@
-import {api} from "@/lib/axios";
+import {uploadFile} from "./fileUpload";
 
-export const modelUploadService = async (model: File | undefined) => {
-  const formData = new FormData();
-  if (model) {
-    formData.append("model", model);
-  }
-
-  return api.post("/api/cloudinary/upload-model", formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
-};
+export const modelUploadService = (file: File) =>
+  uploadFile<{url: string}>("/api/cloudinary/upload-model", "model", file);

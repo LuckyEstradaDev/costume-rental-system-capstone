@@ -75,8 +75,8 @@ export class RentRepository {
     return this.attachPayments(rents);
   }
 
-  async findByIdAndUpdate(id: string, updateData: Partial<IRent>) {
-    return await RentModel.findByIdAndUpdate(id, updateData, {
+  async findByIdAndUpdate(id: string, updateData: Partial<IRent>, filter: Record<string, unknown> = {}) {
+    return await RentModel.findOneAndUpdate({_id: id, ...filter}, updateData, {
       new: true,
       runValidators: true,
     });
