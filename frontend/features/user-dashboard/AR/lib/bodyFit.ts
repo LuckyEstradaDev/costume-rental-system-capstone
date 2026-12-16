@@ -13,6 +13,7 @@ export type Point3 = {x: number; y: number; z: number};
 type MeasuredPoint = Point3 & {visibility?: number};
 
 export type BodyMeasurements = {
+  marked?: true;
   /** shoulder joint (landmark 11) to shoulder joint (landmark 12), metres */
   shoulderWidth: number;
   /**
@@ -169,6 +170,8 @@ export function adjustedSleeveIn(sleeveLengthM: number): number {
  * distance of the body (either direction) still counts as a fit.
  */
 const FIT_TOLERANCE_IN = 2;
+const STRUCTURED_SHOULDER_TOLERANCE_IN = 0.5;
+const STRUCTURED_CATEGORIES = new Set(["suit", "coat and tie", "tuxedo"]);
 
 /** Minimum world-landmark visibility before a measurement is trusted. */
 const MEASURE_VIS_MIN = 0.6;
@@ -293,6 +296,7 @@ type CriterionComparison = {
   name: string;
   bodyIn: number;
   garmentIn: number;
+  smallToleranceIn?: number;
   small: {
     kind: "too-tight" | "too-short";
     tone: "red" | "amber";
@@ -311,10 +315,11 @@ function compareCriterion({
   name,
   bodyIn,
   garmentIn,
+  smallToleranceIn = FIT_TOLERANCE_IN,
   small,
   large,
 }: CriterionComparison): FitCriterion {
-  if (garmentIn < bodyIn - FIT_TOLERANCE_IN) {
+  if (garmentIn < bodyIn - smallToleranceIn) {
     return {
       key,
       kind: small.kind,
@@ -341,23 +346,33 @@ function shoulderFromGarment(
   garmentIn: number,
   bodyIn: number,
   size: string,
+  structuredPilot: boolean,
 ): FitCriterion {
-  return compareCriterion({
+  const detail = `Size ${size} shoulders measure ${inches(garmentIn)} in; yours are ${inches(bodyIn)} in.`;
+  const result = compareCriterion({
     key: "shoulder",
     name: "Shoulder",
     bodyIn,
     garmentIn,
+    smallToleranceIn: structuredPilot ? STRUCTURED_SHOULDER_TOLERANCE_IN : FIT_TOLERANCE_IN,
     small: {
       kind: "too-tight",
-      tone: "red",
-      text: `Size ${size} shoulders measure ${inches(garmentIn)} in; yours are ${inches(bodyIn)} in. This size may be too tight.`,
+      tone: structuredPilot ? "amber" : "red",
+      text: structuredPilot ? `${detail} The shoulders may feel narrow.` : `${detail} This size may be too tight.`,
     },
     large: {
       kind: "too-loose",
       tone: "amber",
-      text: `Size ${size} shoulders measure ${inches(garmentIn)} in; yours are ${inches(bodyIn)} in. It will look oversized.`,
+      text: structuredPilot ? `${detail} This cut has extra shoulder room.` : `${detail} It will look oversized.`,
     },
   });
+
+  if (!structuredPilot) return result;
+  switch (result.kind) {
+    case "too-tight": return {...result, label: "Shoulders may be narrow"};
+    case "too-loose": return {...result, label: "Extra shoulder room"};
+    default: return {...result, label: "Shoulder fit expected"};
+  }
 }
 
 function shoulderFromChart(
@@ -427,6 +442,7 @@ function sleeveCriterion(
   sleeveLengthM: number | null,
   garment: GarmentMeasurements | undefined,
   size: string,
+  marked?: true,
 ): FitCriterion {
   if (sleeveLengthM === null || !Number.isFinite(sleeveLengthM) || sleeveLengthM <= 0) {
     return noDataCriterion("sleeve", "Sleeve");
@@ -434,7 +450,7 @@ function sleeveCriterion(
   const garmentIn = positiveIn(garment?.sleeveLength);
   if (garmentIn === null) return noDataCriterion("sleeve", "Sleeve");
 
-  const bodyIn = adjustedSleeveIn(sleeveLengthM);
+  const bodyIn = marked ? sleeveLengthM * M_TO_IN : adjustedSleeveIn(sleeveLengthM);
   return compareCriterion({
     key: "sleeve",
     name: "Sleeve",
@@ -546,7 +562,11 @@ export function evaluateFit(
     return size ? {size, criteria: [waistCriterion(waistIn, garmentFor(size, garmentSizes), size)]} : {size: null, criteria: []};
   }
 
-  const bideltoid = bideltoidFromJoint(measurements.shoulderWidth);
+  const bideltoid = measurements.marked
+    ? measurements.shoulderWidth * M_TO_IN
+    : bideltoidFromJoint(measurements.shoulderWidth);
+  const structuredPilot = measurements.marked === true &&
+    STRUCTURED_CATEGORIES.has(category?.trim().toLowerCase() ?? "");
   const measuredSize = sizeFromShoulderWidth(bideltoid, previousSize);
   const estimatedNote = " (estimated because this size has no usable measurements)";
 
@@ -559,7 +579,7 @@ export function evaluateFit(
     const garment = garmentFor(pickedSize, garmentSizes);
 
     if (hasShoulder(garment)) {
-      shoulder = shoulderFromGarment(garment.shoulder, bideltoid, pickedSize);
+      shoulder = shoulderFromGarment(garment.shoulder, bideltoid, pickedSize, structuredPilot);
     } else {
       const pickedMid = SIZE_MIDPOINT[pickedSize];
       shoulder =
@@ -578,7 +598,7 @@ export function evaluateFit(
     const garment = garmentFor(judgedSize, garmentSizes);
 
     if (hasShoulder(garment)) {
-      shoulder = shoulderFromGarment(garment.shoulder, bideltoid, judgedSize);
+      shoulder = shoulderFromGarment(garment.shoulder, bideltoid, judgedSize, structuredPilot);
     } else {
       const sizeRange = `${sizes[0]}-${sizes[sizes.length - 1]}`;
       const minMid = SIZE_MIDPOINT[sizes[0]];
@@ -595,8 +615,8 @@ export function evaluateFit(
   criteria.push(waistCriterion(waistIn, garment, judgedSize));
   if (!isLongCutCategory(category)) {
     criteria.push(
-      sleeveCriterion(measurements.sleeveLength, garment, judgedSize),
-      lengthCriterion(measurements.torsoLength, garment, judgedSize),
+      sleeveCriterion(measurements.sleeveLength, garment, judgedSize, measurements.marked),
+      lengthCriterion(measurements.marked ? null : measurements.torsoLength, garment, judgedSize),
     );
   }
   return {size: judgedSize, criteria};

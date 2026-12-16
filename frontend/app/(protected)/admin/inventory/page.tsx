@@ -225,7 +225,7 @@ function InventoryPageContent({
                   variant="ghost"
                   size="sm"
                   aria-label="Filters"
-                  className="h-9 shrink-0 gap-2 border-border bg-transparent"
+                  className="h-9 shrink-0 gap-2 rounded-full border-border bg-transparent"
                 >
                   <SlidersHorizontal className="size-4" />
                   <span className="hidden sm:inline">Filters</span>

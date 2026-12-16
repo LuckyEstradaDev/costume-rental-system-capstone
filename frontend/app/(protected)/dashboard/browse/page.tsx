@@ -237,7 +237,7 @@ export default function Dashboard() {
               variant="default"
               size="sm"
               aria-label="Sort"
-              className="h-10 gap-2 rounded-xl px-3.5 text-sm font-medium"
+              className="h-10 gap-2 rounded-full px-3.5 text-sm font-medium"
             >
               <ArrowUpDown className="size-3.5" />
               <span className="hidden sm:inline">Sort</span>
@@ -272,7 +272,7 @@ export default function Dashboard() {
               variant="default"
               size="sm"
               aria-label="Filters"
-              className="h-10 gap-2 rounded-xl px-3.5 text-sm font-medium"
+              className="h-10 gap-2 rounded-full px-3.5 text-sm font-medium"
             >
               <SlidersHorizontal className="size-3.5" />
               <span className="hidden sm:inline">Filters</span>
@@ -319,7 +319,7 @@ export default function Dashboard() {
                     setActiveBranch("all");
                     setOnlyAr(false);
                   }}
-                  className="w-full px-2 py-1.5 text-center text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  className="w-full rounded-full px-2 py-1.5 text-center text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
                   Clear filters
                 </button>

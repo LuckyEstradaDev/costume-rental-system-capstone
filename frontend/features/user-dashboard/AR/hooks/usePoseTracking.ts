@@ -6,7 +6,7 @@ import {measureBody, shoulderWithAllowanceM} from "../lib/bodyFit";
 import {smoothBody} from "../lib/fitFeedback";
 import {updateOverlayTargets} from "../lib/overlayTargets";
 import {drawPoseDebug} from "../lib/poseDebug";
-import {captureSteadyValues, type MeasurementRequest} from "../lib/measurementCapture";
+import {freezeMeasurementFrame, type FrameRequest} from "../lib/measurementFrame";
 import type {ARRuntime} from "../types";
 import {smoothAlpha} from "../utils/math";
 import type {WebcamHandle} from "../components/WebCam";
@@ -21,8 +21,7 @@ export function usePoseTracking(
   webcamRef: RefObject<WebcamHandle | null>,
   poseDebugRef: RefObject<HTMLCanvasElement | null>,
   setStatus: (message: string) => void,
-  measurementRequest: RefObject<MeasurementRequest | null>,
-  cardShoulderRef: RefObject<number | null>,
+  frameRequest: RefObject<FrameRequest | null>,
 ): void {
   useEffect(() => {
     let poseLandmarker: PoseLandmarker | null = null;
@@ -33,7 +32,6 @@ export function usePoseTracking(
     let lastVideoTime = -1;
 
     function losePose(now: number) {
-      if (measurementRequest.current) measurementRequest.current.samples.length = 0;
       smoothBody(runtime, null, 1, now);
       updateOverlayTargets(runtime, [], [], now, setStatus);
       if (poseDebugRef.current) {
@@ -132,23 +130,16 @@ export function usePoseTracking(
           const worldLandmarks = result.worldLandmarks[0];
           const pose = result.landmarks[0];
           const measured = measureBody(worldLandmarks, pose);
-          const request = measurementRequest.current;
+          const request = frameRequest.current;
           if (request) {
-            const values = captureSteadyValues(request.samples, measured, pose,
-              video.videoWidth / video.videoHeight, now, cardShoulderRef.current);
-            if (values) {
-              measurementRequest.current = null;
-              request.complete(values);
-            }
+            frameRequest.current = null;
+            request(measured ? freezeMeasurementFrame(video, pose, measured.shoulderWidth) : null);
           }
           smoothBody(runtime, measured, emaAlpha, now);
           updateOverlayTargets(runtime, result.landmarks[0], worldLandmarks, now, setStatus);
 
           if (poseDebugRef.current) {
-            const cardShoulder = cardShoulderRef.current;
-            const scale = cardShoulder !== null && runtime.body.shoulder !== null && runtime.body.shoulder > 0
-              ? cardShoulder / runtime.body.shoulder
-              : runtime.refs.calibrationFactor.current;
+            const scale = runtime.refs.calibrationFactor.current;
             drawPoseDebug(poseDebugRef.current, runtime.videoRect, result.landmarks[0] ?? [], {
               shoulderM:
                 runtime.body.shoulder === null
@@ -173,5 +164,5 @@ export function usePoseTracking(
       cancelAnimationFrame(animationFrameId);
       poseLandmarker?.close();
     };
-  }, [runtime, webcamRef, poseDebugRef, setStatus, measurementRequest, cardShoulderRef]);
+  }, [runtime, webcamRef, poseDebugRef, setStatus, frameRequest]);
 }

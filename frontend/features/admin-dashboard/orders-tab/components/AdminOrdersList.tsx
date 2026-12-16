@@ -212,7 +212,7 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-9 gap-2 border-border bg-transparent"
+                className="h-9 gap-2 rounded-full border-border bg-transparent"
               >
                 <SlidersHorizontal className="size-3.5" />
                 Filters
@@ -274,7 +274,7 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="w-full justify-start"
+                  className="w-full justify-start rounded-full"
                   onClick={() => {
                     clearFilters();
                     setFiltersOpen(false);

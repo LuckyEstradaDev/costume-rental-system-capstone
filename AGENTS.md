@@ -22,6 +22,7 @@ Monorepo for a costume rental and sales management system with AI/AR virtual try
 - Do not input 5+ line comments, keep it concise.
 - Do not perform tasks outside your scope.
 - Always use Plan mode and ask further questions for clarity.
+- Write code as simple as possible without sacrificing quality. Make it so that EVEN A BEGINNER or an INTERN can understand the code properly. Prioritize readbility over code efficiency.
 
 ## TypeScript
 

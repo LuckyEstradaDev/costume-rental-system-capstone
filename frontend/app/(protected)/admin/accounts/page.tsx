@@ -324,7 +324,7 @@ export default function AccountsPage() {
           <Popover>
             <PopoverTrigger asChild>
               <Button type="button" variant="ghost" size="sm"
-                className="h-9 gap-2 border-border bg-transparent">
+                className="h-9 gap-2 rounded-full border-border bg-transparent">
                 <SlidersHorizontal className="size-3.5" aria-hidden />
                 Filters
                 {statusFilter !== "all" && <span className="size-1.5 rounded-full bg-accent" aria-hidden />}
@@ -337,7 +337,7 @@ export default function AccountsPage() {
                   options={ACCOUNT_STATUS_FILTERS} value={statusFilter} onValueChange={setStatusFilter} />
               </div>
               {statusFilter !== "all" && (
-                <Button type="button" variant="ghost" size="sm" className="w-full justify-start"
+                <Button type="button" variant="ghost" size="sm" className="w-full justify-start rounded-full"
                   onClick={() => setStatusFilter("all")}>
                   Clear filters
                 </Button>

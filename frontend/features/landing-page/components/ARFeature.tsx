@@ -22,7 +22,7 @@ export default function ARFeature() {
           <div className="max-w-[34rem]">
             <h2 className="text-primary text-7xl!">{arFeatureData.title}.</h2>
             <p className="mt-6 max-w-[42ch] text-primary leading-relaxed text-muted-foreground">{arFeatureData.description}</p>
-            <Link href="/dashboard/browse" className="mt-8 inline-flex min-h-11 items-center bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">{arFeatureData.ctaText}</Link>
+            <Link href="/dashboard/browse" className="landing-cta mt-8 inline-flex min-h-11 items-center bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">{arFeatureData.ctaText}</Link>
           </div>
         </Reveal>
       </div>

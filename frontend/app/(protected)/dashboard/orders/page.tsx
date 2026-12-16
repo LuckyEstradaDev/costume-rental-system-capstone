@@ -111,7 +111,7 @@ export default function OrdersPage() {
                 type="button"
                 variant="default"
                 size="sm"
-                className="h-9 gap-2 bg-background hover:border-primary hover:bg-primary hover:text-primary-foreground"
+                className="h-9 gap-2 rounded-full"
               >
                 <SlidersHorizontal className="size-3.5" />
                 Filters
@@ -147,7 +147,7 @@ export default function OrdersPage() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="w-full justify-start"
+                  className="w-full justify-start rounded-full"
                   onClick={() => {
                     clearFilters();
                     setFiltersOpen(false);
