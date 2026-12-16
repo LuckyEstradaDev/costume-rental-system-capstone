@@ -245,7 +245,7 @@ export default function AdminReviewsPage() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-9 gap-2 border-border bg-transparent"
+                  className="h-9 gap-2 rounded-full border-border bg-transparent"
                 >
                   <SlidersHorizontal className="size-4" />
                   Filters
@@ -296,7 +296,7 @@ export default function AdminReviewsPage() {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="w-full justify-start"
+                    className="w-full justify-start rounded-full"
                     onClick={() => {
                       clearFilters();
                       setFiltersOpen(false);

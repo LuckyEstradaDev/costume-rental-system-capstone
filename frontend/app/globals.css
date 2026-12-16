@@ -82,7 +82,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 1px;
+  --radius: 5px;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #40251F;
   --sidebar-primary: #4A342C;
@@ -299,7 +299,8 @@ body:has(.admin-content) :is(
   background: var(--background);
 }
 .landing-editorial .font-landing-serif { font-family: var(--landing-serif); }
-.landing-editorial * { border-radius: 0 !important; }
+.landing-editorial *:not(button, [data-slot="button"], .btn, .landing-cta) { border-radius: 0 !important; }
+.landing-editorial :is(button, [data-slot="button"], .btn, .landing-cta) { @apply rounded-full; }
 .landing-editorial .testimonial-avatar { border-radius: 50% !important; }
 .landing-editorial .testimonial-avatar img { border-radius: 50% !important; }
 .landing-editorial .max-w-7xl { max-width: 1700px; padding-inline: clamp(20px, 5.5vw, 104px); }
