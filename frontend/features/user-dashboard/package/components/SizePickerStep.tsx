@@ -18,6 +18,7 @@ export function SizePickerStep() {
     selections,
     selectSize,
     goBack,
+    getAvailableStock,
   } = usePackage();
 
   const [loading, setLoading] = useState(true);
@@ -25,8 +26,6 @@ export function SizePickerStep() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
-    // on first render, deduct the selections to the outfits
-
     setTimeout(() => {
       setLoading(false);
     }, 300);
@@ -35,17 +34,12 @@ export function SizePickerStep() {
   const sizes = useMemo(() => {
     if (!activeOutfit || !selectedVariant) return [];
     return selectedVariant.sizes
-      .map((sizeOption) => {
-        const taken = selections
-          .filter(
-            (sel) =>
-              sel.outfitId === activeOutfit._id && sel.size === sizeOption.size,
-          )
-          .reduce((sum, sel) => sum + sel.quantity, 0);
-        return {...sizeOption, stock: Math.max(0, sizeOption.stock - taken)};
-      })
+      .map((sizeOption) => ({
+        ...sizeOption,
+        stock: getAvailableStock(sizeOption.size),
+      }))
       .sort((a, b) => compareSizes(a.size, b.size));
-  }, [activeOutfit, selectedVariant, selections]);
+  }, [activeOutfit, selectedVariant, getAvailableStock]);
 
   if (!activeOutfit || !selectedVariant) return null;
 

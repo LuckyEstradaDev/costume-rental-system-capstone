@@ -15,16 +15,17 @@ export function AmountPickerStep() {
     setSelectedAmount,
     commitSelection,
     goBack,
+    getAvailableStock,
     getMaxAmount,
     getOutfitRemaining,
   } = usePackage();
 
-  if (!activeOutfit || !selectedVariant || !selectedSize) return null;
+  const outfitId = activeOutfit?._id;
+  if (!outfitId || !selectedVariant || !selectedSize) return null;
 
   const maxAmount = Math.floor(getMaxAmount());
-  const remaining = getOutfitRemaining(activeOutfit._id!);
-  const sizeData = selectedVariant.sizes.find((s) => s.size === selectedSize);
-  const stock = sizeData?.stock ?? 0;
+  const remaining = getOutfitRemaining(outfitId);
+  const stock = getAvailableStock(selectedSize);
 
   const canAdd = selectedAmount > 0 && selectedAmount <= maxAmount;
 
