@@ -56,7 +56,7 @@ An order must be cancelled before a customer can request an exchange through the
 
 Fully paid outfits cannot be cancelled for a change of mind. Once full payment is recorded, cancellation does not entitle you to a return of the price or reservation fee paid.
 
-If you change your mind about a fully paid purchase, you may request an exchange after the purchase is cancelled. Open your order and choose a different in-stock outfit from the same category with the same price for each unit you wish to exchange. You may choose a different size or variant of the same outfit if it is available. Staff check availability again at handover and record the exchange or give a reason for declining. Exchange requests expire after 24 hours if not completed. Partial exchanges appear against the original item. The order is marked Exchanged once every unit has been exchanged.
+If you change your mind about a fully paid purchase, you may request an exchange after the purchase is cancelled. Open your order and choose a different in-stock outfit from the same category for each unit you wish to exchange. If a replacement costs more, pay the difference at handover. For a replacement that costs the same or less, no additional payment is due and no refund is issued. Staff check availability again at handover and record the exchange or give a reason for declining. Exchange requests expire after 24 hours if not completed. Partial exchanges appear against the original item. The order is marked Exchanged once every unit has been exchanged.
 
 Staff decline exchanges for copies with confirmed damage. Other eligible copies on the same order can proceed. A copy purchased as a rental damage penalty is ineligible for exchange.
 

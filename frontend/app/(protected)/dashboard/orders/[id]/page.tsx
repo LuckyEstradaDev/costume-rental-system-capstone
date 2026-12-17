@@ -4,7 +4,7 @@ import Link from "next/link";
 import {useParams, useRouter} from "next/navigation";
 import {motion} from "framer-motion";
 import {isAxiosError} from "axios";
-import {ArrowLeft, ChevronLeft, CreditCard, SearchX, XCircle} from "lucide-react";
+import {ArrowLeft, ChevronLeft, CreditCard, Info, SearchX, XCircle} from "lucide-react";
 import {fadeInUp} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -30,7 +30,7 @@ import type {UserOrderDetails} from "@/features/user-dashboard/orders/services/o
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {ONLINE_PAYMENT_METHODS} from "@/features/user-dashboard/payment/types/IPaymongo";
 import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages";
-import {Alert, useNotification} from "@/components/ui/alert";
+import {useNotification} from "@/components/ui/alert";
 
 const PAYABLE_METHODS = [...ONLINE_PAYMENT_METHODS, "online"];
 const orderCanvas = "order-detail-typography min-w-0 space-y-6";
@@ -131,6 +131,8 @@ export default function OrderDetailsPage() {
   );
 
   const fullyPaid = order?.payment?.status === "paid" || Boolean(order?.payment?.paidAt);
+  const showExchangeNote = order?.type === "purchase" && fullyPaid &&
+    (order.status === "cancelled" || order.status === "received");
   const exchangeItemIndex = order?.type === "purchase"
     ? order.items.findIndex((_, index) => canExchangeUnit(order, index))
     : -1;
@@ -190,17 +192,9 @@ export default function OrderDetailsPage() {
             <h1 className="break-all text-2xl font-semibold sm:text-3xl">
               {order.referenceID}
             </h1>
-            {exchangeItemIndex >= 0 && (
-              <Button asChild variant="secondary" size="lg">
-                <Link href={exchangePath(orderId)}>Request exchange</Link>
-              </Button>
-            )}
           </div>
         </motion.div>
       </div>
-      {(order.status === "cancelled" || order.status === "received") && fullyPaid && order.type === "purchase" && (
-        <Alert title="Fully paid purchases can be exchanged for an in-stock outfit in the same category at the same price." variant="info" />
-      )}
       {order.status === "cancelled" && order.cancellationReason && (
         <p className="text-sm text-muted-foreground">Cancellation reason: {order.cancellationReason}</p>
       )}
@@ -278,6 +272,22 @@ export default function OrderDetailsPage() {
           });
         }}
       />
+
+      {(showExchangeNote || exchangeItemIndex >= 0) && (
+        <section aria-label="Order exchange" className="flex flex-col gap-3 rounded-lg border border-border/60 bg-background px-4 py-3.5 sm:flex-row sm:items-center">
+          {showExchangeNote && (
+            <p className="flex min-w-0 flex-1 items-start gap-3 text-sm font-semibold text-primary">
+              <Info aria-hidden className="mt-0.5 size-5 shrink-0" />
+              Fully paid purchases can be exchanged for a different in-stock outfit in the same category. Pay any price increase at handover. Lower-priced replacements have no refund.
+            </p>
+          )}
+          {exchangeItemIndex >= 0 && (
+            <Button asChild variant="default" size="lg" className="self-end sm:ml-auto sm:self-auto">
+              <Link href={exchangePath(orderId)}>Request exchange</Link>
+            </Button>
+          )}
+        </section>
+      )}
 
       {showActionBar && (
         <motion.div

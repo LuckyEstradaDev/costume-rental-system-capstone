@@ -26,7 +26,7 @@ export function CancellationPolicy({reservationOnly = false}: {reservationOnly?:
         {
           icon: CirclePercent,
           title: "Fully paid orders",
-          description: <><strong className="font-semibold text-foreground">Fully paid outfits cannot be cancelled for a change of mind.</strong> After a fully paid purchase is cancelled, you may request an exchange for a different in-stock outfit from the same category with the same price. Staff confirm availability at handover.</>,
+          description: <><strong className="font-semibold text-foreground">Fully paid outfits cannot be cancelled for a change of mind.</strong> After a fully paid purchase is cancelled, you may request an exchange for a different in-stock outfit from the same category. Pay any price increase at handover. Lower-priced replacements have no refund.</>,
         },
       ]}
     />

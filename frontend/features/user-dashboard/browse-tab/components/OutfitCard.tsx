@@ -22,7 +22,7 @@ import type {IReview} from "@/features/user-dashboard/review/types/IReview";
 import {buildOutfitPath} from "@/lib/reference-path";
 import {getOutfitArFit} from "../utils/outfitAr";
 
-import {useExchangePicker, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
+import {useExchangePicker, exchangePath, exchangeDifferenceCents} from "@/features/user-dashboard/orders/exchangePicker";
 
 type OutfitCardProps = {
   outfit: IOutfit;
@@ -130,7 +130,12 @@ export function OutfitCard({outfit, priceMode = "rent", packageSelection}: Outfi
 
         <div className="min-w-0">
           <TooltipProvider>
-            {Number.isFinite(price) && price > 0 ? packageSelection ? (
+            {exchange ? (
+              <div className="flex flex-wrap items-baseline gap-1">
+                <BrowsePriceAmount price={exchangeDifferenceCents(price, exchange.originalPrice, 1) / 100} />
+                <span className="text-sm text-muted-foreground">due at handover</span>
+              </div>
+            ) : Number.isFinite(price) && price > 0 ? packageSelection ? (
               <BrowsePriceAmount price={price} />
             ) : (
               <Tooltip>

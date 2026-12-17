@@ -37,6 +37,8 @@ export type ExchangePick = {
   quantity: number;
   name: string;
   color: string;
+  price: number;
+  imageURL?: string;
 };
 
 type ExchangeDraft = {
@@ -65,8 +67,13 @@ export type ExchangePicker = {
 };
 export const ExchangeContext = createContext<ExchangePicker | null>(null);
 export const useExchangePicker = () => useContext(ExchangeContext);
+export function exchangeDifferenceCents(replacementPrice: number, originalPrice: number, quantity: number) {
+  return Math.max(0, Math.round(replacementPrice * 100) - Math.round(originalPrice * 100)) * quantity;
+}
+
 export function matchesExchange(outfit: IOutfit, exchange: ExchangePicker) {
-  return !!exchange.category.trim() && outfit.category.trim().toLowerCase() === exchange.category.trim().toLowerCase() &&
-    outfit.price != null && String(outfit.price).trim() !== "" && Number(Number(outfit.price)) === exchange.originalPrice &&
+  return !!outfit._id && outfit._id.toLowerCase() !== exchange.originalId.toLowerCase() &&
+    !!exchange.category.trim() && outfit.category.trim().toLowerCase() === exchange.category.trim().toLowerCase() &&
+    outfit.price != null && String(outfit.price).trim() !== "" && Number.isFinite(Number(outfit.price)) && Number(outfit.price) >= 0 &&
     outfit.variants.some(variant => variant.sizes.some(size => size.stock > 0));
 }

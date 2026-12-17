@@ -6,18 +6,18 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {StatusBadge} from "@/components/ui/status-badge";
 import {api} from "@/lib/axios";
-import {formatReadableDateTime} from "@/lib/formatters";
+import {formatCurrency, formatReadableDateTime} from "@/lib/formatters";
 import Image from "next/image";
 import {ArrowRight} from "lucide-react";
 import {getColorValue} from "@/features/admin-dashboard/inventory-tab/constants/constants";
-import {countPickedUnits} from "../exchangePicker";
+import {countPickedUnits, exchangeDifferenceCents} from "../exchangePicker";
 import {getSafeOrderImageSrc} from "../utils/image";
 import {DamageInspectionDialog} from "@/features/damage/DamageInspectionDialog";
 import {useInspectionContext, useOrderDamage} from "@/features/damage/damageApi";
 import type {Snapshot} from "../../cart/types/ISnapshot";
 
 type ExchangeDecision =
-  | {decision: "complete"}
+  | {decision: "complete"; collectedDifferenceCents: number}
   | {decision: "decline"; reason: string};
 
 export interface PurchaseExchange {
@@ -75,6 +75,7 @@ export function PurchaseExchanges({order, staff = false}: Props) {
       const original = order.items[entry.itemIndex];
       const quantity = entries.reduce((total, exchange) => total + exchange.replacement.quantity, 0);
       const target = {...entry.replacement, quantity};
+      const differenceCents = original ? exchangeDifferenceCents(target.price, original.price, quantity) : 0;
       const picked = countPickedUnits(order, entry.itemIndex);
       const ids = entries.map(({_id}) => _id);
       const unavailableTags = exchanges.filter((other) => other._id !== entry._id && other.itemIndex === entry.itemIndex &&
@@ -100,8 +101,8 @@ export function PurchaseExchanges({order, staff = false}: Props) {
         {entries.some((exchange) => exchange.damagedQuantity) && <p className="text-sm">
           Damaged copies declined: {entries.reduce((total, exchange) => total + (exchange.damagedQuantity ?? 0), 0)}
         </p>}
-        {entry.status === "requested" && original && (
-          <p className="text-muted-foreground">Exchanges are allowed only for replacements with the same price as the original outfit.</p>
+        {(entry.status === "requested" || entry.status === "held") && differenceCents > 0 && (
+          <p className="text-muted-foreground">Due at handover: {formatCurrency(differenceCents / 100)}</p>
         )}
         <StatusBadge status={entry.status} label={entry.status === "held" ? "Replacement on hold" : undefined} />
         {staff && order._id && entry.status === "requested" && inspection.data && (
@@ -123,6 +124,7 @@ export function PurchaseExchanges({order, staff = false}: Props) {
             handoverHint={anyUnpaid ? "Confirm the full damage payment before handing over the replacement."
               : !photosRecorded ? "Record the replacement photos before handing it over." : undefined}
             busy={mutation.isPending}
+            differenceCents={differenceCents}
             submit={async (body) => {await mutation.mutateAsync({ids, body});}}
           />
         )}
@@ -136,12 +138,14 @@ function ExchangeReviewActions({
   canConfirm,
   handoverHint,
   busy,
+  differenceCents,
   submit,
 }: {
   held: boolean;
   canConfirm: boolean;
   handoverHint?: string;
   busy: boolean;
+  differenceCents: number;
   submit: (decision: ExchangeDecision) => Promise<void>;
 }) {
   const reasonId = useId();
@@ -168,11 +172,13 @@ function ExchangeReviewActions({
       <div className="flex flex-wrap gap-2">
         {held ? <AlertDialogComponent
           title="Release the replacement outfit?"
-          description="Confirm that the customer received the replacement outfit."
-          actionLabel="Release replacement"
+          description={differenceCents > 0
+            ? `Confirm that you collected ${formatCurrency(differenceCents / 100)} and handed over the replacement outfit.`
+            : "Confirm that the customer received the replacement outfit."}
+          actionLabel={differenceCents > 0 ? "Confirm payment and release" : "Release replacement"}
           actionDisabled={busy || !canConfirm}
           content={errorMessage}
-          action={() => submitDecision({decision: "complete"})}
+          action={() => submitDecision({decision: "complete", collectedDifferenceCents: differenceCents})}
         >
           <Button type="button" disabled={busy || !canConfirm} onClick={() => setError("")}>Release replacement</Button>
         </AlertDialogComponent> : <AlertDialogComponent

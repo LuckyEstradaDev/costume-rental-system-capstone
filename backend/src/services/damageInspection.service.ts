@@ -445,8 +445,8 @@ export async function inspectPurchaseExchange(id: string, exchangeId: string, st
     const currentSize = current?.variants.id(replacement.variantId)?.sizes.find((size) => size.size === replacement.size);
     if (eligibleQuantity > 0 && (!current || !currentSize || currentSize.stock < eligibleQuantity ||
         current.category.trim().toLowerCase() !== original.category.trim().toLowerCase() ||
-        Number(current.price) !== original.price)) {
-      throw new HTTPError("The selected replacement is no longer available at the original price.", 409);
+        current.price == null || Math.round(current.price * 100) !== Math.round(replacement.price * 100))) {
+      throw new HTTPError("The selected replacement is no longer available at the requested price.", 409);
     }
     const restocked = neverLeftShop
       ? (order.exchangeOriginalStockHeld ? replacement.quantity : 0)

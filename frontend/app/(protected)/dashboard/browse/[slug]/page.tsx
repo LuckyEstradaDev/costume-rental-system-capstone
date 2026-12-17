@@ -5,7 +5,7 @@ import {EmptyState} from "@/components/ui/empty-state";
 import Image from "next/image";
 import Link from "next/link";
 import {useState} from "react";
-import {useExchangePicker, matchesExchange, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
+import {useExchangePicker, matchesExchange, exchangePath, exchangeDifferenceCents} from "@/features/user-dashboard/orders/exchangePicker";
 import {useRouter, useParams} from "next/navigation";
 import {motion} from "framer-motion";
 import {Portal} from "radix-ui";
@@ -325,6 +325,8 @@ export default function BrowseOutfitPage() {
       quantity,
       name: currentOutfit.name,
       color: activeVariant.color,
+      price: Number(currentOutfit.price),
+      imageURL: typeof currentOutfit.imageURL === "string" ? currentOutfit.imageURL : undefined,
     });
     router.replace(exchangePath(exchange.orderId));
   };
@@ -519,7 +521,7 @@ export default function BrowseOutfitPage() {
   );
 
   const exchangeDifference = exchange
-    ? (Math.round(Number(currentOutfit.price) * 100) - Math.round(exchange.originalPrice * 100)) * quantity / 100
+    ? exchangeDifferenceCents(Number(currentOutfit.price), exchange.originalPrice, quantity) / 100
     : 0;
 
   const colorsBlock = (
@@ -738,7 +740,9 @@ export default function BrowseOutfitPage() {
         />
       )}
 
-      {exchange && canSubmitQuantity && <p className="text-base text-muted-foreground">{exchangeDifference === 0 ? "Even exchange. No payment is due." : (exchangeDifference > 0 ? "You pay " : "You receive ") + formatPrice(Math.abs(exchangeDifference)) + " at handover."}</p>}
+      {exchange && canSubmitQuantity && <p className="text-base text-muted-foreground">
+        {exchangeDifference > 0 ? `Pay ${formatPrice(exchangeDifference)} at handover.` : "No additional payment is due."}
+      </p>}
       <ReviewsSection reviews={outfitReviews} isLoading={isReviewsLoading} />
 
       {relatedOutfits.length > 0 && (

@@ -10,7 +10,7 @@ import {getDamageOperation} from "../repositories/DamageRepository.js";
 const sameCategory = (left: string, right: string) =>
   !!left.trim() && left.trim().toLowerCase() === right.trim().toLowerCase();
 
-const samePrice = (left: number, right: number) => left === right;
+const priceCents = (price: number) => Math.round(price * 100);
 
 export const EXCHANGE_REQUEST_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -25,6 +25,7 @@ type ExchangeInput = {
   exchangeIds?: unknown;
   decision?: unknown;
   reason?: unknown;
+  collectedDifferenceCents?: unknown;
 };
 
 const isExchangeInput = (value: unknown): value is ExchangeInput =>
@@ -193,7 +194,14 @@ export async function handleExchange(
       }
       const neverLeftShop = order.status === "cancelled" && !order.receivedAt && order.cancelledFrom !== "received";
 
+      let differenceCents = 0;
       for (const entry of entries) {
+        const original = order.items[entry.itemIndex];
+        if (!original) throw new HTTPError("Original item is unavailable.", 409);
+        const replacement = entry.replacement;
+        const settlementCents = Math.max(0, priceCents(replacement.price) - priceCents(original.price)) * replacement.quantity;
+        differenceCents += settlementCents;
+        entry.settlementCents = settlementCents;
         if (entry.status === "held") {
           if (await hasUnpaidExchangeDamage(String(entry._id))) {
             throw new HTTPError("Collect the full damage balance before handing over the replacement.", 409);
@@ -207,26 +215,24 @@ export async function handleExchange(
         if (!neverLeftShop || entry.status !== "requested" || entry.inspectionId) {
           throw new HTTPError("Finish the exchange inspection before handing over the replacement.", 409);
         }
-        const replacement = entry.replacement;
-        const original = order.items[entry.itemIndex];
-        if (!original) {
-          throw new HTTPError("Original item is unavailable.", 409);
-        }
-
         const outfit = await exchangeRepo.outfit(replacement.outfitId);
         const size = outfit?.variants.id(replacement.variantId)?.sizes.find((s) => s.size === replacement.size);
         const quantity = replacement.quantity;
-        if (!outfit || !size || size.stock < quantity || !sameCategory(outfit.category, original.category) || !samePrice(Number(outfit.price), original.price)) {
-          throw new HTTPError("Replacement is no longer available in the original category at the same price.", 409);
+        if (!outfit || !size || size.stock < quantity || !sameCategory(outfit.category, original.category)) {
+          throw new HTTPError("Replacement is no longer available in the original category.", 409);
         }
-        if (!samePrice(replacement.price, original.price)) {
-          throw new HTTPError("Choose a replacement with the same price as the original outfit.", 409);
+        if (outfit.price == null || priceCents(outfit.price) !== priceCents(replacement.price)) {
+          throw new HTTPError("The replacement price changed. Ask the customer to submit a new request.", 409);
         }
 
         stockChanges.push([replacement.outfitId, replacement.variantId, replacement.size, -quantity]);
         if (order.exchangeOriginalStockHeld) {
           stockChanges.push([original.outfitId, original.variantId, original.size, quantity]);
         }
+      }
+
+      if (differenceCents > 0 && input.collectedDifferenceCents !== differenceCents) {
+        throw new HTTPError("Confirm collection of the full price difference before handing over the replacement.", 409);
       }
 
       const references = new Map<string, string>();
@@ -291,10 +297,8 @@ export async function handleExchange(
       if (!item) {
         throw new HTTPError("Original item is unavailable.", 409);
       }
-      if (item.outfitId === outfitId.toLowerCase() &&
-          item.variantId === variantId.toLowerCase() &&
-          item.size === size) {
-        throw new HTTPError("Choose a different size or outfit for exchange.", 400);
+      if (item.outfitId.toLowerCase() === outfitId.toLowerCase()) {
+        throw new HTTPError("Choose a different outfit for exchange.", 400);
       }
 
       const existing = order.exchanges.filter((e) => e.itemIndex === itemIndex && e.status !== "declined");
@@ -314,10 +318,10 @@ export async function handleExchange(
         stock.stock < 1 ||
         outfit.price == null ||
         !Number.isFinite(outfit.price) ||
-        !sameCategory(outfit.category, item.category) ||
-        !samePrice(Number(outfit.price), item.price)
+        outfit.price < 0 ||
+        !sameCategory(outfit.category, item.category)
       ) {
-        throw new HTTPError("Choose an in-stock outfit from the same category with the same price.", 409);
+        throw new HTTPError("Choose an in-stock outfit from the same category.", 409);
       }
 
       const matchesSize = ({replacement}: {replacement: Snapshot}) =>
