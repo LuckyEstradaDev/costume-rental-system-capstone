@@ -6,6 +6,7 @@ import type {IOrder} from "../buy/types/IOrder";
 
 type ExchangeOrder = {
   status: string;
+  damagePenaltyRentId?: string;
   payment?: {status?: string; paidAt?: string | Date} | null;
   items: {quantity: number}[];
   exchanges?: PurchaseExchange[];
@@ -13,12 +14,12 @@ type ExchangeOrder = {
 
 export function countPickedUnits(order: ExchangeOrder, index: number) {
   return order.exchanges?.reduce((count, entry) => count +
-    (entry.itemIndex === index && entry.status !== "declined" ? entry.replacement.quantity : 0), 0) ?? 0;
+    (entry.itemIndex === index ? (entry.damagedQuantity ?? 0) + (entry.status !== "declined" ? entry.replacement.quantity : 0) : 0), 0) ?? 0;
 }
 
 export function canExchangeUnit(order: ExchangeOrder, index: number) {
   const item = order.items[index];
-  return !!item && (order.status === "cancelled" || order.status === "received") &&
+  return !!item && !order.damagePenaltyRentId && (order.status === "cancelled" || order.status === "received") &&
     (order.payment?.status === "paid" || !!order.payment?.paidAt) &&
     countPickedUnits(order, index) < item.quantity;
 }

@@ -18,11 +18,12 @@ export const orderService = async (
   orderData: IOrder,
   paymentData: IPayment,
 ) => {
-  await validateCheckoutOutfits(orderData.items, "purchase");
+  const items = (await validateCheckoutOutfits(orderData.items, "purchase")).map(({item}) => item);
   const notes = normalizeNotes(orderData.notes);
   const order = orderRepository.create(
     {
       ...orderData,
+      items,
       ...(notes ? {notes} : {}),
     },
     paymentData,
@@ -30,7 +31,7 @@ export const orderService = async (
 
   const referenceId = (await order).referenceID;
 
-  const outfit: any = orderData.items.map((item: Snapshot) => {
+  const outfit: any = items.map((item: Snapshot) => {
     return {
       outfitId: item.outfitId,
       variantId: item.variantId,
@@ -76,11 +77,7 @@ export const packageOrderService = async (
   paymentData: IPayment,
   notes?: string,
 ) => {
-  await validateCheckoutPackages(packageData.packageItems, "purchase");
-  //flatten all package item snapshots into a single consolidated order
-  const items: Snapshot[] = packageData.packageItems.flatMap(
-    (packageItem) => packageItem.items,
-  );
+  const items = await validateCheckoutPackages(packageData.packageItems, "purchase");
 
   //build the order data with package items and total amount
   const totalAmount = packageData.packageItems.reduce((total, packageItem) => {

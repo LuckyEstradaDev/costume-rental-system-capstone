@@ -1,11 +1,12 @@
 import {HTTPError} from "../utils/HttpError.js";
 import {changeDamageCase, getDamageCase, getDamageCases, getDamageTransaction, type DamageCase} from "../repositories/DamageRepository.js";
 import {inputObject} from "./damageInspection.service.js";
+import {finalizeRentalPenalty} from "./rentalPenalty.service.js";
 
 type ProviderPayment = {id: string; amount: number; currency: string};
 
 export const damageBalanceCents = (entry: DamageCase) =>
-  entry.settlement?.paidAt ? 0 : entry.inspectionBalanceCents ??
+  entry.settlement?.paidAt || entry.purchaseWaived ? 0 : entry.inspectionBalanceCents ??
     Math.max(0, entry.feeCents - entry.depositAppliedCents - (entry.settlement?.cents ?? 0));
 
 export function paymentSummary(cases: DamageCase[]) {
@@ -31,6 +32,10 @@ export function paymentSummary(cases: DamageCase[]) {
 const paymentAmount = (entry: DamageCase) => entry.paymentTotalCents ?? damageBalanceCents(entry);
 
 async function syncReceipt(owner: DamageCase) {
+  if (owner.source === "rental-penalty" && owner.transactionId) {
+    await finalizeRentalPenalty(owner.transactionId);
+    return;
+  }
   const receipt = owner.settlement;
   if (!owner.paymentCaseIds?.length || !receipt?.paidAt) return;
   for (const id of owner.paymentCaseIds) {
@@ -45,10 +50,13 @@ async function syncReceipt(owner: DamageCase) {
   }
 }
 
-async function paymentOwner(id: string, expected?: unknown) {
+async function paymentOwner(id: string, expected?: unknown, revision?: unknown) {
   const requested = await getDamageCase(id);
   if (!requested?.transactionId || requested.source === "inventory") throw new HTTPError("Damage case not found.", 404);
-  const cases = await getDamageCases({transactionId: requested.transactionId, source: {$ne: "inventory"}});
+  if (requested.rentalPenalty && requested.rentalPenalty.revision !== revision) {
+    throw new HTTPError("The penalties changed. Refresh the order.", 409);
+  }
+  const cases = await paymentCases(requested);
   const pending = cases.filter((item) => damageBalanceCents(item) > 0)
     .sort((a, b) => String(a._id).localeCompare(String(b._id)));
   if (cases.some((item) => item.condition === "processing")) throw new HTTPError("Finish the inspection before collecting payment.", 409);
@@ -73,10 +81,23 @@ async function paymentOwner(id: string, expected?: unknown) {
   const owner = await changeDamageCase({
     _id: first._id, "settlement.paidAt": null, onlineAttempt: first.onlineAttempt,
     "onlinePayment.state": {$in: [null, "closed"]},
+    ...(first.rentalPenalty ? {"rentalPenalty.revision": first.rentalPenalty.revision} : {}),
     paymentCaseIds: first.paymentCaseIds ?? null,
   }, {$set: {paymentCaseIds: ids, paymentTotalCents: total}});
   if (!owner) throw new HTTPError("Payment options changed. Refresh the order.", 409);
   return owner;
+}
+
+async function paymentCases(requested: DamageCase) {
+  if (requested.source === "rental-penalty") {
+    const rent = await getDamageTransaction(String(requested.transactionId));
+    if (rent?.type !== "rent" || rent.status !== "returned") {
+      throw new HTTPError("Finish the return inspection before collecting payment.", 409);
+    }
+    return [requested];
+  }
+  return getDamageCases({transactionId: requested.transactionId,
+    source: {$in: ["rental-return", "purchase-exchange"]}, purchasePriceCents: null});
 }
 
 export async function hasUnpaidExchangeDamage(exchangeId: string) {
@@ -142,7 +163,8 @@ async function recordPaymongoSettlement(entry: DamageCase, sessionId: string, pa
     settlement: {method: "paymongo", cents, paidAt: new Date(), providerPaymentId: payment.id},
     "onlinePayment.state": "closed",
   }});
-  if (paid) await syncReceipt(paid);
+  const recorded = paid ?? await getDamageCase(String(entry._id));
+  if (recorded?.settlement?.providerPaymentId === payment.id) await syncReceipt(recorded);
 }
 
 export async function handleDamageCheckoutPaid(resource: unknown) {
@@ -155,8 +177,8 @@ export async function handleDamageCheckoutPaid(resource: unknown) {
 const eligibleBalance = (entry: DamageCase) =>
   entry.source !== "inventory" && entry.condition !== "processing" && damageBalanceCents(entry) > 0;
 
-export async function startDamageCheckout(id: string, expected?: unknown): Promise<{url: string}> {
-  let entry = await paymentOwner(id, expected);
+export async function startDamageCheckout(id: string, expected?: unknown, revision?: unknown): Promise<{url: string}> {
+  let entry = await paymentOwner(id, expected, revision);
   id = String(entry._id);
   if (!entry?.transactionId) throw new HTTPError("Damage case not found.", 404);
   if (!eligibleBalance(entry)) throw new HTTPError("There is no damage balance to pay.", 409);
@@ -192,7 +214,7 @@ export async function startDamageCheckout(id: string, expected?: unknown): Promi
   if (entry.onlinePayment?.state !== "creating") throw new HTTPError("The payment method changed. Refresh and retry.", 409);
 
   const result = await paymongo(`/v2${checkoutPath}`, "POST", {data: {attributes: {
-    line_items: [{name: `Damage penalties for order ${entry.transactionId}`, amount: paymentAmount(entry), quantity: 1, currency: "PHP"}],
+    line_items: [{name: `Return penalties for ${order.referenceID}`, amount: paymentAmount(entry), quantity: 1, currency: "PHP"}],
     payment_method_types: ["gcash", "paymaya", "qrph"],
     reference_number: entry.referenceID,
     success_url: orderUrl,
@@ -243,13 +265,13 @@ async function stopOnlineCheckout(entry: DamageCase) {
   }, {$set: {"onlinePayment.state": "closed"}});
 }
 
-export async function prepareCounterPayment(id: string, expected?: unknown) {
-  const entry = await paymentOwner(id, expected);
+export async function prepareCounterPayment(id: string, expected?: unknown, revision?: unknown) {
+  const entry = await paymentOwner(id, expected, revision);
   if (!entry || !eligibleBalance(entry)) throw new HTTPError("There is no damage balance to pay.", 409);
   if (!entry.onlinePayment?.sessionId && entry.onlinePayment?.state !== "closed") {
     const claimed = await changeDamageCase({
       _id: entry._id, onlineAttempt: entry.onlineAttempt,
-      "onlinePayment.sessionId": null, "settlement.paidAt": null,
+      "onlinePayment.state": null, "settlement.paidAt": null,
     }, {
       $set: {onlinePayment: {state: "closed"}},
     });
@@ -271,16 +293,19 @@ export async function settleDamageAtCounter(id: string, staff: string, raw: unkn
     if (paid) return syncReceipt(paid);
     throw new HTTPError("Prepare this order for cash payment first.", 409);
   }
-  const current = await getDamageCases({transactionId: entry.transactionId, source: {$ne: "inventory"}});
+  const current = await paymentCases(entry);
   const receipt = current.find((item) => item._id.equals(entry._id) && item.settlement?.method === "counter");
   if (receipt) return syncReceipt(receipt);
   if (paymentSummary(current).due !== paymentAmount(entry)) throw new HTTPError("The damage balance changed. Refresh the order.", 409);
   id = String(entry._id);
   const cents = paymentAmount(entry);
-  if (!eligibleBalance(entry) || entry.onlinePayment?.state !== "closed" || inputObject(raw).cents !== cents) {
+  const input = inputObject(raw);
+  if (!eligibleBalance(entry) || entry.onlinePayment?.state !== "closed" || input.cents !== cents ||
+      (entry.rentalPenalty && entry.rentalPenalty.revision !== input.revision)) {
     throw new HTTPError("Prepare counter payment and confirm the full outstanding amount.", 409);
   }
-  const settled = await changeDamageCase({_id: entry._id, paymentTotalCents: cents, "onlinePayment.state": "closed", "settlement.paidAt": null}, {
+  const settled = await changeDamageCase({_id: entry._id, paymentTotalCents: cents, onlineAttempt: entry.onlineAttempt,
+    "onlinePayment.state": "closed", "settlement.paidAt": null}, {
     $set: {settlement: {method: "counter", cents, paidAt: new Date(), staff}},
   });
   const recorded = settled ?? await getDamageCase(id);

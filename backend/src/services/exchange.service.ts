@@ -50,10 +50,10 @@ export const allOrderUnitsExchanged = (order: Pick<OrderLike, "items" | "exchang
 export const shouldReleaseHeldExchangeStock = (order: OrderLike) =>
   Boolean(order.exchangeOriginalStockHeld) && !hasPendingExchangeRequests(order) && !allOrderUnitsExchanged(order);
 
-export const getUnexchangedHeldItems = (order: {items: {outfitId: string; variantId: string; size: string; quantity: number}[]; exchanges: {itemIndex: number; status: string; replacement: {quantity: number}}[]}) =>
+export const getUnexchangedHeldItems = (order: {items: {outfitId: string; variantId: string; size: string; quantity: number}[]; exchanges: {itemIndex: number; status: string; damagedQuantity?: number | null; replacement: {quantity: number}}[]}) =>
   order.items.flatMap((item, itemIndex) => {
-    const exchanged = order.exchanges.reduce((sum, entry) =>
-      sum + (entry.itemIndex === itemIndex && (entry.status === "exchanged" || entry.status === "held") ? entry.replacement.quantity : 0), 0);
+    const exchanged = order.exchanges.filter((entry) => entry.itemIndex === itemIndex).reduce((sum, entry) =>
+      sum + (entry.damagedQuantity ?? 0) + (["exchanged", "held"].includes(entry.status) ? entry.replacement.quantity : 0), 0);
     const quantity = item.quantity - exchanged;
     return quantity > 0 ? [{
       outfitId: item.outfitId,
@@ -115,6 +115,7 @@ export async function handleExchange(
   if (!order || (!exchangeId && String(order.userID) !== user)) {
     throw new HTTPError("Purchase not found.", 404);
   }
+  if (order.damagePenaltyRentId) throw new HTTPError("A damage penalty purchase is ineligible for exchange.", 409);
 
   const previousStatus = order.status;
   const expired = expireStaleExchangeRequests(order);
@@ -297,7 +298,8 @@ export async function handleExchange(
       }
 
       const existing = order.exchanges.filter((e) => e.itemIndex === itemIndex && e.status !== "declined");
-      const previouslyPicked = existing.reduce((sum, entry) => sum + entry.replacement.quantity, 0);
+      const previouslyPicked = existing.reduce((sum, entry) => sum + entry.replacement.quantity, 0) +
+        order.exchanges.filter((entry) => entry.itemIndex === itemIndex).reduce((sum, entry) => sum + (entry.damagedQuantity ?? 0), 0);
       if (quantity > item.quantity - previouslyPicked - (picked.get(itemIndex) ?? 0)) {
         throw new HTTPError("The quantity exceeds the number of units still eligible for exchange.", 409);
       }

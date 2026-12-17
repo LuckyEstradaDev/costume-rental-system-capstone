@@ -24,6 +24,8 @@ const orderSchema = new mongoose.Schema(
     },
 
     items: [snapshotSchema],
+    damagePenaltyRentId: Schema.Types.ObjectId,
+    damageRentalCreditCents: Number,
     handoverInspection: {type: damageInspectionSchema, select: false},
     reservationDamage: {type: [reservationDamageSchema], default: undefined, select: false},
     cancellationReason: {type: String, select: false},
@@ -40,6 +42,7 @@ const orderSchema = new mongoose.Schema(
       restocked: Boolean,
       settlementCents: Number,
       reason: String,
+      damagedQuantity: Number,
     }],
 
     isPackage: {

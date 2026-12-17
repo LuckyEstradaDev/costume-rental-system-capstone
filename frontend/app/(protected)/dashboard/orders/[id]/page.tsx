@@ -126,6 +126,7 @@ export default function OrderDetailsPage() {
       : ["pending", "reserved", "ready"];
   const canCancel = Boolean(
     order && cancellableStatuses.includes(order.status) &&
+      !(order.type === "purchase" && order.damagePenaltyRentId) &&
       !(order.returnInspectionRequired && (order.status === "active" || order.status === "overdue")),
   );
 

@@ -35,6 +35,7 @@ const rentSchema = new mongoose.Schema(
     reservationDamage: {type: [reservationDamageSchema], default: undefined, select: false},
     returnInspectionId: {type: Schema.Types.ObjectId, select: false},
     damageDepositSettlement: {type: returnDamageSchema, select: false},
+    rentalPenaltyPolicy: {type: Boolean},
     cancellationReason: {type: String, select: false},
 
     rentalDays: {

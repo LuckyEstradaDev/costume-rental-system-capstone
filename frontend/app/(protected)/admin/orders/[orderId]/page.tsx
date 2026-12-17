@@ -80,6 +80,7 @@ const getStatuses = (
   isPaymentPaid: boolean,
   hasSecurityDeposit: boolean,
 ) => {
+  if (order.damagePenaltyRentId) return [];
   const isRent = order.type === "rent";
   const isCash = order.payment?.method === "cash";
   const reservation = order.payment?.reservation;
@@ -759,6 +760,14 @@ export default function AdminOrderDetailsPage() {
               <dt>{recordedReservationPayment ? "Total payment" : "Order total"}</dt>
               <dd className="tabular-nums">{formatCurrency(order.totalAmount)}</dd>
             </div>
+            {order.damagePenaltyRentId && <>
+              <div className="flex justify-between gap-4"><dt>Rental credit</dt>
+                <dd>−{formatCurrency((order.damageRentalCreditCents ?? 0) / 100)}</dd>
+              </div>
+              <div className="flex justify-between gap-4"><dt>Damage purchase settlement</dt>
+                <dd>{formatCurrency(order.totalAmount - (order.damageRentalCreditCents ?? 0) / 100)}</dd>
+              </div>
+            </>}
           </dl>
         </section>
 
@@ -826,7 +835,7 @@ export default function AdminOrderDetailsPage() {
                 <>
                   <DepositSummary deposit={order.securityDeposit} />
                   {inspection.data?.depositSettlement && <div className="mt-3 space-y-1 text-sm">
-                    <p>Applied to damage fees: {formatCurrency((inspection.data.depositSettlement.cashDepositCents - inspection.data.depositSettlement.returnedCents) / 100)}</p>
+                    <p>{inspection.data.rentalPenaltyPolicy ? "Applied to damage purchase" : "Applied to damage fees"}: {formatCurrency((inspection.data.depositSettlement.cashDepositCents - inspection.data.depositSettlement.returnedCents) / 100)}</p>
                     <p>Cash returned: {formatCurrency(inspection.data.depositSettlement.returnedCents / 100)}</p>
                   </div>}
                 </>

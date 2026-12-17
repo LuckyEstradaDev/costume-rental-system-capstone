@@ -236,6 +236,9 @@ export const updateOrderOrRentStatusService = async (
 
   const inspection = await getDamageTransaction(id);
   if (!inspection) return null;
+  if (inspection.type === "purchase" && inspection.damagePenaltyRentId) {
+    throw new HTTPError("Manage this damage penalty purchase from the original rental.", 409);
+  }
   if (inspection.reservationDamage?.length) {
     if (status !== "cancelled") {
       throw new HTTPError("This reservation is blocked by inventory damage.", 409);
@@ -255,7 +258,7 @@ export const updateOrderOrRentStatusService = async (
       (inspection.status === "active" || inspection.status === "overdue")) {
     throw new HTTPError("Use the garment inspection to return this rental.", 409);
   }
-  if (status === "returned" && (inspection.handoverInspection ||
+  if (status === "returned" && (inspection.handoverInspection || (inspection.type === "rent" && inspection.rentalPenaltyPolicy) ||
       ("securityDeposit" in inspection && inspection.securityDeposit?.type === "Cash" && inspection.securityDeposit.status === "Held"))) {
     throw new HTTPError("Use the garment inspection to mark this rental returned.", 409);
   }

@@ -34,7 +34,9 @@ Collect and return rental items at the agreed time and place. Schedule changes r
 
 6. CARE AND RETURNS
 
-Handle rented garments with reasonable care and return them in substantially the condition received, allowing for ordinary wear from proper use. You may be responsible for loss or damage caused by misuse, negligence, or failure to follow care instructions, subject to applicable law. Return items at the agreed date and time. Any applicable late, repair, or replacement charge will be based on the circumstances and charges disclosed for the transaction. Contact us promptly about damage, loss, or delays.
+Handle rented garments with reasonable care and return them at the agreed date and time. Ordinary wear from proper use is allowed. If our staff confirm that you caused damage during the rental, you must purchase the affected copy at its standalone purchase price recorded at booking. We credit the rental payment for that copy toward the purchase and apply any eligible cash deposit to the remaining purchase balance. We return any unused cash deposit.
+
+Staff assess one late return fee per rental order returned after the agreed time and record the amount and reason. A late fee can apply alongside a required damage purchase. Payment is due at return. We hold the affected garment until the purchase balance and any late fee are fully paid. These rules apply to rentals booked under this policy. Contact us promptly about damage, loss, or delays.
 
 7. PURCHASE ORDERS
 
@@ -55,6 +57,8 @@ An order must be cancelled before a customer can request an exchange through the
 Fully paid outfits cannot be cancelled for a change of mind. Once full payment is recorded, cancellation does not entitle you to a return of the price or reservation fee paid.
 
 If you change your mind about a fully paid purchase, you may request an exchange after the purchase is cancelled. Open your order and choose a different in-stock outfit from the same category with the same price for each unit you wish to exchange. You may choose a different size or variant of the same outfit if it is available. Staff check availability again at handover and record the exchange or give a reason for declining. Exchange requests expire after 24 hours if not completed. Partial exchanges appear against the original item. The order is marked Exchanged once every unit has been exchanged.
+
+Staff decline exchanges for copies with confirmed damage. Other eligible copies on the same order can proceed. A copy purchased as a rental damage penalty is ineligible for exchange.
 
 Nothing here limits remedies required by Philippine law.
 

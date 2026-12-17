@@ -148,7 +148,7 @@ export const splitPaidPayments = (
   const rents: PaymentItem[] = [];
 
   for (const payment of payments) {
-    if (payment.status !== "paid") continue;
+    if (payment.status !== "paid" || payment.kind === "late-fee" || payment.kind === "damage-purchase") continue;
 
     const id = payment.orderID ? String(payment.orderID) : "";
     if (orderIds.has(id)) {

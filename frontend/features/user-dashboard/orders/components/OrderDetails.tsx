@@ -176,6 +176,14 @@ export function OrderDetails({
                 </div>
               </>
             )}
+            {item.type === "purchase" && item.damagePenaltyRentId && <>
+              <div className="flex items-center justify-between gap-4"><dt>Rental credit</dt>
+                <dd>−{formatCurrency((item.damageRentalCreditCents ?? 0) / 100)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4"><dt>Damage purchase settlement</dt>
+                <dd>{formatCurrency(item.totalAmount - (item.damageRentalCreditCents ?? 0) / 100)}</dd>
+              </div>
+            </>}
           </dl>
         </section>
 

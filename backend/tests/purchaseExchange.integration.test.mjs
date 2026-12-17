@@ -11,7 +11,7 @@ import {handleExchange, expirePendingExchangeRequestsService} from "../src/servi
 test("purchase exchanges persist stock and workflow changes in local MongoDB", async (t) => {
   const dbName = `morena_exchange_test_${new mongoose.Types.ObjectId()}`;
   try {
-    await mongoose.connect("mongodb://127.0.0.1:27017", {dbName, serverSelectionTimeoutMS: 5000});
+    await mongoose.connect(process.env.MORENA_TEST_MONGO_URL ?? "mongodb://127.0.0.1:27017", {dbName, serverSelectionTimeoutMS: 5000});
     const owner = new mongoose.Types.ObjectId();
     const staff = new mongoose.Types.ObjectId();
     await UserModel.collection.insertOne({_id: staff, role: "staff"});

@@ -19,18 +19,13 @@ export function RentalInstructions() {
       icon: AlarmClock,
       title: "Overdue penalty",
       description:
-        <>
-          A penalty applies when an outfit is returned after the agreed return date or time.
-          <strong className="mt-2 block text-base font-semibold text-primary">
-            Purchase price − rental price = overdue penalty
-          </strong>
-        </>,
+        "Staff assess one late return fee per rental order after the agreed return time and record the amount and reason. A late fee can apply alongside a damage purchase. Payment is due at return.",
     },
     {
       icon: ShieldAlert,
-      title: "Damage penalty",
+      title: "Required purchase for damage",
       description:
-        "Our team inspects returned outfits and sets the charge for damage beyond normal wear and tear.",
+        "If staff confirm you damaged an outfit during the rental, you must buy that copy at its standalone purchase price locked at booking. Your rental payment for that copy is credited toward the price. Any eligible cash deposit is applied to the purchase balance and unused cash is returned. We hold the outfit until the purchase balance and any late fee are paid.",
     },
   ];
 

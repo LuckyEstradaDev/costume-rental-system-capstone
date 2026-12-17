@@ -1,9 +1,29 @@
 import mongoose, {Schema} from "mongoose";
 
-export const damageSources = ["rental-return", "purchase-exchange", "inventory"] as const;
+export const damageSources = ["rental-return", "purchase-exchange", "inventory", "rental-penalty"] as const;
 export type DamageSource = typeof damageSources[number];
 
-const damageSchema = new Schema({
+const rentalPenaltySchema = new Schema({
+  lateFeeCents: Number,
+  lateFeeReason: String,
+  waivedUnits: {type: [String], default: []},
+  revision: {type: Number, default: 0},
+  saleReference: String,
+  finalizedAt: Date,
+  handedOverAt: Date,
+  handedOverBy: Schema.Types.ObjectId,
+  corrections: [new Schema({
+    staff: Schema.Types.ObjectId,
+    at: Date,
+    reason: String,
+    previousLateFeeCents: Number,
+    previousLateFeeReason: String,
+    previousWaivedUnits: [String],
+    previousDepositAppliedCents: Number,
+  }, {_id: false})],
+}, {_id: false});
+
+export const damageSchema = new Schema({
   referenceID: {type: String, required: true, unique: true},
   source: {type: String, enum: damageSources, required: true},
   operationId: {type: Schema.Types.ObjectId, required: true, index: true},
@@ -24,11 +44,16 @@ const damageSchema = new Schema({
   existingMarks: String,
   afterPhotos: [String],
   filedBy: {type: Schema.Types.ObjectId, required: true},
-  condition: {type: String, enum: ["processing", "held", "repairing", "repaired", "retired"], default: "processing", required: true},
+  condition: {type: String, enum: ["processing", "held", "repairing", "repaired", "retired", "purchased"], default: "processing", required: true},
   resolvedBy: Schema.Types.ObjectId,
   resolvedAt: Date,
   feeReason: String,
   feeCents: {type: Number, required: true},
+  purchasePriceCents: Number,
+  rentalCreditCents: Number,
+  purchaseWaived: Boolean,
+  purchaseDecisionRevision: Number,
+  rentalPenalty: rentalPenaltySchema,
   depositAppliedCents: {type: Number, required: true},
   depositReturnedCents: {type: Number, required: true},
   reservationOutcome: {type: String, enum: ["substituted", "missing"]},
@@ -37,7 +62,7 @@ const damageSchema = new Schema({
   paymentCaseIds: {type: [String], default: undefined},
   paymentTotalCents: Number,
   settlement: {
-    method: {type: String, enum: ["counter", "paymongo"]},
+    method: {type: String, enum: ["counter", "paymongo", "credits"]},
     cents: Number,
     paidAt: Date,
     staff: Schema.Types.ObjectId,
@@ -60,5 +85,5 @@ const photoSchema = new Schema({
   filedBy: {type: Schema.Types.ObjectId, required: true},
   mime: {type: String, required: true},
   bytes: {type: Buffer, required: true, select: false},
-}, {timestamps: true});
+}, {timestamps: true, autoCreate: false, autoIndex: false});
 export const DamagePhotoModel = mongoose.model("DamagePhotos", photoSchema);

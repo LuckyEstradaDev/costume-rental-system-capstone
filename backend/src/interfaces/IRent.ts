@@ -22,6 +22,7 @@ export interface IRent {
 
   // match Order.items structure for consistency
   items: Snapshot[];
+  rentalPenaltyPolicy?: boolean;
 
   rentalDays: number;
   eventDate?: Date;

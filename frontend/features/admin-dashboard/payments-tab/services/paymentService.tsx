@@ -14,7 +14,7 @@ export type PaymentItem = {
   referenceID: string;
   orderID?: string;
   orderReferenceID?: string;
-  kind?: "reservation" | "balance" | "exchange-collection" | "exchange-return";
+  kind?: "reservation" | "balance" | "exchange-collection" | "exchange-return" | "damage-purchase" | "late-fee";
   quantity?: number;
   method?: string;
   status: PaymentStatus;

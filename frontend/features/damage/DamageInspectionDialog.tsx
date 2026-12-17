@@ -16,7 +16,8 @@ import {formatCurrency} from "@/lib/formatters";
 import {DamagePhotoList} from "./DamagePhotoList";
 import {damageError, damageOrderPath, refreshDamage, uploadDamagePhotos, type InspectionContext} from "./damageApi";
 
-type Item = {name: string; quantity: number; color: string; size: string};
+type Item = {name: string; quantity: number; color: string; size: string;
+  damagePurchasePriceCents?: number; damageRentalCreditCents?: number};
 type Exchange = {id: string; itemIndex: number; quantity: number; noReturn: boolean; claimed: boolean; unavailableTags: number[]};
 type Outcome = "" | "pass" | "damage";
 const inspectionOutcomes: AdminSelectionOption<Outcome>[] = [
@@ -51,10 +52,15 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [confirmedAmount, setConfirmedAmount] = useState<number | null>(null);
   const [photosSaved, setPhotosSaved] = useState(false);
+  const [lateFee, setLateFee] = useState("");
+  const [lateFeeReason, setLateFeeReason] = useState("");
   const cashId = useId();
   const client = useQueryClient();
   const handover = mode === "handover" || mode === "replacement";
   const currentCash = mode === "return" ? context.cashDepositCents : 0;
+  const purchasePolicy = mode === "return" && context.rentalPenaltyPolicy;
+  const lateReturn = mode === "return" && context.lateReturn;
+  const declineDamage = mode === "exchange" && context.exchangeRejectsDamage;
   const resuming = exchange?.claimed || (mode === "return" && context.returnPending);
   const units = items.flatMap((item, itemIndex) => {
     if (exchange && itemIndex !== exchange.itemIndex) return [];
@@ -69,16 +75,21 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   const savedRentalHandover = Boolean(activateRental && (photosSaved || (units.length && context.evidence.length === units.length)));
   const selected = units.filter(({row}) => handover || row.outcome !== "");
   const selectedCount = exchange?.noReturn ? 0 : exchange?.quantity ?? units.length;
-  const penalties = selected.filter(({row, before}) =>
-    before && row.outcome === "damage" && cents(row.fee) > 0);
-  const totalFees = penalties.reduce((sum, {row}) => sum + cents(row.fee), 0);
-  const applied = Math.min(currentCash, totalFees);
+  const purchaseBalance = (item: Item) => Math.max(0, (item.damagePurchasePriceCents ?? 0) - (item.damageRentalCreditCents ?? 0));
+  const penalties = selected.filter(({row, before}) => row.outcome === "damage" &&
+    (purchasePolicy || (!declineDamage && before && cents(row.fee) > 0)));
+  const damageTotal = penalties.reduce((sum, {item, row}) => sum + (purchasePolicy ? purchaseBalance(item) : cents(row.fee)), 0);
+  const totalFees = damageTotal + (lateReturn ? cents(lateFee) : 0);
+  const applied = Math.min(currentCash, damageTotal);
   const cashBack = currentCash - applied;
   const balanceDue = totalFees - applied;
   const confirmedCash = cashBack > 0 && confirmedAmount === cashBack;
   const isComplete = (row: Row, hasHandover: boolean) => {
     if (handover) return row.files.length > 0;
     if (row.outcome !== "damage") return row.outcome === "pass";
+    if (purchasePolicy || declineDamage) {
+      return row.files.length > 0 && !!row.area.trim() && !!row.description.trim() && (!purchasePolicy || !!row.reason.trim());
+    }
     const fee = cents(row.fee);
     return row.files.length > 0 && !!row.area.trim() && !!row.description.trim() &&
       Number.isSafeInteger(fee) && fee >= 0 &&
@@ -86,6 +97,7 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   };
   const canSubmit = savedRentalHandover || resuming || exchange?.noReturn || (
     selected.length === selectedCount && selected.every(({row, before}) => isComplete(row, Boolean(before))) &&
+    (!lateReturn || (lateFee !== "" && Number.isSafeInteger(cents(lateFee)) && cents(lateFee) >= 0 && !!lateFeeReason.trim())) &&
     (cashBack === 0 || confirmedCash)
   );
 
@@ -107,13 +119,14 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
             itemIndex, unit, photos, damaged: row.outcome === "damage",
             area: row.outcome === "damage" ? row.area : "",
             description: row.outcome === "damage" ? row.description : "",
-            feeReason: row.outcome === "damage" && cents(row.fee) > 0 ? row.reason : "",
-            feeCents: row.outcome === "damage" && before ? cents(row.fee) : 0,
+            feeReason: row.outcome === "damage" && (purchasePolicy || cents(row.fee) > 0) ? row.reason : "",
+            feeCents: !purchasePolicy && !declineDamage && row.outcome === "damage" && before ? cents(row.fee) : 0,
           });
         }
         body = {
           units: evidence,
           ...(mode === "return" && {expectedDepositCents: currentCash, confirmDepositReturned: confirmedCash}),
+          ...(lateReturn && {lateFeeCents: cents(lateFee), lateFeeReason}),
         };
       }
       await api.post(`${damageOrderPath(orderId)}/${path}`, body);
@@ -127,6 +140,8 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
       setRows({});
       setConfirmedAmount(null);
       setPhotosSaved(false);
+      setLateFee("");
+      setLateFeeReason("");
       setOpen(false);
     },
     onError: () => refreshDamage(client),
@@ -136,7 +151,7 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
     : mode === "return" ? "Inspect rental return" : exchange?.noReturn ? "Reserve replacement" : "Inspect returned garments";
   const actionLabel = activateRental ? (savedRentalHandover ? "Set active rent" : "Save photos and set active rent")
     : mode === "replacement" ? "Save replacement photos" : handover ? "Save handover photos"
-    : mode === "return" ? "Mark as returned" : "Reserve replacement";
+    : mode === "return" ? "Mark as returned" : declineDamage && !exchange?.noReturn ? "Save exchange inspection" : "Reserve replacement";
   const title = activateRental ? "Rental handover photos" : resuming ? "Resume inspection" : name;
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -164,7 +179,8 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
             : resuming ? "Continue the saved inspection and finish updating inventory."
             : handover ? "Check each garment’s color, size and item number before taking its photos."
             : exchange?.noReturn ? "The original garments have no recorded handover. This will hold the selected replacement for pickup."
-            : exchange ? `Choose the ${exchange.quantity} garment(s) included in this exchange. The replacement stays on hold until payment is confirmed.`
+            : exchange ? `Inspect the ${exchange.quantity} garment(s) included in the exchange. Copies with confirmed damage are ineligible.`
+            : purchasePolicy ? "Document customer-caused damage and review the locked purchase balance for each affected copy."
             : "Compare each garment with its handover photos before returning stock or recording a fee."}
         </DialogDescription>
       </DialogHeader>
@@ -213,7 +229,8 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
                 <div className={accordion ? "space-y-3 pb-2" : "space-y-3"}>
             {!handover && <>
               <AdminSelectionCards label="Inspection outcome" value={row.outcome} required={!exchange}
-                options={exchange ? [{value: "", label: "Skip this item", icon: SkipForward}, ...inspectionOutcomes] : inspectionOutcomes}
+                options={exchange ? [{value: "", label: "Skip this item", icon: SkipForward}, ...inspectionOutcomes.map((option) =>
+                  option.value === "damage" ? {...option, label: "Decline damaged copy"} : option)] : inspectionOutcomes}
                 onChange={(outcome) => update(key, outcome === "damage" ? {outcome} : {
                   outcome, fee: "", reason: "",
                 })} />
@@ -234,7 +251,12 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
                 onChange={(event) => update(key, {area: event.target.value})} /></label>
               <label className="grid gap-1">Damage description <Textarea required value={row.description} maxLength={1000}
                 onChange={(event) => update(key, {description: event.target.value})} /></label>
-              <div className="grid gap-1">
+              {purchasePolicy && <dl className="space-y-1 text-sm">
+                <div><dt className="inline">Locked purchase price </dt><dd className="inline">{formatCurrency((item.damagePurchasePriceCents ?? 0) / 100)}</dd></div>
+                <div><dt className="inline">Rental credit </dt><dd className="inline">−{formatCurrency(Math.min(item.damagePurchasePriceCents ?? 0, item.damageRentalCreditCents ?? 0) / 100)}</dd></div>
+                <div><dt className="inline font-medium">Purchase balance </dt><dd className="inline">{formatCurrency(purchaseBalance(item) / 100)}</dd></div>
+              </dl>}
+              {!purchasePolicy && !declineDamage && <div className="grid gap-1">
                 <label htmlFor={`${cashId}-penalty-${key}`}>Damage penalty amount (PHP)</label>
                 <Input id={`${cashId}-penalty-${key}`} aria-describedby={before ? undefined : `${cashId}-penalty-help-${key}`}
                   type="number" min="0" step="0.01" placeholder="0.00"
@@ -243,9 +265,9 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
                 {!before && <p id={`${cashId}-penalty-help-${key}`} className="text-sm text-muted-foreground">
                   A customer penalty requires handover photos for this garment.
                 </p>}
-              </div>
-              {cents(row.fee) > 0 && <>
-                <label className="grid gap-1">Reason for the penalty
+              </div>}
+              {(purchasePolicy || (!declineDamage && cents(row.fee) > 0)) && <>
+                <label className="grid gap-1">{purchasePolicy ? "Reason for the damage decision" : "Reason for the penalty"}
                   <Textarea required value={row.reason} maxLength={1000}
                     onChange={(event) => update(key, {reason: event.target.value})} />
                 </label>
@@ -258,15 +280,26 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
           </div>
           );
         })}
+        {!resuming && lateReturn && <fieldset className="space-y-3 border-t border-border pt-3">
+          <label className="grid gap-1">Late return fee (PHP)
+            <Input type="number" min="0" step="0.01" required value={lateFee} onChange={(event) => setLateFee(event.target.value)} />
+          </label>
+          <label className="grid gap-1">Late fee reason
+            <Textarea required maxLength={1000} value={lateFeeReason} onChange={(event) => setLateFeeReason(event.target.value)} />
+          </label>
+        </fieldset>}
         {!resuming && mode === "return" && <section aria-label="Cost breakdown" className="space-y-3 border-t border-border pt-4">
           <h3 className="font-semibold text-primary">Cost breakdown</h3>
           <dl className="space-y-2 text-sm tabular-nums">
             {penalties.map(({key, item, unit, row}) => (
               <div key={key} className="flex justify-between gap-3">
                 <dt>{item.name} ({item.color}, {item.size}){item.quantity > 1 && ` Item #${unit}`}</dt>
-                <dd className="shrink-0">{formatCurrency(cents(row.fee) / 100)}</dd>
+                <dd className="shrink-0">{formatCurrency((purchasePolicy ? purchaseBalance(item) : cents(row.fee)) / 100)}</dd>
               </div>
             ))}
+            {lateReturn && <div className="flex justify-between gap-3">
+              <dt>Late return fee</dt><dd>{formatCurrency(cents(lateFee) / 100)}</dd>
+            </div>}
             <div className="flex justify-between gap-3 font-medium">
               <dt>Total penalties</dt><dd>{formatCurrency(totalFees / 100)}</dd>
             </div>
@@ -274,10 +307,9 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
               <dt>Deposit applied (of {formatCurrency(currentCash / 100)})</dt>
               <dd>{applied > 0 && "−"}{formatCurrency(applied / 100)}</dd>
             </div>}
+            {cashBack > 0 && <div className="flex justify-between gap-3"><dt>Cash to return</dt><dd>{formatCurrency(cashBack / 100)}</dd></div>}
             <div aria-live="polite" className="flex justify-between gap-3 border-t border-border pt-3 text-base font-semibold text-primary">
-              {cashBack > 0 ? <><dt>Cash to return</dt><dd>{formatCurrency(cashBack / 100)}</dd></>
-                : balanceDue > 0 ? <><dt>Balance due</dt><dd>{formatCurrency(balanceDue / 100)}</dd></>
-                : <dt>No payment required</dt>}
+              <dt>Balance due</dt><dd>{formatCurrency(balanceDue / 100)}</dd>
             </div>
           </dl>
           {cashBack > 0 && <div className="flex items-start gap-2">

@@ -32,6 +32,7 @@ export interface PurchaseExchange {
   reason?: string;
   restocked?: boolean;
   settlementCents?: number;
+  damagedQuantity?: number;
 }
 
 type Props = {
@@ -76,7 +77,8 @@ export function PurchaseExchanges({order, staff = false}: Props) {
       const target = {...entry.replacement, quantity};
       const picked = countPickedUnits(order, entry.itemIndex);
       const ids = entries.map(({_id}) => _id);
-      const unavailableTags = exchanges.filter((other) => other._id !== entry._id && other.itemIndex === entry.itemIndex && other.status !== "declined")
+      const unavailableTags = exchanges.filter((other) => other._id !== entry._id && other.itemIndex === entry.itemIndex &&
+        (other.status !== "declined" || other.damagedQuantity))
         .flatMap((other) => other.originalUnits ?? []);
       const photosRecorded = inspection.data?.photographedReplacements.includes(entry._id) ?? false;
       const anyUnpaid = cases.data?.some((damage) => damage.exchangeId && ids.includes(damage.exchangeId) &&
@@ -94,7 +96,10 @@ export function PurchaseExchanges({order, staff = false}: Props) {
           </p>
         )}
         <p className="text-muted-foreground">{formatReadableDateTime(entry.reviewedAt ?? entry.requestedAt)}</p>
-        {entry.reason && <p>Reason for decline: {entry.reason}</p>}
+        {entry.reason && <p>{entry.reason}</p>}
+        {entries.some((exchange) => exchange.damagedQuantity) && <p className="text-sm">
+          Damaged copies declined: {entries.reduce((total, exchange) => total + (exchange.damagedQuantity ?? 0), 0)}
+        </p>}
         {entry.status === "requested" && original && (
           <p className="text-muted-foreground">Exchanges are allowed only for replacements with the same price as the original outfit.</p>
         )}

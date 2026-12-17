@@ -17,15 +17,19 @@ export type DamageCase = {
   beforePhotos: string[];
   existingMarks?: string;
   afterPhotos: string[];
-  condition: "processing" | "held" | "repairing" | "repaired" | "retired";
+  condition: "processing" | "held" | "repairing" | "repaired" | "retired" | "purchased";
   feeReason?: string;
   feeCents: number;
+  purchasePriceCents?: number;
+  rentalCreditCents?: number;
+  unitKey: string;
+  waived?: boolean;
   inspectionId: string;
   inspectionDepositCents?: number;
   depositAppliedCents: number;
   depositReturnedCents: number;
   balanceCents: number;
-  paidVia?: "counter" | "paymongo";
+  paidVia?: "counter" | "paymongo" | "credits";
   onlineState?: "creating" | "open" | "closing" | "closed";
   exchangeId?: string;
   transactionId?: string;
@@ -75,6 +79,22 @@ export type InspectionContext = {
   returnPending: boolean;
   photographedReplacements: string[];
   depositSettlement?: {cashDepositCents: number; returnedCents: number};
+  rentalPenaltyPolicy?: boolean;
+  lateReturn?: boolean;
+  exchangeRejectsDamage?: boolean;
+};
+
+export type RentalPenalty = {
+  id: string;
+  dueCents: number;
+  totalCents: number;
+  depositAppliedCents: number;
+  depositReturnedCents: number;
+  lateFeeCents?: number;
+  lateFeeReason?: string;
+  handedOverAt?: string;
+  paidAt?: string;
+  revision?: number;
 };
 
 export const damageOrderPath = (id: string) => `/api/damage/orders/${encodeURIComponent(id)}`;
@@ -107,13 +127,23 @@ export function damageTotals(entries: DamageCase[]) {
   return {total, deposit, returned, due};
 }
 
-export function useOrderDamage(id: string) {
+type OrderDamage = {cases: DamageCase[]; penalty?: RentalPenalty};
+
+export function useOrderDamageDetails(id: string) {
   return useQuery({
     queryKey: ["damage", "order", id],
-    queryFn: async () => (await api.get<{cases: DamageCase[]}>(`${damageOrderPath(id)}/cases`)).data.cases,
+    queryFn: async () => (await api.get<OrderDamage>(`${damageOrderPath(id)}/cases`)).data,
     enabled: Boolean(id),
-    refetchInterval: (query) => query.state.data?.some((entry) => entry.balanceCents > 0) ? 5000 : false,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return (data?.penalty ? data.penalty.dueCents > 0 : data?.cases.some((entry) => entry.balanceCents > 0)) ? 5000 : false;
+    },
   });
+}
+
+export function useOrderDamage(id: string) {
+  const query = useOrderDamageDetails(id);
+  return {...query, data: query.data?.cases};
 }
 
 export async function uploadDamagePhotos(files: File[], orderId?: string) {

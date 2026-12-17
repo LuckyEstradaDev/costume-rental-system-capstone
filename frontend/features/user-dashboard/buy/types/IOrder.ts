@@ -12,6 +12,8 @@ export interface IOrder {
   isPackage: boolean;
 
   totalAmount: number;
+  damagePenaltyRentId?: string;
+  damageRentalCreditCents?: number;
 
   status: "pending" | "reserved" | "ready" | "received" | "exchanged" | "cancelled";
   exchanges?: import("../../orders/components/PurchaseExchanges").PurchaseExchange[];

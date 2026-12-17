@@ -3,6 +3,7 @@ import type {Snapshot} from "../interfaces/ISnapshot.js";
 import {OutfitRepository} from "../repositories/OutfitRepository.js";
 import {PackageRepository} from "../repositories/PackageRepository.js";
 import {HTTPError} from "../utils/HttpError.js";
+import {isObjectId} from "../utils/entityIdentifier.js";
 
 const outfitRepo = new OutfitRepository();
 const packageRepo = new PackageRepository();
@@ -14,23 +15,29 @@ export async function validateCheckoutOutfits(
   mode: CheckoutMode,
   packageName?: string,
 ) {
-  const ids = [...new Set(items.map((item) => item.outfitId))];
+  const lookups = items.map((item) => {
+    const id = typeof item.outfitId === "string" ? item.outfitId.trim() : "";
+    if (id) return {id, identifier: isObjectId(id) ? id : ""};
+    const reference = typeof item.outfitReferenceID === "string" ? item.outfitReferenceID.trim().toUpperCase() : "";
+    return {reference, identifier: reference};
+  });
+  const ids = [...new Set(lookups.map(({identifier}) => identifier).filter(Boolean))];
   const outfits = await Promise.all(ids.map((id) => outfitRepo.getOutfitById(id)));
   const outfitsById = new Map(ids.map((id, index) => [id, outfits[index]]));
 
-  for (const item of items) {
-    const outfit = outfitsById.get(item.outfitId);
+  return items.map((item, index) => {
+    const lookup = lookups[index];
+    const outfit = outfitsById.get(lookup?.identifier ?? "");
     const label = packageName
       ? `“${item.name}” in package “${packageName}”`
       : `Outfit “${item.name}”`;
     const selection = packageName ? "package" : "outfit";
-    if (!outfit) {
+    if (!outfit || (lookup?.id ? String(outfit._id) !== lookup.id.toLowerCase() : outfit.referenceID !== lookup?.reference)) {
       throw new HTTPError(
         `${label} is no longer available. Return to your cart and remove the ${selection}.`,
         409,
       );
     }
-
     const variant = outfit.variants.find(
       (entry) => String(entry._id) === item.variantId,
     );
@@ -47,7 +54,26 @@ export async function validateCheckoutOutfits(
         409,
       );
     }
+    return {
+      item: {...item, outfitId: String(outfit._id), outfitReferenceID: outfit.referenceID ?? null},
+      purchasePrice: outfit.price,
+    };
+  });
+}
+
+function lockRentalPrices(item: Snapshot, purchasePrice: unknown, rentalPrice: number): Snapshot {
+  if (purchasePrice == null) throw new HTTPError("The standalone purchase price is unavailable.", 409);
+  const damagePurchasePriceCents = Math.round(Number(purchasePrice) * 100);
+  const damageRentalCreditCents = Math.round(rentalPrice * 100);
+  if (![damagePurchasePriceCents, damageRentalCreditCents].every((cents) => Number.isSafeInteger(cents) && cents >= 0)) {
+    throw new HTTPError("The outfit prices could not be confirmed. Refresh the cart and try again.", 409);
   }
+  return {...item, damagePurchasePriceCents, damageRentalCreditCents};
+}
+
+export async function validateRentalOutfits(items: Snapshot[]) {
+  const outfits = await validateCheckoutOutfits(items, "rental");
+  return outfits.map(({item, purchasePrice}) => lockRentalPrices(item, purchasePrice, item.price));
 }
 
 export async function validateCheckoutPackages(
@@ -57,6 +83,7 @@ export async function validateCheckoutPackages(
   const currentPackages = await Promise.all(
     packages.map((item) => packageRepo.getPackageById(item.packageId)),
   );
+  const checkoutItems: Snapshot[] = [];
 
   for (const [index, item] of packages.entries()) {
     const current = currentPackages[index];
@@ -83,7 +110,8 @@ export async function validateCheckoutPackages(
     const configById = new Map(current.items.map((config) => [String(config._id), config]));
     let total = 0;
 
-    for (const outfit of item.items) {
+    const outfits = await validateCheckoutOutfits(item.items, mode, item.name);
+    for (const {item: outfit, purchasePrice} of outfits) {
       const config = configById.get(outfit.outfitId);
       if (!config) throw updated;
       const currentPrice =
@@ -92,6 +120,8 @@ export async function validateCheckoutPackages(
       if (snapshotPrice != null && snapshotPrice !== (currentPrice ?? 0)) throw updated;
       total += (currentPrice ?? 0) * outfit.quantity;
       quantities.set(outfit.outfitId, (quantities.get(outfit.outfitId) ?? 0) + outfit.quantity);
+      checkoutItems.push(mode === "rental"
+        ? lockRentalPrices({...outfit, rentalPrice: currentPrice ?? 0}, purchasePrice, currentPrice ?? 0) : outfit);
     }
 
     const snapshotTotal = mode === "rental" ? item.rentalTotal : item.purchaseTotal;
@@ -102,6 +132,6 @@ export async function validateCheckoutPackages(
       throw updated;
     }
 
-    await validateCheckoutOutfits(item.items, mode, item.name);
   }
+  return checkoutItems;
 }

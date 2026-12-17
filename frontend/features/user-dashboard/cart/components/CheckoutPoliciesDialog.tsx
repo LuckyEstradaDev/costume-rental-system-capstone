@@ -16,7 +16,7 @@ export function CheckoutPoliciesDialog({
     <AlertDialogComponent
       {...props}
       confirmationLabel={isRental
-        ? "I have read and agree to the reservation, cancellation, and rental policies, including overdue and damage penalties."
+        ? "I agree to the reservation, cancellation, and rental policies, including the late return fee and required purchase for damage."
         : "I have read and agree to the reservation and cancellation policies."}
       content={
         <div className="space-y-6">

@@ -7,6 +7,7 @@ import {exchangeReference} from "../utils/exchangeReference.js";
 import {HTTPError} from "../utils/HttpError.js";
 import * as repo from "../repositories/DamageRepository.js";
 import {exchangeRepo} from "../repositories/ExchangeRepository.js";
+import {finalizeRentalPenalty} from "./rentalPenalty.service.js";
 
 type DamageTransaction = NonNullable<Awaited<ReturnType<typeof repo.getDamageTransaction>>>;
 type Unit = {itemIndex: number; unit: number};
@@ -66,6 +67,10 @@ export async function readPhotos(value: unknown, target: Types.ObjectId | undefi
 const outfitQuantity = (items: {quantity: number}[]) =>
   items.reduce((total, item) => total + item.quantity, 0);
 
+function isLate(rent: {status: string; duedate?: Date | null}) {
+  return rent.duedate ? rent.duedate.getTime() < Date.now() : rent.status === "overdue";
+}
+
 export async function getInspectionContext(id: string) {
   const transaction = await repo.getDamageTransaction(id);
   if (!transaction) throw new HTTPError("Order not found.", 404);
@@ -80,6 +85,9 @@ export async function getInspectionContext(id: string) {
     cashDepositCents: transaction.type === "rent" && "securityDeposit" in transaction
       ? heldCashDeposit(transaction) : 0,
     depositSettlement: "damageDepositSettlement" in transaction ? transaction.damageDepositSettlement : undefined,
+    rentalPenaltyPolicy: transaction.type === "rent" && transaction.rentalPenaltyPolicy === true,
+    lateReturn: transaction.type === "rent" && Boolean(transaction.rentalPenaltyPolicy) && isLate(transaction),
+    exchangeRejectsDamage: transaction.type === "purchase",
   };
 }
 
@@ -135,7 +143,9 @@ export async function recordReplacementHandover(id: string, exchangeId: string, 
   }
 }
 
-async function inspectUnits(transaction: DamageTransaction, raw: unknown, staff: string, expectedCount: number) {
+async function inspectUnits(transaction: DamageTransaction, raw: unknown, staff: string, expectedCount: number,
+  policy: "legacy" | "rental-purchase" | "decline-exchange" = "legacy",
+) {
   if (!Array.isArray(raw) || raw.length !== expectedCount) {
     throw new HTTPError("Inspect every garment included in this return or exchange.", 400);
   }
@@ -148,18 +158,24 @@ async function inspectUnits(transaction: DamageTransaction, raw: unknown, staff:
       throw new HTTPError("Choose an inspection outcome for each garment.", 400);
     }
 
-    const feeCents = moneyCents(row.feeCents ?? 0, "damage fee");
-    if (feeCents > 0 && (!row.damaged || !tagged.has(unitKey(unit)))) {
+    if (!row.damaged) return {...unit, photos: [], feeCents: 0, depositAppliedCents: 0};
+    const item = transaction.items[unit.itemIndex];
+    const prices = policy === "rental-purchase" ? {
+      purchasePriceCents: moneyCents(item?.damagePurchasePriceCents, "locked purchase price"),
+      rentalCreditCents: moneyCents(item?.damageRentalCreditCents, "locked rental credit"),
+    } : undefined;
+    const feeCents = prices ? Math.max(0, prices.purchasePriceCents - prices.rentalCreditCents)
+      : policy === "legacy" ? moneyCents(row.feeCents ?? 0, "damage fee") : 0;
+    if (policy === "legacy" && feeCents > 0 && !tagged.has(unitKey(unit))) {
       throw new HTTPError("A damage fee requires handover evidence for this garment.", 409);
     }
-    if (!row.damaged) return {...unit, photos: [], feeCents: 0, depositAppliedCents: 0};
-
     return {
       ...unit,
       photos: await readPhotos(row.photos, transaction._id, staff),
       area: requiredText(row.area, "the affected area", 160),
       description: requiredText(row.description, "a damage description"),
-      ...(feeCents > 0 ? {feeReason: requiredText(row.feeReason, "the fee reason")} : {}),
+      ...(prices || feeCents > 0 ? {feeReason: requiredText(row.feeReason, "the reason for the damage decision")} : {}),
+      ...(prices ? {...prices, rentalCreditCents: Math.min(prices.rentalCreditCents, prices.purchasePriceCents)} : {}),
       feeCents,
       depositAppliedCents: 0,
     };
@@ -178,6 +194,7 @@ async function applyInspection(
   const deposit = (operation.cashDepositCents ?? 0) - (operation.returnedCents ?? 0);
   const fees = units.reduce((sum, unit) => sum + unit.feeCents, 0);
   const combined = units.filter((unit) => unit.feeCents > 0).length > 1;
+  const rentalPurchase = transaction.type === "rent" && transaction.rentalPenaltyPolicy;
   for (const unit of units) {
     if (!unit.area || !unit.description) continue;
     const item = transaction.items[unit.itemIndex];
@@ -205,24 +222,29 @@ async function applyInspection(
       filedBy: operation.filedBy,
       ...(unit.feeReason ? {feeReason: unit.feeReason} : {}),
       feeCents: unit.feeCents,
-      depositAppliedCents: !combined && unit.feeCents > 0 ? deposit : 0,
-      ...(combined && unit.feeCents > 0 ? {
+      ...(unit.purchasePriceCents != null ? {purchasePriceCents: unit.purchasePriceCents, rentalCreditCents: unit.rentalCreditCents ?? 0} : {}),
+      depositAppliedCents: !rentalPurchase && !combined && unit.feeCents > 0 ? deposit : 0,
+      ...(!rentalPurchase && combined && unit.feeCents > 0 ? {
         inspectionBalanceCents: Math.max(0, fees - deposit),
         inspectionDepositCents: deposit,
       } : {}),
-      depositReturnedCents: cases.length === 0 ? operation.returnedCents ?? 0 : 0,
+      depositReturnedCents: !rentalPurchase && cases.length === 0 ? operation.returnedCents ?? 0 : 0,
     }));
   }
 
+  let stockRestored = false;
   for (const [index, movement] of (operation.stock ?? []).entries()) {
-    if (await repo.updateDamageStock(movement, `${operation._id}:${index}`) !== "moved") {
+    const result = await repo.restoreInspectedStock(movement, `${operation._id}:${index}`);
+    if (result === "unavailable") {
       throw new HTTPError("Inventory changed. Restore the selected variant or replacement stock and retry this inspection.", 409);
     }
+    if (result === "moved" && movement.delta > 0) stockRestored = true;
   }
 
   for (const entry of cases) {
     await repo.changeDamageCase({_id: entry._id, condition: "processing"}, {$set: {condition: "held"}});
   }
+  return stockRestored;
 }
 
 function stockChange(item: Pick<Snapshot, "outfitId" | "variantId" | "size">, delta: number) {
@@ -236,17 +258,6 @@ function returnStock(items: Snapshot[], units: InspectedUnit[]) {
   });
 }
 
-async function checkDamageOutfits(items: Snapshot[], units: InspectedUnit[]) {
-  for (const itemIndex of new Set(units.filter((unit) => unit.area).map((unit) => unit.itemIndex))) {
-    const item = items[itemIndex];
-    if (!item) throw new HTTPError("The original garment is unavailable.", 409);
-    const outfit = await repo.readOutfitForDamage(item.outfitId);
-    if (!outfit?.referenceID || !outfit.variants.id(item.variantId)?.sizes.some((size) => size.size === item.size)) {
-      throw new HTTPError("The damaged garment must have a valid outfit reference and variant.", 409);
-    }
-  }
-}
-
 export async function inspectRentalReturn(id: string, staff: string, raw: unknown) {
   const rent = await repo.getDamageRent(id);
   if (!rent) throw new HTTPError("Rental not found.", 404);
@@ -254,6 +265,7 @@ export async function inspectRentalReturn(id: string, staff: string, raw: unknow
   let operation = await repo.getDamageOperation(key);
   if (rent.status === "returned" && operation && rent.returnInspectionId?.equals(operation._id)) {
     await repo.finishDamageOperation(operation._id);
+    if (rent.rentalPenaltyPolicy) await finalizeRentalPenalty(rent._id);
     return;
   }
   if (rent.status !== "active" && rent.status !== "overdue") {
@@ -262,8 +274,15 @@ export async function inspectRentalReturn(id: string, staff: string, raw: unknow
 
   if (!operation) {
     const input = inputObject(raw);
-    const units = await inspectUnits(rent, input.units, staff, outfitQuantity(rent.items));
-    await checkDamageOutfits(rent.items, units);
+    const units = await inspectUnits(rent, input.units, staff, outfitQuantity(rent.items),
+      rent.rentalPenaltyPolicy ? "rental-purchase" : "legacy");
+    const lateFee = rent.rentalPenaltyPolicy && isLate(rent) ? {
+      lateFeeCents: moneyCents(input.lateFeeCents, "late fee"),
+      lateFeeReason: requiredText(input.lateFeeReason, "the late fee reason"),
+    } : {};
+    if (rent.rentalPenaltyPolicy && !("lateFeeCents" in lateFee) && input.lateFeeCents !== undefined) {
+      throw new HTTPError("A late fee applies only after the agreed return time.", 409);
+    }
     const cashDepositCents = heldCashDeposit(rent);
     if (input.expectedDepositCents !== undefined && input.expectedDepositCents !== cashDepositCents) {
       throw new HTTPError("The deposit changed. Refresh and review the cost breakdown before returning the rental.", 409);
@@ -277,7 +296,7 @@ export async function inspectRentalReturn(id: string, staff: string, raw: unknow
     }
     operation = await repo.startDamageOperation(key, {
       kind: "return", target: rent._id, filedBy: staff, units, cashDepositCents, returnedCents,
-      stock: returnStock(rent.items, units),
+      stock: returnStock(rent.items, units), ...lateFee,
     });
   }
 
@@ -297,6 +316,22 @@ export async function inspectRentalReturn(id: string, staff: string, raw: unknow
   }
 
   await applyInspection(rent, operation, "rental-return");
+  if (rent.rentalPenaltyPolicy && (operation.units?.some((unit) => unit.area) || operation.lateFeeCents != null)) {
+    const item = rent.items[0];
+    if (!item) throw new HTTPError("The original rental items are unavailable.", 409);
+    const lateFeeCents = operation.lateFeeCents ?? 0;
+    const penalty = await repo.createDamageCase({
+      source: "rental-penalty", operationId: operation._id, unitKey: "payment", transactionId: rent._id,
+      customerId: rent.userID, outfitId: item.outfitId, variantId: item.variantId,
+      outfitName: item.name, color: item.color, size: item.size, area: "Rental return", description: "Rental penalties",
+      filedBy: operation.filedBy, condition: "held",
+      feeCents: lateFeeCents + (operation.units ?? []).reduce((sum, unit) => sum + unit.feeCents, 0),
+      depositAppliedCents: (operation.cashDepositCents ?? 0) - (operation.returnedCents ?? 0),
+      depositReturnedCents: operation.returnedCents ?? 0,
+      rentalPenalty: {lateFeeCents, ...(operation.lateFeeReason ? {lateFeeReason: operation.lateFeeReason} : {})},
+    });
+    if (!penalty.rentalPenalty) throw new HTTPError("The rental penalties are unavailable.", 409);
+  }
   const returnedCents = operation.returnedCents ?? 0;
   const cashDepositCents = operation.cashDepositCents ?? 0;
   const recordedAt = operation.createdAt;
@@ -317,6 +352,7 @@ export async function inspectRentalReturn(id: string, staff: string, raw: unknow
     }},
   );
   await repo.finishDamageOperation(operation._id);
+  if (rent.rentalPenaltyPolicy) await finalizeRentalPenalty(rent._id);
   if (modified.modifiedCount) {
     await repo.notifyRentalReturned(String(rent.userID), rent.referenceID, String(rent._id));
   }
@@ -328,7 +364,7 @@ export async function inspectPurchaseExchange(id: string, exchangeId: string, st
   if (!order || !entry) throw new HTTPError("Exchange not found.", 404);
   const key = `exchange:${entry._id}`;
   let operation = await repo.getDamageOperation(key);
-  if (operation && entry.inspectionId?.equals(operation._id) && ["held", "exchanged"].includes(entry.status)) {
+  if (operation && entry.inspectionId?.equals(operation._id) && ["held", "exchanged", "declined"].includes(entry.status)) {
     await repo.finishDamageOperation(operation._id);
     return;
   }
@@ -346,25 +382,27 @@ export async function inspectPurchaseExchange(id: string, exchangeId: string, st
       throw new HTTPError("The exchange request has expired.", 409);
     }
     const units = neverLeftShop ? []
-      : await inspectUnits(order, inputObject(raw).units, staff, entry.replacement.quantity);
+      : await inspectUnits(order, inputObject(raw).units, staff, entry.replacement.quantity, "decline-exchange");
     if (units.some((unit) => unit.itemIndex !== entry.itemIndex)) {
       throw new HTTPError("Select garments from the original exchange item.", 400);
     }
-    await checkDamageOutfits(order.items, units);
     const replacement = entry.replacement;
+    const damaged = units.filter((unit) => unit.area).length;
+    const eligibleQuantity = replacement.quantity - damaged;
     const current = await repo.readOutfitForDamage(replacement.outfitId);
     const currentSize = current?.variants.id(replacement.variantId)?.sizes.find((size) => size.size === replacement.size);
-    if (!current || !currentSize || currentSize.stock < replacement.quantity ||
+    if (eligibleQuantity > 0 && (!current || !currentSize || currentSize.stock < eligibleQuantity ||
         current.category.trim().toLowerCase() !== original.category.trim().toLowerCase() ||
-        Number(current.price) !== original.price) {
+        Number(current.price) !== original.price)) {
       throw new HTTPError("The selected replacement is no longer available at the original price.", 409);
     }
     const restocked = neverLeftShop
       ? (order.exchangeOriginalStockHeld ? replacement.quantity : 0)
       : units.filter((unit) => !unit.area).length;
     operation = await repo.startDamageOperation(key, {
-      kind: "exchange", target: order._id, exchangeId: entry._id, filedBy: staff, units,
-      stock: [stockChange(replacement, -replacement.quantity), ...(restocked ? [stockChange(original, restocked)] : [])],
+      kind: "exchange", target: order._id, exchangeId: entry._id, filedBy: staff, units, rejectDamagedExchange: true,
+      stock: [...(eligibleQuantity ? [stockChange(replacement, -eligibleQuantity)] : []),
+        ...(restocked ? [stockChange(original, restocked)] : [])],
     });
   }
 
@@ -379,8 +417,9 @@ export async function inspectPurchaseExchange(id: string, exchangeId: string, st
   }, [{"entry._id": entry._id}]);
   if (!claim.matchedCount) throw new HTTPError("The exchange changed or an item was already inspected.", 409);
 
-  await applyInspection(order, operation, "purchase-exchange");
-  const stockRestored = (operation.stock?.length ?? 0) > 1;
-  await repo.setPreparedExchange(order._id, entry._id, operation._id, exchangeReference(String(entry._id)), stockRestored);
+  const stockRestored = await applyInspection(order, operation, "purchase-exchange");
+  const rejected = operation.rejectDamagedExchange ? (operation.units ?? []).filter((unit) => unit.area).length : 0;
+  await repo.setPreparedExchange(order._id, entry._id, operation._id, exchangeReference(String(entry._id)), stockRestored,
+    rejected ? {rejected, quantity: entry.replacement.quantity - rejected, staff: operation.filedBy} : undefined);
   await repo.finishDamageOperation(operation._id);
 }

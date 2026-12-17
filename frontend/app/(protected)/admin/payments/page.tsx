@@ -47,6 +47,8 @@ const paymentRecordLabels = {
   balance: "Remaining Balance",
   "exchange-collection": "Exchange collection",
   "exchange-return": "Exchange return",
+  "damage-purchase": "Damage purchase",
+  "late-fee": "Late return fee",
 };
 
 const PAYMENT_STATUS_OPTIONS = [
@@ -301,7 +303,7 @@ export default function PaymentsPage() {
                     {payment.kind ? (
                       <>
                         {paymentRecordLabels[payment.kind]}
-                        {(payment.kind === "reservation" || payment.kind === "balance") && (
+                        {payment.kind !== "exchange-collection" && payment.kind !== "exchange-return" && (
                           <div className="text-sm text-muted-foreground">
                             <PaymentMethodDisplay method={payment.method} />
                           </div>
