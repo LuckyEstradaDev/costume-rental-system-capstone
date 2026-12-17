@@ -1,19 +1,10 @@
 "use client";
 
-import {useState} from "react";
 import Image from "next/image";
-import {MoreHorizontal, Pencil, Trash} from "lucide-react";
-import {AlertDialogComponent} from "@/components/AlertDialog";
+import {InventoryItemActions} from "../../inventory-tab/components/InventoryItemActions";
 import {Badge} from "@/components/ui/badge";
-import {Button} from "@/components/ui/button";
 import {TableCell, TableRow} from "@/components/ui/table";
 import {formatCurrency} from "@/lib/formatters";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {useNotification} from "@/components/ui/alert";
 import {deletePackageService} from "../services/PackageService";
@@ -28,7 +19,6 @@ export function InventoryPackageRow({
 }) {
   const client = useQueryClient();
   const {notify} = useNotification();
-  const [isDeleting, setIsDeleting] = useState(false);
   const imageUrl = data.imageURL?.[0] || "/assets/images/landing-page/suit.jpg";
   const modeLabel =
     data.mode === "rental"
@@ -57,14 +47,8 @@ export function InventoryPackageRow({
   });
 
   const handleDelete = async () => {
-    if (!data._id) return;
-    if (isDeleting) return;
-    setIsDeleting(true);
-    try {
-      await deleteMutation.mutateAsync(data._id);
-    } finally {
-      setIsDeleting(false);
-    }
+    if (!data._id) throw new Error("Package reference is required.");
+    await deleteMutation.mutateAsync(data._id);
   };
 
   return (
@@ -81,43 +65,7 @@ export function InventoryPackageRow({
       <TableCell className="text-right tabular-nums">{data.purchaseTotal != null && data.purchaseTotal > 0 ? formatCurrency(data.purchaseTotal) : "—"}</TableCell>
       <TableCell className="text-right tabular-nums">{data.rentalTotal != null && data.rentalTotal > 0 ? formatCurrency(data.rentalTotal) : "—"}</TableCell>
       <TableCell className="text-right">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Actions for ${data.name}`}
-              className="size-9 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-36 rounded-lg p-1">
-            <DropdownMenuItem
-              onClick={() => onEdit(data)}
-              className="flex cursor-pointer items-center gap-2"
-            >
-              <Pencil className="h-4 w-4" />
-              Edit
-            </DropdownMenuItem>
-            <AlertDialogComponent
-              action={handleDelete}
-              isLoading={isDeleting}
-              title="Delete this package?"
-              description="This will permanently remove the package from inventory."
-              actionLabel="Delete"
-            >
-              <DropdownMenuItem
-                onSelect={(event) => event.preventDefault()}
-                className="flex cursor-pointer items-center gap-2 text-red-500 focus:text-red-500"
-                disabled={isDeleting}
-              >
-                <Trash className="h-4 w-4" />
-                Delete
-              </DropdownMenuItem>
-            </AlertDialogComponent>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <InventoryItemActions name={data.name} itemType="package" onEdit={() => onEdit(data)} onDelete={handleDelete} />
       </TableCell>
     </TableRow>
   );

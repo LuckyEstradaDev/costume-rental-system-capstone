@@ -23,13 +23,15 @@ export const fetchAdminOrderByIdService = async (
 export const updateAdminOrderStatusService = async ({
   orderId,
   status,
+  reason,
 }: {
   orderId: string;
   status: AdminOrderStatus;
+  reason?: string;
 }): Promise<AdminOrderItem> => {
   const {data} = await api.patch<{data: AdminOrderItem}>(
     `/api/users/orders/details/${orderId}/status`,
-    {status},
+    {status, ...(reason ? {reason} : {})},
   );
   return data.data;
 };

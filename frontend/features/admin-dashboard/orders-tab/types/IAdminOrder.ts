@@ -37,6 +37,7 @@ export interface AdminOrderItem {
   readyAt?: string;
   receivedAt?: string;
   cancelledAt?: string;
+  cancellationReason?: string;
   cancelledFrom?: AdminOrderStatus;
   notes?: string;
   isPackage?: boolean;

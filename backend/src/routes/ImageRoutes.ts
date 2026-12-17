@@ -1,5 +1,5 @@
 import express from "express";
-import multer from "multer";
+import {uploadFile} from "../middleware/uploadFile.js";
 import {
   ImageController,
   ModelController,
@@ -7,19 +7,18 @@ import {
 import {authenticateToken} from "../middleware/authenticateToken.js";
 const router = express.Router();
 
-const upload = multer({storage: multer.memoryStorage()});
 
 router.post(
   "/upload",
   authenticateToken,
-  upload.single("image"),
+  uploadFile("image"),
   ImageController,
 );
 
 router.post(
   "/upload-model",
   authenticateToken,
-  upload.single("model"),
+  uploadFile("model"),
   ModelController,
 );
 

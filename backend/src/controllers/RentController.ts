@@ -88,6 +88,9 @@ export const updateRentController = async (
     if (!existingRecord || existingRecord.type !== "rent") {
       throw new HTTPError("Rent not found.", 404);
     }
+    if (existingRecord.returnInspectionId || existingRecord.damageDepositSettlement) {
+      throw new HTTPError("The security deposit has already been included in a return inspection.", 409);
+    }
 
     const canEditExistingDeposit = Boolean(existingRecord.securityDeposit);
     const canSetNewDeposit = existingRecord.status === "ready";
@@ -105,6 +108,7 @@ export const updateRentController = async (
         createdAt: existingRecord.securityDeposit?.createdAt ?? new Date(),
       },
     });
+    if (!rent) throw new HTTPError("The rental changed during the deposit update.", 409);
     return res.status(200).json({message: "Rent updated successfully.", rent});
   } catch (error) {
     return sendErrorResponse(res, error, "Failed to update rent.");

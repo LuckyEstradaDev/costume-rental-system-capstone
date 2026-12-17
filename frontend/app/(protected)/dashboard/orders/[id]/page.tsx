@@ -9,6 +9,7 @@ import {fadeInUp} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
 import {cn} from "@/lib/utils";
+import {OrderDamageCases} from "@/features/damage/DamageCases";
 import {OrderDetails} from "@/features/user-dashboard/orders/components/OrderDetails";
 import {canExchangeUnit, exchangePath} from "@/features/user-dashboard/orders/exchangePicker";
 import {
@@ -124,7 +125,8 @@ export default function OrderDetailsPage() {
       ? ["pending", "reserved", "ready", "active", "overdue"]
       : ["pending", "reserved", "ready"];
   const canCancel = Boolean(
-    order && cancellableStatuses.includes(order.status),
+    order && cancellableStatuses.includes(order.status) &&
+      !(order.returnInspectionRequired && (order.status === "active" || order.status === "overdue")),
   );
 
   const fullyPaid = order?.payment?.status === "paid" || Boolean(order?.payment?.paidAt);
@@ -195,8 +197,11 @@ export default function OrderDetailsPage() {
           </div>
         </motion.div>
       </div>
-      {order.status === "cancelled" && fullyPaid && order.type === "purchase" && (
-        <Alert title="Cancelled fully paid purchases can be exchanged for a different in-stock outfit from the same category with the same price." variant="info" />
+      {(order.status === "cancelled" || order.status === "received") && fullyPaid && order.type === "purchase" && (
+        <Alert title="Fully paid purchases can be exchanged for an in-stock outfit in the same category at the same price." variant="info" />
+      )}
+      {order.status === "cancelled" && order.cancellationReason && (
+        <p className="text-sm text-muted-foreground">Cancellation reason: {order.cancellationReason}</p>
       )}
       {order.status === "overdue" && (
         <section className="min-w-0 rounded-lg border border-border/50 bg-background p-5 md:p-6">
@@ -255,6 +260,8 @@ export default function OrderDetailsPage() {
           </p>
         </section>
       )}
+
+      <OrderDamageCases orderId={order._id ?? orderId} />
 
       <OrderDetails
         item={order}

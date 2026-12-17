@@ -1,9 +1,6 @@
 import {useState} from "react";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
-import {Pencil, Trash} from "lucide-react";
-import {AlertDialogComponent} from "@/components/AlertDialog";
 import {useNotification} from "@/components/ui/alert";
-import {DropdownMenuItem} from "@/components/ui/dropdown-menu";
 import {deleteOutfitByIdService} from "../services/outfitService";
 import {useOutfit} from "../hooks/useOutfit";
 import Image from "next/image";
@@ -18,14 +15,15 @@ import {
 import {Badge} from "@/components/ui/badge";
 import {IOutfit} from "../types/IOutfit";
 import {getColorValue} from "../constants/constants";
-import {CardDropdownMenu} from "./CardDropdownMenu";
+import {InventoryItemActions} from "./InventoryItemActions";
+import {InventoryDamageDialog} from "@/features/damage/InventoryDamageDialog";
 import {OutfitBranchBadge} from "@/features/reusable/OutfitBranchBadge";
 
 export default function InventoryOutfitRow({data}: {data: IOutfit}) {
   const client = useQueryClient();
   const {setModalOpen, setIsEdit, setOutfit} = useOutfit();
   const {notify} = useNotification();
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [damageOpen, setDamageOpen] = useState(false);
 
   const deleteOutfitMutation = useMutation({
     mutationFn: deleteOutfitByIdService,
@@ -35,11 +33,10 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
   });
 
   const handleOutfitDelete = async () => {
-    if (isDeleting) return;
-    setIsDeleting(true);
+    if (!data._id) throw new Error("Outfit reference is required.");
 
     try {
-      await deleteOutfitMutation.mutateAsync(data._id!);
+      await deleteOutfitMutation.mutateAsync(data._id);
       notify({
         title: "Outfit deleted",
         description: "The outfit was removed from inventory.",
@@ -52,8 +49,7 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
         description: "Unable to delete outfit. Please try again.",
         variant: "error",
       });
-    } finally {
-      setIsDeleting(false);
+      throw error;
     }
   };
 
@@ -196,26 +192,9 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
       <TableCell className="text-right tabular-nums">{data.price ? formatCurrency(data.price) : "—"}</TableCell>
       <TableCell className="text-right tabular-nums">{data.rentalPrice ? formatCurrency(data.rentalPrice) : "—"}</TableCell>
       <TableCell className="text-right">
-        <CardDropdownMenu label={`Actions for ${data.name}`}>
-          <DropdownMenuItem
-            onClick={handleEditOutfit}
-            className="flex items-center gap-2 cursor-pointer"
-          >
-            <Pencil className="h-4 w-4" />
-            Edit
-          </DropdownMenuItem>
-
-          <AlertDialogComponent action={handleOutfitDelete} isLoading={isDeleting}>
-            <DropdownMenuItem
-              onSelect={(event) => event.preventDefault()}
-              className="flex items-center gap-2 text-red-500 focus:text-red-500 cursor-pointer"
-              disabled={isDeleting}
-            >
-              <Trash className="h-4 w-4" />
-              Delete
-            </DropdownMenuItem>
-          </AlertDialogComponent>
-        </CardDropdownMenu>
+        <InventoryItemActions name={data.name} itemType="outfit" onEdit={handleEditOutfit}
+          onViewDamage={() => setDamageOpen(true)} onDelete={handleOutfitDelete} />
+        {damageOpen && <InventoryDamageDialog outfit={data} open={damageOpen} onOpenChange={setDamageOpen} />}
       </TableCell>
     </TableRow>
   );

@@ -10,9 +10,14 @@ import {
   ChevronDown,
   LayoutDashboard,
   MessageSquare,
+  Package,
   PackageCheck,
   ReceiptText,
+  Shirt,
+  TriangleAlert,
+  UserCog,
   UserPlus,
+  Users,
   X,
 } from "lucide-react";
 
@@ -33,7 +38,11 @@ const navigation = [
     label: "Inventory",
     href: "/admin/inventory",
     icon: Boxes,
-    views: [{label: "Outfits", value: "outfits"}, {label: "Packages", value: "packages"}],
+    views: [
+      {label: "Outfits", value: "outfits", icon: Shirt},
+      {label: "Packages", value: "packages", icon: Package},
+      {label: "Damaged outfits", value: "damaged", icon: TriangleAlert},
+    ],
   },
   {label: "Reviews", href: "/admin/reviews", icon: MessageSquare},
   {label: "Payments", href: "/admin/payments", icon: ReceiptText},
@@ -42,7 +51,10 @@ const navigation = [
     href: "/admin/accounts",
     icon: UserPlus,
     defaultView: "customers",
-    views: [{label: "Customer accounts", value: "customers"}, {label: "Staff accounts", value: "staff"}],
+    views: [
+      {label: "Customer accounts", value: "customers", icon: Users},
+      {label: "Staff accounts", value: "staff", icon: UserCog},
+    ],
   },
 ];
 
@@ -54,6 +66,8 @@ interface AdminSidebarProps {
 export function AdminSidebar({isMobileOpen, onCloseMobile}: AdminSidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const requestedView = searchParams.get("view");
+  const inventoryView = requestedView === "outfits" && searchParams.get("outfitTab") === "damaged" ? "damaged" : requestedView;
   const {user} = useAuth();
   const homeHref =
     user?.role === "staff" ? "/admin/orders" : "/admin/dashboard";
@@ -127,7 +141,7 @@ export function AdminSidebar({isMobileOpen, onCloseMobile}: AdminSidebarProps) {
                   {...item}
                   active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
                   selectedView={pathname === item.href
-                    ? searchParams.get("view") ?? item.defaultView
+                    ? (item.href === "/admin/inventory" ? inventoryView : requestedView) ?? item.defaultView
                     : item.defaultView}
                   onNavigate={onCloseMobile}
                 />
@@ -139,15 +153,40 @@ export function AdminSidebar({isMobileOpen, onCloseMobile}: AdminSidebarProps) {
   );
 }
 
+type SidebarViewLink = {
+  label: string;
+  value: string;
+  icon: ComponentType<{className?: string}>;
+};
+
 type SidebarItemProps = {
   label: string;
   href: string;
   active?: boolean;
   icon: ComponentType<{className?: string}>;
   onNavigate?: () => void;
-  views?: {label: string; value: string}[];
+  views?: SidebarViewLink[];
   selectedView?: string;
 };
+
+function SidebarSubview({link, href, selected, onNavigate}: {
+  link: SidebarViewLink;
+  href: string;
+  selected: boolean;
+  onNavigate?: () => void;
+}) {
+  const {icon: Icon, label} = link;
+  return (
+    <Link href={href} onClick={onNavigate} aria-current={selected ? "page" : undefined}
+      className={cn(
+        "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted hover:text-sidebar-foreground",
+        selected ? "bg-muted font-semibold text-sidebar-foreground" : "text-sidebar-foreground/80",
+      )}>
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span>{label}</span>
+    </Link>
+  );
+}
 
 function SidebarItem({
   label,
@@ -201,15 +240,7 @@ function SidebarItem({
             const selected = Boolean(active && selectedView === view.value);
             return (
               <li key={view.value}>
-                <Link href={`${href}?view=${view.value}`} onClick={onNavigate}
-                  aria-current={selected ? "page" : undefined}
-                  className={cn(
-                    "block rounded-lg px-3 py-2 text-[14px] transition-colors hover:bg-muted hover:text-sidebar-foreground",
-                    selected ? "bg-muted font-semibold text-sidebar-foreground" : "text-sidebar-foreground/80",
-                  )}
-                >
-                  {view.label}
-                </Link>
+                <SidebarSubview link={view} href={`${href}?view=${view.value}`} selected={selected} onNavigate={onNavigate} />
               </li>
             );
           })}

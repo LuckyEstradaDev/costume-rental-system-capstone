@@ -1,4 +1,6 @@
 "use client";
+import {FileUpload} from "@/components/FileUpload";
+import {UploadError} from "@/services/fileUpload";
 
 import {Shirt as EmptyIcon} from "lucide-react";
 import {EmptyState} from "@/components/ui/empty-state";
@@ -6,11 +8,8 @@ import {useEffect, useMemo, useRef, useState} from "react";
 import {
   ChevronDown,
   ChevronUp,
-  ImagePlus,
   PackagePlus,
   Trash2,
-  Upload,
-  X,
 } from "lucide-react";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
 import {Dialog} from "@/components/ui/dialog";
@@ -56,7 +55,6 @@ type BundleModalProps = {
 type ImageDraft = {
   id: string;
   file: File;
-  previewUrl: string;
 };
 
 type PackageItemDraft = {
@@ -81,7 +79,6 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
   const [openOutfitSettings, setOpenOutfitSettings] = useState<
     Record<string, boolean>
   >({});
-  const imagesRef = useRef(images);
   const [isDiscardPromptOpen, setIsDiscardPromptOpen] = useState(false);
   // Ref guard closes the window before the first re-render, so a double
   // submit can never start two upload + create sequences.
@@ -247,42 +244,6 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
       ),
     [packageItems],
   );
-
-  useEffect(() => {
-    imagesRef.current = images;
-  }, [images]);
-
-  useEffect(
-    () => () => {
-      imagesRef.current.forEach((image) =>
-        URL.revokeObjectURL(image.previewUrl),
-      );
-    },
-    [],
-  );
-
-  const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    if (!files.length) return;
-
-    setImages((currentImages) => [
-      ...currentImages,
-      ...files.map((file) => ({
-        id: createImageId(file),
-        file,
-        previewUrl: URL.createObjectURL(file),
-      })),
-    ]);
-    event.target.value = "";
-  };
-
-  const removeImage = (imageId: string) => {
-    setImages((currentImages) => {
-      const image = currentImages.find((item) => item.id === imageId);
-      if (image) URL.revokeObjectURL(image.previewUrl);
-      return currentImages.filter((item) => item.id !== imageId);
-    });
-  };
 
   const removeExistingImage = (imageUrl: string) => {
     setExistingImageUrls((currentUrls) =>
@@ -450,7 +411,7 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
       console.error(error);
       notify({
         title: "Save failed",
-        description: "Unable to save the package. Please try again.",
+        description: error instanceof UploadError ? error.message : "Unable to save the package. Please try again.",
         variant: "error",
       });
     } finally {
@@ -460,7 +421,6 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
   };
 
   const closeNow = () => {
-    images.forEach((image) => URL.revokeObjectURL(image.previewUrl));
     setName("");
     setMode("both");
     setImages([]);
@@ -587,79 +547,21 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
                       Add one or more images for the package.
                     </p>
                   </div>
-                  <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium transition hover:bg-muted">
-                    <ImagePlus className="size-3.5" />
-                    Add image
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="sr-only"
-                      onChange={handleImageChange}
-                    />
-                  </label>
                 </div>
-                {existingImageUrls.length || images.length ? (
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                    {existingImageUrls.map((imageUrl) => (
-                      <div
-                        key={imageUrl}
-                        className="group relative aspect-square overflow-hidden rounded-lg border bg-muted"
-                      >
-                        <img
-                          src={imageUrl}
-                          alt=""
-                          className="size-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeExistingImage(imageUrl)}
-                          className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
-                          aria-label="Remove existing package image"
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                    {images.map((image) => (
-                      <div
-                        key={image.id}
-                        className="group relative aspect-square overflow-hidden rounded-lg border bg-muted"
-                      >
-                        <img
-                          src={image.previewUrl}
-                          alt={image.file.name}
-                          className="size-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeImage(image.id)}
-                          className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
-                          aria-label={`Remove ${image.file.name}`}
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-4 text-center transition hover:border-primary/50 hover:bg-muted/40">
-                    <Upload className="size-5 text-muted-foreground" />
-                    <span className="text-xs font-medium">
-                      Choose package images
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      PNG, JPG, or WEBP
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="sr-only"
-                      onChange={handleImageChange}
-                    />
-                  </label>
-                )}
+                <FileUpload
+                  multiple
+                  label="Package images"
+                  disabled={isSaving}
+                  files={[...existingImageUrls, ...images.map(({file}) => file)]}
+                  onChange={(files) => {
+                    const drafts = files.map((file) => ({id: createImageId(file), file}));
+                    setImages((current) => [...current, ...drafts]);
+                  }}
+                  onRemove={(index) => {
+                    if (index < existingImageUrls.length) removeExistingImage(existingImageUrls[index]);
+                    else setImages((current) => current.filter((_, i) => i !== index - existingImageUrls.length));
+                  }}
+                />
               </section>
             </div>
 

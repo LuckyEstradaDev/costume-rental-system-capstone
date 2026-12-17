@@ -3,6 +3,7 @@ import {snapshotSchema} from "./SnapshotModel.js";
 import {nanoid} from "nanoid";
 import {securityDepositSchema} from "./SecurityDeposit.js";
 import {addressSchema} from "./addressSchema.js";
+import {damageInspectionSchema, reservationDamageSchema, returnDamageSchema} from "./DamageFields.js";
 
 const rentSchema = new mongoose.Schema(
   {
@@ -30,6 +31,11 @@ const rentSchema = new mongoose.Schema(
       type: [snapshotSchema],
       required: true,
     },
+    handoverInspection: {type: damageInspectionSchema, select: false},
+    reservationDamage: {type: [reservationDamageSchema], default: undefined, select: false},
+    returnInspectionId: {type: Schema.Types.ObjectId, select: false},
+    damageDepositSettlement: {type: returnDamageSchema, select: false},
+    cancellationReason: {type: String, select: false},
 
     rentalDays: {
       type: Number,

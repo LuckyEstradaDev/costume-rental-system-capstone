@@ -98,8 +98,8 @@ test("purchase exchanges persist stock and workflow changes in local MongoDB", a
     await t.test("rejects invalid eligibility, ownership, quantity, staff role and unavailable stock", async () => {
       const unpaid = await fixture({paymentStatus: "pending"});
       await assert.rejects(() => unpaid.request(1), /fully paid/);
-      const active = await fixture({status: "received"});
-      await assert.rejects(() => active.request(1), /Only cancelled/);
+      const active = await fixture({status: "ready"});
+      await assert.rejects(() => active.request(1), /Only received or cancelled/);
       const f = await fixture();
       await assert.rejects(() => f.request(1, staff), /Purchase not found/);
       await assert.rejects(() => f.request(3), /exceeds/);

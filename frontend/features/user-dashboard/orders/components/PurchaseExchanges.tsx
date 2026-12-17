@@ -4,6 +4,7 @@ import {isAxiosError} from "axios";
 import {AlertDialogComponent} from "@/components/AlertDialog";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
+import {StatusBadge} from "@/components/ui/status-badge";
 import {api} from "@/lib/axios";
 import {formatReadableDateTime} from "@/lib/formatters";
 import Image from "next/image";
@@ -11,6 +12,8 @@ import {ArrowRight} from "lucide-react";
 import {getColorValue} from "@/features/admin-dashboard/inventory-tab/constants/constants";
 import {countPickedUnits} from "../exchangePicker";
 import {getSafeOrderImageSrc} from "../utils/image";
+import {DamageInspectionDialog} from "@/features/damage/DamageInspectionDialog";
+import {useInspectionContext, useOrderDamage} from "@/features/damage/damageApi";
 import type {Snapshot} from "../../cart/types/ISnapshot";
 
 type ExchangeDecision =
@@ -21,7 +24,9 @@ export interface PurchaseExchange {
   _id: string;
   itemIndex: number;
   replacement: Snapshot;
-  status: "requested" | "exchanged" | "declined";
+  status: "requested" | "held" | "exchanged" | "declined";
+  inspectionId?: string;
+  originalUnits?: number[];
   requestedAt: string;
   reviewedAt?: string;
   reason?: string;
@@ -30,7 +35,8 @@ export interface PurchaseExchange {
 }
 
 type Props = {
-  order: {items: Snapshot[]; exchanges?: PurchaseExchange[]; status: string; referenceID?: string;
+  order: {_id?: string; items: Snapshot[]; exchanges?: PurchaseExchange[]; status: string; referenceID?: string;
+    receivedAt?: string | Date; cancelledFrom?: string;
     payment?: {status?: string; paidAt?: string | Date} | null};
   staff?: boolean;
 };
@@ -38,6 +44,9 @@ type Props = {
 export function PurchaseExchanges({order, staff = false}: Props) {
   const client = useQueryClient();
   const exchanges = order.exchanges ?? [];
+  const inspection = useInspectionContext(staff ? order._id : undefined);
+  const cases = useOrderDamage(staff ? order._id ?? "" : "");
+  const neverLeftShop = order.status === "cancelled" && !order.receivedAt && order.cancelledFrom !== "received";
   const mutation = useMutation({
     mutationFn: async ({ids, body}: {ids: string[]; body: ExchangeDecision}) => {
       const path = `/api/users/orders/details/${order.referenceID}/exchanges`;
@@ -53,7 +62,7 @@ export function PurchaseExchanges({order, staff = false}: Props) {
   const grouped = new Map<string, PurchaseExchange[]>();
   for (const entry of exchanges) {
     const {outfitId, variantId, size, price} = entry.replacement;
-    const key = JSON.stringify([entry.itemIndex, outfitId, variantId, size, price, entry.status, entry.reason]);
+    const key = JSON.stringify([entry.itemIndex, outfitId, variantId, size, price, entry.status, entry.reason, entry.status === "requested" || entry.status === "held" ? entry._id : undefined]);
     const group = grouped.get(key);
     if (group) group.push(entry);
     else grouped.set(key, [entry]);
@@ -66,6 +75,12 @@ export function PurchaseExchanges({order, staff = false}: Props) {
       const quantity = entries.reduce((total, exchange) => total + exchange.replacement.quantity, 0);
       const target = {...entry.replacement, quantity};
       const picked = countPickedUnits(order, entry.itemIndex);
+      const ids = entries.map(({_id}) => _id);
+      const unavailableTags = exchanges.filter((other) => other._id !== entry._id && other.itemIndex === entry.itemIndex && other.status !== "declined")
+        .flatMap((other) => other.originalUnits ?? []);
+      const photosRecorded = inspection.data?.photographedReplacements.includes(entry._id) ?? false;
+      const anyUnpaid = cases.data?.some((damage) => damage.exchangeId && ids.includes(damage.exchangeId) &&
+        (damage.balanceCents > 0 || damage.condition === "processing"));
       return <section key={key} className="space-y-2">
         <div className="grid items-center gap-4 py-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-6">
           <ExchangeOutfit label="Original outfit" item={original} />
@@ -83,13 +98,27 @@ export function PurchaseExchanges({order, staff = false}: Props) {
         {entry.status === "requested" && original && (
           <p className="text-muted-foreground">Exchanges are allowed only for replacements with the same price as the original outfit.</p>
         )}
-        {staff && entry.status === "requested" && (
+        <StatusBadge status={entry.status} label={entry.status === "held" ? "Replacement on hold" : undefined} />
+        {staff && order._id && entry.status === "requested" && inspection.data && (
+          <DamageInspectionDialog orderId={order._id} items={order.items} context={inspection.data} mode="exchange" exchange={{
+            id: entry._id, itemIndex: entry.itemIndex, quantity, noReturn: neverLeftShop,
+            claimed: Boolean(entry.inspectionId), unavailableTags,
+          }} />
+        )}
+        {staff && order._id && entry.status === "held" && inspection.data && !photosRecorded && (
+          <DamageInspectionDialog orderId={order._id} items={[entry.replacement]} context={{...inspection.data, evidence: []}}
+            mode="replacement" exchange={{
+              id: entry._id, itemIndex: 0, quantity, noReturn: false, claimed: false, unavailableTags: [],
+            }} />
+        )}
+        {staff && ((entry.status === "requested" && !entry.inspectionId) || entry.status === "held") && (
           <ExchangeReviewActions
-            orderStatus={order.status}
+            held={entry.status === "held"}
+            canConfirm={cases.isSuccess && !anyUnpaid && photosRecorded}
+            handoverHint={anyUnpaid ? "Confirm the full damage payment before handing over the replacement."
+              : !photosRecorded ? "Record the replacement photos before handing it over." : undefined}
             busy={mutation.isPending}
-            submit={async (body) => {
-              await mutation.mutateAsync({ids: entries.map(({_id}) => _id), body});
-            }}
+            submit={async (body) => {await mutation.mutateAsync({ids, body});}}
           />
         )}
       </section>;
@@ -98,18 +127,22 @@ export function PurchaseExchanges({order, staff = false}: Props) {
 }
 
 function ExchangeReviewActions({
-  orderStatus,
+  held,
+  canConfirm,
+  handoverHint,
   busy,
   submit,
 }: {
-  orderStatus: string;
+  held: boolean;
+  canConfirm: boolean;
+  handoverHint?: string;
   busy: boolean;
   submit: (decision: ExchangeDecision) => Promise<void>;
 }) {
   const reasonId = useId();
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
-  const canConfirm = orderStatus === "cancelled";
+
   const errorMessage = error && <p role="alert" className="text-destructive">{error}</p>;
 
   const submitDecision = async (decision: ExchangeDecision) => {
@@ -128,17 +161,16 @@ function ExchangeReviewActions({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        <AlertDialogComponent
-          title="Confirm exchange handover?"
+        {held ? <AlertDialogComponent
+          title="Release the replacement outfit?"
           description="Confirm that the customer received the replacement outfit."
-          actionLabel="Confirm handover"
+          actionLabel="Release replacement"
           actionDisabled={busy || !canConfirm}
           content={errorMessage}
           action={() => submitDecision({decision: "complete"})}
         >
-          <Button type="button" disabled={busy || !canConfirm} onClick={() => setError("")}>Confirm handover</Button>
-        </AlertDialogComponent>
-        <AlertDialogComponent
+          <Button type="button" disabled={busy || !canConfirm} onClick={() => setError("")}>Release replacement</Button>
+        </AlertDialogComponent> : <AlertDialogComponent
           title="Decline this exchange?"
           description="Tell the customer why their exchange was declined."
           actionLabel="Decline exchange"
@@ -152,10 +184,10 @@ function ExchangeReviewActions({
             </div>
           }
         >
-          <Button type="button" variant="outline" disabled={busy} onClick={() => setError("")}>Decline</Button>
-        </AlertDialogComponent>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setError("")}>Decline exchange</Button>
+        </AlertDialogComponent>}
       </div>
-      {!canConfirm && <p>The order must be cancelled before confirming the exchange.</p>}
+      {held && handoverHint && <p className="text-sm text-muted-foreground">{handoverHint}</p>}
     </div>
   );
 }

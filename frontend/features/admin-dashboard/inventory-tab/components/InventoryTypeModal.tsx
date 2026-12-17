@@ -1,8 +1,8 @@
 "use client";
 
 import {Package, Shirt} from "lucide-react";
-
 import {Dialog} from "@/components/ui/dialog";
+import {AdminChoiceCards} from "@/features/admin-dashboard/components/AdminChoiceCards";
 import {
   AdminDialogBody,
   AdminDialogContent,
@@ -18,23 +18,11 @@ type InventoryTypeModalProps = {
 };
 
 const itemOptions = [
-  {
-    type: "outfits" as const,
-    label: "Outfit",
-    icon: Shirt,
-  },
-  {
-    type: "packages" as const,
-    label: "Package",
-    icon: Package,
-  },
-];
+  {value: "outfits", label: "Outfit", icon: Shirt},
+  {value: "packages", label: "Package", icon: Package},
+] as const;
 
-export function InventoryTypeModal({
-  open,
-  onOpenChange,
-  onSelect,
-}: InventoryTypeModalProps) {
+export function InventoryTypeModal({open, onOpenChange, onSelect}: InventoryTypeModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <AdminDialogContent width="md">
@@ -42,25 +30,11 @@ export function InventoryTypeModal({
           title="What would you like to add?"
           description="Choose an item type to start adding it to your inventory."
         />
-        <AdminDialogBody className="grid min-w-0 grid-cols-2 gap-3">
-          {itemOptions.map(({type, label, icon: Icon}) => (
-            <button
-              key={type}
-              type="button"
-              onClick={() => {
-                onOpenChange(false);
-                onSelect(type);
-              }}
-              className="group relative flex min-w-0 aspect-square cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-border/70 bg-background p-3 text-center transition-colors hover:border-primary/60 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:p-5"
-            >
-              <span className="grid size-12 place-items-center rounded-2xl bg-muted text-primary transition-colors group-hover:bg-muted sm:size-16">
-                <Icon className="size-6 sm:size-8" />
-              </span>
-              <span className="absolute inset-x-2 bottom-3 max-w-full truncate text-xs font-semibold text-foreground sm:inset-x-3 sm:bottom-4 sm:text-sm">
-                {label}
-              </span>
-            </button>
-          ))}
+        <AdminDialogBody>
+          <AdminChoiceCards options={itemOptions} onSelect={(item) => {
+            onOpenChange(false);
+            onSelect(item);
+          }} />
         </AdminDialogBody>
       </AdminDialogContent>
     </Dialog>

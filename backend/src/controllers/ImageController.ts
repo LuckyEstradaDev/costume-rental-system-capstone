@@ -1,3 +1,4 @@
+import {validatePhoto, validateModel} from "../services/uploadValidation.service.js";
 import type {Response, Request} from "express";
 import {Readable} from "stream";
 import cloudinary from "../config/cloudinary.js";
@@ -41,6 +42,7 @@ const uploadBufferToCloudinary = (
 export const ImageController = async (req: Request, res: Response) => {
   try {
     if (!req.file?.buffer) throw new HTTPError("Missing image file.", 404);
+    validatePhoto(req.file);
     const result = await uploadBufferToCloudinary(req.file.buffer);
 
     res.json({
@@ -55,10 +57,8 @@ export const ModelController = async (req: Request, res: Response) => {
   try {
     if (!req.file?.buffer) throw new HTTPError("Missing model file.", 404);
 
-    const originalName = req.file.originalname ?? "";
-    if (!originalName.toLowerCase().endsWith(".glb")) {
-      throw new HTTPError("Only .glb files are allowed.", 400);
-    }
+    validateModel(req.file);
+    const originalName = req.file.originalname;
 
     // A GLB is not an image, so it is uploaded as a raw asset and delivered
     // untouched. Raw uploads keep the extension in the public id, which is what

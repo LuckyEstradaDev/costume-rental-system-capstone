@@ -1,8 +1,9 @@
 "use client";
+import {FileUpload} from "@/components/FileUpload";
 
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useState} from "react";
 import Cropper, {type Area, type Point} from "react-easy-crop";
-import {Camera, Trash2, ZoomIn, ZoomOut} from "lucide-react";
+import {Trash2, ZoomIn, ZoomOut} from "lucide-react";
 import "react-easy-crop/react-easy-crop.css";
 
 import {Button} from "@/components/ui/button";
@@ -17,10 +18,8 @@ import {
 import {UserAvatar} from "@/components/UserAvatar";
 import {getCroppedImage} from "../utils/cropImage";
 
-const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-
 interface ProfilePictureEditorProps {
+  file?: File | null;
   src?: string | null;
   firstName?: string | null;
   lastName?: string | null;
@@ -30,6 +29,7 @@ interface ProfilePictureEditorProps {
 }
 
 export function ProfilePictureEditor({
+  file,
   src,
   firstName,
   lastName,
@@ -37,7 +37,6 @@ export function ProfilePictureEditor({
   canRemove,
   onChange,
 }: ProfilePictureEditorProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [crop, setCrop] = useState<Point>({x: 0, y: 0});
@@ -64,16 +63,6 @@ export function ProfilePictureEditor({
     setError("");
 
     if (!file) {
-      return;
-    }
-
-    if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
-      setError("Choose a JPG, PNG, or WebP image.");
-      return;
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-      setError("Choose an image smaller than 5 MB.");
       return;
     }
 
@@ -112,52 +101,19 @@ export function ProfilePictureEditor({
           lastName={lastName}
         />
 
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabled}
-              onClick={() => inputRef.current?.click()}
-            >
-              <Camera className="size-3.5" />
-              {src ? "Change photo" : "Upload photo"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={disabled || !canRemove}
-              onClick={() => {
-                setError("");
-                onChange({file: null, removed: true});
-              }}
-            >
+        <div className="w-full min-w-0 flex-1 space-y-2">
+          <FileUpload label="Profile photo" disabled={disabled} files={file ? [file] : []}
+            onChange={([next]) => handleFileChange(next)}
+            onRemove={() => onChange({file: null, removed: false})} />
+          {canRemove && !file && (
+            <Button type="button" variant="ghost" size="sm" disabled={disabled}
+              onClick={() => onChange({file: null, removed: true})}>
               <Trash2 className="size-3.5" />
               Remove
             </Button>
-          </div>
-          <p className="text-base text-muted-foreground leading-relaxed">
-            JPG, PNG, or WebP. Maximum 5 MB.
-          </p>
-          {error ? (
-            <p className="text-base font-medium text-destructive leading-relaxed">{error}</p>
-          ) : null}
+          )}
         </div>
       </div>
-
-      <input
-        ref={inputRef}
-        type="file"
-        accept={ACCEPTED_IMAGE_TYPES.join(",")}
-        className="hidden"
-        disabled={disabled}
-        onChange={(event) => {
-          handleFileChange(event.target.files?.[0]);
-          event.target.value = "";
-        }}
-      />
 
       <Dialog
         open={Boolean(sourceUrl)}
@@ -208,6 +164,7 @@ export function ProfilePictureEditor({
             <ZoomIn className="size-4 shrink-0 text-muted-foreground" />
           </div>
 
+          {error && <p role="alert" className="text-destructive">{error}</p>}
           <DialogFooter>
             <Button
               type="button"

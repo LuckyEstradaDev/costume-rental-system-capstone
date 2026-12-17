@@ -30,12 +30,7 @@ export function RentalInstructions() {
       icon: ShieldAlert,
       title: "Damage penalty",
       description:
-        <>
-          A penalty applies for damage beyond normal wear and tear.
-          <strong className="mt-2 block text-base font-semibold text-primary">
-            Purchase price − rental price = damage penalty
-          </strong>
-        </>,
+        "Our team inspects returned outfits and sets the charge for damage beyond normal wear and tear.",
     },
   ];
 

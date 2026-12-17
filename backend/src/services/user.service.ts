@@ -22,6 +22,9 @@ import {
 } from "../utils/reservation.js";
 import type {ReservationSource} from "../utils/reservation.js";
 import {approveCashReservation} from "./reservation.service.js";
+import {
+  changeDamageTransaction, getDamageTransaction, getUnaffectedReservationItems, updateDamageStock,
+} from "../repositories/DamageRepository.js";
 
 const isOrderStatus = (value: string): value is OrderStatus =>
   value === "pending" ||
@@ -181,14 +184,80 @@ export const hasAdminAccessService = async (userId: string, options?: {includeSt
   return userRepo.hasAdminAccess(userId, options);
 };
 
+async function cancelDamagedReservation(
+  transaction: NonNullable<Awaited<ReturnType<typeof getDamageTransaction>>>,
+  payment: ReservationSource | null,
+  options?: {staff?: boolean; reason?: unknown},
+) {
+  if (!options?.staff) throw new HTTPError("Staff must cancel this damaged reservation.", 403);
+  const reason = typeof options.reason === "string" ? options.reason.trim() : "";
+  if (!reason || reason.length > 1000) throw new HTTPError("Enter a cancellation reason.", 400);
+  if (transaction.reservationDamage?.some((entry) => entry.state === "checking")) {
+    throw new HTTPError("Finish the damage report before cancelling this reservation.", 409);
+  }
+
+  const {_id, type, status} = transaction;
+  const key = String(_id);
+  const claim = await changeDamageTransaction(type, {
+    _id, status,
+    "reservationDamage.state": {$ne: "checking"},
+    $or: [{cancellationReason: null}, {cancellationReason: reason}],
+  }, {$set: {cancellationReason: reason}});
+  if (!claim.matchedCount) throw new HTTPError("The reservation changed. Refresh and try again.", 409);
+
+  for (const {item, itemIndex, quantity} of getUnaffectedReservationItems(transaction.items, transaction.reservationDamage)) {
+    const result = await updateDamageStock({
+      outfitId: item.outfitId, variantId: item.variantId, size: item.size, delta: quantity,
+    }, `damage-cancellation:${key}:${itemIndex}`);
+    if (result !== "moved") throw new HTTPError("Unable to restore the unaffected stock. Retry cancellation.", 409);
+  }
+  await applyCancellationToPayment(payment, key);
+  const updated = await changeDamageTransaction(type, {_id, status, cancellationReason: reason}, {
+    $set: {status: "cancelled", cancelledAt: new Date(), cancelledFrom: status},
+  });
+  if (updated.modifiedCount) {
+    await notifRepo.create(String(transaction.userID), notificationBuilder(
+      type === "rent" ? "cancelled-rent" : "cancelled-purchase", transaction.referenceID, key,
+    ));
+  }
+  return getOrderOrRentByIdService(key);
+}
+
 export const updateOrderOrRentStatusService = async (
   id: string,
   status: OrderStatus | RentStatus,
+  options?: {staff?: boolean; reason?: unknown},
 ) => {
   const existingRecord = await getOrderOrRentByIdService(id);
 
   if (!existingRecord) {
     return null;
+  }
+
+  const inspection = await getDamageTransaction(id);
+  if (!inspection) return null;
+  if (inspection.reservationDamage?.length) {
+    if (status !== "cancelled") {
+      throw new HTTPError("This reservation is blocked by inventory damage.", 409);
+    }
+    if (inspection.status === "cancelled" && inspection.cancellationReason && options?.staff) return existingRecord;
+    assertValidStatusTransition(existingRecord, status);
+    return cancelDamagedReservation(inspection, existingRecord.payment ?? null, options);
+  }
+  if ((status === "received" || status === "active") && !inspection.handoverInspection) {
+    throw new HTTPError("Record handover photos for every garment first.", 409);
+  }
+  if ("returnInspectionId" in inspection && inspection.returnInspectionId &&
+      (status === "returned" || status === "cancelled")) {
+    throw new HTTPError("Finish the existing rental return inspection.", 409);
+  }
+  if (inspection.type === "rent" && status === "cancelled" && inspection.handoverInspection &&
+      (inspection.status === "active" || inspection.status === "overdue")) {
+    throw new HTTPError("Use the garment inspection to return this rental.", 409);
+  }
+  if (status === "returned" && (inspection.handoverInspection ||
+      ("securityDeposit" in inspection && inspection.securityDeposit?.type === "Cash" && inspection.securityDeposit.status === "Held"))) {
+    throw new HTTPError("Use the garment inspection to mark this rental returned.", 409);
   }
 
   assertValidStatusTransition(existingRecord, status);
@@ -236,7 +305,9 @@ export const updateOrderOrRentStatusService = async (
     const updatedOrder = await orderRepo.findByIdAndUpdate(
       order._id.toString(),
       updateData,
+      {status: order.status, "reservationDamage.0": {$exists: false}},
     );
+    if (!updatedOrder) throw new HTTPError("The order changed. Refresh and try again.", 409);
 
     if (status === "cancelled") {
       if (isReservationRequested(payment)) {
@@ -324,6 +395,19 @@ export const updateOrderOrRentStatusService = async (
       : {}),
   };
 
+  if (status === "active" && !rent.pickupTime) updateData.pickupTime = new Date();
+  if (status === "returned" && !rent.returnTime) updateData.returnTime = new Date();
+  const deductAtPickup = status === "active" && !payment?.reservation?.stockDeducted;
+  if (deductAtPickup) await outfitRepo.deductStockFromItems(rent.items);
+
+  const updatedRent = await rentRepo.findByIdAndUpdate(String(rent._id), updateData, {
+    status: rent.status, returnInspectionId: null, "reservationDamage.0": {$exists: false},
+  });
+  if (!updatedRent) {
+    if (deductAtPickup) await outfitRepo.restoreStockFromItems(rent.items);
+    throw new HTTPError("The rental changed. Refresh and try again.", 409);
+  }
+
   if (status === "ready") {
     notifRepo.create(
       rent.userID.toString(),
@@ -331,12 +415,7 @@ export const updateOrderOrRentStatusService = async (
     );
   }
 
-  if (status === "active" && !rent.pickupTime) {
-    updateData.pickupTime = new Date();
-  }
-
   if (status === "returned" && !rent.returnTime) {
-    updateData.returnTime = new Date();
     notifRepo.create(
       rent.userID.toString(),
       notificationBuilder(
@@ -367,11 +446,9 @@ export const updateOrderOrRentStatusService = async (
     ) {
       await outfitRepo.restoreStockFromItems(rent.items);
     }
-  } else if (status === "active" && !payment?.reservation?.stockDeducted) {
-    await outfitRepo.deductStockFromItems(rent.items);
   }
 
-  return await rentRepo.findByIdAndUpdate(rent._id.toString(), updateData);
+  return updatedRent;
 };
 
 export const markNotificationReadService = async (

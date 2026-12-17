@@ -12,7 +12,7 @@ export const securityDepositSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["Pending", "Held", "Returned", "Forfeited"],
+      enum: ["Pending", "Held", "Returned", "Forfeited", "Applied"],
       default: "Pending",
       required: true,
     },
@@ -24,6 +24,9 @@ export const securityDepositSchema = new mongoose.Schema(
       //only available for Cash type
       type: Number,
     },
+    originalAmount: {type: Number, min: 0},
+    appliedAmount: {type: Number, min: 0},
+    returnedAmount: {type: Number, min: 0},
     dateSurrendered: {
       type: Date,
     },

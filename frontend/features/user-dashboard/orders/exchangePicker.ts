@@ -18,7 +18,7 @@ export function countPickedUnits(order: ExchangeOrder, index: number) {
 
 export function canExchangeUnit(order: ExchangeOrder, index: number) {
   const item = order.items[index];
-  return !!item && order.status === "cancelled" &&
+  return !!item && (order.status === "cancelled" || order.status === "received") &&
     (order.payment?.status === "paid" || !!order.payment?.paidAt) &&
     countPickedUnits(order, index) < item.quantity;
 }

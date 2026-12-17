@@ -1,4 +1,5 @@
 "use client";
+import {UploadError} from "@/services/fileUpload";
 
 import {useEffect, useState, type FormEvent} from "react";
 import {useRouter} from "next/navigation";
@@ -142,8 +143,8 @@ export function EditProfileForm({
       });
       setUser(updated);
       router.push(redirectTo);
-    } catch {
-      setError("Failed to update your profile. Please try again.");
+    } catch (error) {
+      setError(error instanceof UploadError ? error.message : "Failed to update your profile. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -191,6 +192,7 @@ export function EditProfileForm({
         <SectionContent>
           <form onSubmit={handleSubmit} className={centeredCard ? "space-y-8 md:space-y-12" : "space-y-6"}>
             <ProfilePictureEditor
+              file={pictureFile}
               src={
                 picturePreview ??
                 (removePicture ? null : user?.profilePicture ?? null)
@@ -286,7 +288,7 @@ export function EditProfileForm({
             </section>
 
             {error ? (
-              <p className="text-base font-medium text-destructive leading-relaxed">{error}</p>
+              <p role="alert" className="text-base font-medium text-destructive leading-relaxed">{error}</p>
             ) : null}
 
             <div className={centeredCard ? "flex flex-wrap items-center justify-end gap-2" : "flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-4"}>

@@ -9,6 +9,7 @@ import {sendErrorResponse} from "../utils/sendErrorResponse.js";
 import {entityIdentifierFilter} from "../utils/entityIdentifier.js";
 import type {ITokenRequest} from "../interfaces/ITokenReq.js";
 import {markReservationPayment} from "../services/reservation.service.js";
+import {handleDamageCheckoutPaid} from "../services/damagePayment.service.js";
 import {
   getRemainingBalance,
   hasReservationExpired,
@@ -238,7 +239,11 @@ export async function webhookHandler(req: Request, res: Response) {
     const resource = event.data?.attributes?.data;
     const intentId = resource?.attributes?.payment_intent_id;
 
-    if (
+    if (eventType === "checkout_session.payment.paid") {
+      if (event.data?.attributes?.livemode === false) {
+        await handleDamageCheckoutPaid(resource);
+      }
+    } else if (
       intentId &&
       (eventType === "payment.paid" || eventType === "payment.failed")
     ) {

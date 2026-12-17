@@ -1,7 +1,7 @@
 "use client";
 
 import {AlertDialogComponent} from "@/components/AlertDialog";
-import {usePathname, useRouter, useSearchParams} from "next/navigation";
+import {useSearchParams} from "next/navigation";
 import type {ReactNode} from "react";
 import {Skeleton} from "@/components/ui/skeleton";
 import {Button} from "@/components/ui/button";
@@ -9,7 +9,6 @@ import {Table, TableBody, TableHead, TableHeader, TableRow} from "@/components/u
 import {EmptyState} from "@/components/ui/empty-state";
 import {AdminPageHeader, AdminPageTitle} from "@/features/admin-dashboard/components/AdminPageHeader";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
-import {AdminSegmented} from "@/features/admin-dashboard/components/AdminSegmented";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {OutfitModal} from "@/features/admin-dashboard/inventory-tab/components/OutfitModal";
 import OutfitAnalytics from "@/features/admin-dashboard/inventory-tab/components/OutfitAnalytics";
@@ -25,14 +24,17 @@ import {getOutfitBranchLabel} from "@/features/admin-dashboard/inventory-tab/con
 import {useState} from "react";
 import {
   AlertCircle,
-  Layers3,
   Package,
   Plus,
-  Shirt,
   SlidersHorizontal,
-  type LucideIcon,
 } from "lucide-react";
 import {useQuery} from "@tanstack/react-query";
+import {DamageInventoryTable} from "@/features/damage/DamageInventoryTable";
+import {
+  DamageFilterFields, OutfitFilterFields, PackageFilterFields,
+  emptyDamageFilters, emptyOutfitFilters, emptyPackageFilters,
+  matchesOutfitFilters, matchesPackageFilters,
+} from "@/features/admin-dashboard/inventory-tab/components/InventoryFilters";
 import {PackageModal} from "@/features/admin-dashboard/packages/components/PackageModal";
 import {
   InventoryTypeModal,
@@ -71,8 +73,6 @@ export default function Page() {
   );
 }
 
-type InventoryView = "outfits" | "packages" | "both";
-
 function SectionHeading({children}: {children: ReactNode}) {
   return (
     <h2 className="text-xl font-semibold text-primary md:text-2xl">
@@ -107,18 +107,14 @@ function InventoryPageContent({
   const {setModalOpen, setIsEdit} = useOutfit();
   const [packageModalOpen, setPackageModalOpen] = useState(false);
   const [editingPackage, setEditingPackage] = useState<IPackage | null>(null);
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const requestedView = searchParams.get("view");
-  const view: InventoryView = requestedView === "outfits" || requestedView === "packages" ? requestedView : "both";
-  const setView = (nextView: InventoryView) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (nextView === "both") params.delete("view");
-    else params.set("view", nextView);
-    const query = params.toString();
-    router.push(query ? `${pathname}?${query}` : pathname, {scroll: false});
-  };
+  const legacyDamageView = requestedView === "outfits" && searchParams.get("outfitTab") === "damaged";
+  const view = legacyDamageView || requestedView === "damaged" ? "damaged"
+    : requestedView === "outfits" || requestedView === "packages" ? requestedView : "both";
+  const [outfitFilters, setOutfitFilters] = useState(emptyOutfitFilters);
+  const [packageFilters, setPackageFilters] = useState(emptyPackageFilters);
+  const [damageFilters, setDamageFilters] = useState(emptyDamageFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [inventoryTypeModalOpen, setInventoryTypeModalOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -138,15 +134,24 @@ function InventoryPageContent({
       .join(" ")
       .toLowerCase();
 
-    return searchableText.includes(normalizedSearch);
+    return searchableText.includes(normalizedSearch) && matchesOutfitFilters(outfit, outfitFilters);
   });
   const filteredPackages = packages.filter((packageItem) =>
     [packageItem.name, packageItem.mode].some((field) =>
       field.toLowerCase().includes(normalizedSearch),
-    ),
+    ) && matchesPackageFilters(packageItem, packageFilters),
   );
   const showOutfits = view === "outfits" || view === "both";
   const showPackages = view === "packages" || view === "both";
+  const showDamagedOutfits = view === "damaged";
+  const hasFilters = (showOutfits && Object.values(outfitFilters).some(Boolean)) ||
+    (showPackages && Object.values(packageFilters).some(Boolean)) ||
+    (showDamagedOutfits && Object.values(damageFilters).some(Boolean));
+  const clearFilters = () => {
+    if (showOutfits) setOutfitFilters(emptyOutfitFilters);
+    if (showPackages) setPackageFilters(emptyPackageFilters);
+    if (showDamagedOutfits) setDamageFilters(emptyDamageFilters);
+  };
   const hasVisibleItems =
     (showOutfits && filteredOutfits.length > 0) ||
     (showPackages && filteredPackages.length > 0);
@@ -156,28 +161,8 @@ function InventoryPageContent({
   const hasVisibleError =
     (showOutfits && isOutfitsError) ||
     (showPackages && isPackagesError);
-  const viewOptions: {
-    value: InventoryView;
-    label: string;
-    count: number;
-    icon: LucideIcon;
-  }[] = [
-    {value: "outfits", label: "Outfits", count: outfits.length, icon: Shirt},
-    {
-      value: "packages",
-      label: "Packages",
-      count: packages.length,
-      icon: Package,
-    },
-    {
-      value: "both",
-      label: "All items",
-      count: outfits.length + packages.length,
-      icon: Layers3,
-    },
-  ];
   const listHeading =
-    view === "outfits" ? "Outfits" : view === "packages" ? "Packages" : "All items";
+    showDamagedOutfits ? "Damaged outfits" : view === "outfits" ? "Outfits" : view === "packages" ? "Packages" : "All items";
 
   const openNewInventoryItem = () => {
     setPackageModalOpen(false);
@@ -227,8 +212,8 @@ function InventoryPageContent({
           <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
             <AdminSearchInput
               value={search}
-              onValueChange={setSearch}
-              aria-label="Search inventory"
+              onValueChange={(value) => setSearch(showDamagedOutfits ? value.slice(0, 120) : value)}
+              aria-label={showDamagedOutfits ? "Search damaged outfits" : "Search inventory"}
               placeholder="Search"
               wrapperClassName="max-w-64"
               className="h-9"
@@ -244,12 +229,26 @@ function InventoryPageContent({
                 >
                   <SlidersHorizontal className="size-4" />
                   <span className="hidden sm:inline">Filters</span>
-                  {view !== "both" && <span className="size-1.5 rounded-full bg-accent" />}
+                  {hasFilters && <span className="size-1.5 rounded-full bg-accent" />}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 space-y-3 p-3">
-                <p className="text-sm font-semibold text-foreground">Item type</p>
-                <InventoryViewToggle options={viewOptions} value={view} onChange={setView} />
+              <PopoverContent align="end" className="max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] space-y-4 overflow-y-auto p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-foreground">{listHeading} filters</p>
+                  {hasFilters && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
+                </div>
+                {showOutfits && <section aria-label="Outfit filters" className="space-y-4">
+                  {view === "both" && <h3 className="text-sm font-semibold">Outfits</h3>}
+                  <OutfitFilterFields outfits={outfits} filters={outfitFilters}
+                    onChange={(update) => setOutfitFilters((current) => ({...current, ...update}))} />
+                </section>}
+                {showPackages && <section aria-label="Package filters" className="space-y-4">
+                  {view === "both" && <h3 className="border-t border-border pt-4 text-sm font-semibold">Packages</h3>}
+                  <PackageFilterFields filters={packageFilters}
+                    onChange={(update) => setPackageFilters((current) => ({...current, ...update}))} />
+                </section>}
+                {showDamagedOutfits && <DamageFilterFields filters={damageFilters}
+                  onChange={(update) => setDamageFilters((current) => ({...current, ...update}))} />}
               </PopoverContent>
             </Popover>
           </div>
@@ -273,7 +272,9 @@ function InventoryPageContent({
         )}
 
         <div className="space-y-8">
-          {showOutfits &&
+          {showDamagedOutfits && <DamageInventoryTable key={JSON.stringify([normalizedSearch, damageFilters])}
+            search={normalizedSearch.slice(0, 120)} filters={damageFilters} />}
+          {showOutfits && !showDamagedOutfits &&
             (isOutfitsLoading ||
               isOutfitsError ||
               filteredOutfits.length > 0) && (
@@ -364,10 +365,10 @@ function InventoryPageContent({
               </section>
             )}
 
-          {!hasVisibleItems && !hasVisibleLoading && !hasVisibleError && (
+          {!showDamagedOutfits && !hasVisibleItems && !hasVisibleLoading && !hasVisibleError && (
             <EmptyState icon={Package} title={
-                normalizedSearch.length > 0
-                  ? "Nothing matches your search"
+                normalizedSearch.length > 0 || hasFilters
+                  ? "No items match your filters"
                   : "No inventory yet"
               } />
           )}
@@ -391,34 +392,6 @@ function InventoryPageContent({
         </div>
       </div>
     </div>
-  );
-}
-
-type InventoryViewOption = {
-  value: InventoryView;
-  label: string;
-  count: number;
-  icon: LucideIcon;
-};
-
-function InventoryViewToggle({
-  options,
-  value,
-  onChange,
-}: {
-  options: InventoryViewOption[];
-  value: InventoryView;
-  onChange: (value: InventoryView) => void;
-}) {
-  return (
-    <AdminSegmented
-      size="sm"
-      variant="pills"
-      aria-label="Inventory category"
-      value={value}
-      onValueChange={onChange}
-      options={options}
-    />
   );
 }
 

@@ -21,6 +21,8 @@ export const outfitSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    damageSequence: {type: Number, select: false},
+    damageStockMovements: {type: [String], default: undefined, select: false},
     fabricType: {
       type: String,
       required: true,

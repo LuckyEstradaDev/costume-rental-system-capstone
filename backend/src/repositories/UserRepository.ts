@@ -84,7 +84,7 @@ export class UserRepository {
 
   async getOrderOrRentById(id: string) {
     const identifierFilter = entityIdentifierFilter(id);
-    const order = await OrderModel.findOne(identifierFilter).lean();
+    const order = await OrderModel.findOne(identifierFilter).select("+cancellationReason").lean();
 
     if (order) {
       const needsHistory = !order.readyAt || !order.receivedAt;
@@ -103,7 +103,8 @@ export class UserRepository {
       });
     }
 
-    const rent = await RentModel.findOne(identifierFilter).lean();
+    const rent = await RentModel.findOne(identifierFilter)
+      .select("+cancellationReason +returnInspectionId +damageDepositSettlement +handoverInspection").lean();
 
     if (!rent) {
       return null;
@@ -116,7 +117,8 @@ export class UserRepository {
     const payment = await paymentRepo.findByOrderId(String(rent._id), rent.paymentID?.toString());
 
     return this.attachOutfitReferences({
-      ...withReservationStatus(rent, payment),
+      ...withReservationStatus({...rent, handoverInspection: undefined}, payment),
+      returnInspectionRequired: Boolean(rent.handoverInspection),
       readyAt: rent.readyAt ?? notificationDate(notifications, rent._id, "Rent ready for fitting"),
       user: customer ? user : customer,
       payment,

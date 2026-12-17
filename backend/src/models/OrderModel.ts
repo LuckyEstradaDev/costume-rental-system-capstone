@@ -1,6 +1,7 @@
 import mongoose, {Schema} from "mongoose";
 import {snapshotSchema} from "./SnapshotModel.js";
 import {nanoid} from "nanoid";
+import {damageInspectionSchema, reservationDamageSchema} from "./DamageFields.js";
 
 const orderSchema = new mongoose.Schema(
   {
@@ -23,11 +24,16 @@ const orderSchema = new mongoose.Schema(
     },
 
     items: [snapshotSchema],
+    handoverInspection: {type: damageInspectionSchema, select: false},
+    reservationDamage: {type: [reservationDamageSchema], default: undefined, select: false},
+    cancellationReason: {type: String, select: false},
     exchanges: [{
       referenceID: String,
       itemIndex: {type: Number, required: true},
       replacement: {type: snapshotSchema, required: true},
-      status: {type: String, enum: ["requested", "exchanged", "declined"], default: "requested"},
+      status: {type: String, enum: ["requested", "held", "exchanged", "declined"], default: "requested"},
+      inspectionId: Schema.Types.ObjectId,
+      originalUnits: [Number],
       requestedAt: {type: Date, default: Date.now},
       reviewedAt: Date,
       reviewedBy: Schema.Types.ObjectId,

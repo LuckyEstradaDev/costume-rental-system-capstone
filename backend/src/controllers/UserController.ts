@@ -130,7 +130,10 @@ export const updateOrderOrRentStatus = async (
       return res.status(403).json({message: "You cannot update this order."});
     }
 
-    const order = await updateOrderOrRentStatusService(orderId, status);
+    const order = await updateOrderOrRentStatusService(orderId, status, {
+      staff: hasAdminAccess,
+      reason: req.body.reason,
+    });
 
     if (!order) {
       return res.status(404).json({message: "Order not found."});
