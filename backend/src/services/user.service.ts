@@ -1,3 +1,4 @@
+import {depositsInCustody} from "../utils/rentalDeposits.js";
 import type {IPayment} from "../interfaces/IPayment.js";
 import {UserRepository} from "../repositories/UserRepository.js";
 import {OrderRepository} from "../repositories/OrderRepository.js";
@@ -259,7 +260,7 @@ export const updateOrderOrRentStatusService = async (
     throw new HTTPError("Use the garment inspection to return this rental.", 409);
   }
   if (status === "returned" && (inspection.handoverInspection || (inspection.type === "rent" && inspection.rentalPenaltyPolicy) ||
-      ("securityDeposit" in inspection && inspection.securityDeposit?.type === "Cash" && inspection.securityDeposit.status === "Held"))) {
+      ("securityDeposit" in inspection && depositsInCustody(inspection).length > 0))) {
     throw new HTTPError("Use the garment inspection to mark this rental returned.", 409);
   }
 
@@ -405,6 +406,7 @@ export const updateOrderOrRentStatusService = async (
 
   const updatedRent = await rentRepo.findByIdAndUpdate(String(rent._id), updateData, {
     status: rent.status, returnInspectionId: null, "reservationDamage.0": {$exists: false},
+    ...(status === "returned" ? {depositRevision: rent.depositRevision ?? null} : {}),
   });
   if (!updatedRent) {
     if (deductAtPickup) await outfitRepo.restoreStockFromItems(rent.items);

@@ -39,4 +39,17 @@ function PopoverContent({
   )
 }
 
-export { Popover, PopoverTrigger, PopoverContent }
+function FilterPopoverContent({ children }: { children: React.ReactNode }) {
+  return (
+    <PopoverContent
+      side="bottom"
+      align="end"
+      avoidCollisions={false}
+      className="z-[60] max-h-[min(80dvh,24rem)] w-80 max-w-[calc(100vw-2rem)] space-y-4 overflow-y-auto rounded-md"
+    >
+      {children}
+    </PopoverContent>
+  )
+}
+
+export { Popover, PopoverTrigger, PopoverContent, FilterPopoverContent }

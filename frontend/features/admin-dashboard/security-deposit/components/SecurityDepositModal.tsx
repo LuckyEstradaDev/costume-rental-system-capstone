@@ -10,61 +10,33 @@ import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {Lock, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {ISecurityDeposit} from "../types/ISecurityDeposit";
+import type {DepositInput, ISecurityDeposit} from "../types/ISecurityDeposit";
 import {useState} from "react";
-import {AdminOrderItem} from "../../orders-tab/types/IAdminOrder";
-import {STATUS_OPTIONS, TYPE_OPTIONS} from "../constants";
+import {TYPE_OPTIONS} from "../constants";
 
 export default function SecurityDepositModal({
-  order,
+  deposit,
+  isSaving,
   isSecurityDepositDialogOpen,
   setIsSecurityDepositDialogOpen,
   handleSecurityDepositSubmit,
 }: {
-  order: AdminOrderItem;
+  deposit?: ISecurityDeposit;
+  isSaving: boolean;
   isSecurityDepositDialogOpen: boolean;
   setIsSecurityDepositDialogOpen: (open: boolean) => void;
-  handleSecurityDepositSubmit: (securityDepositData: ISecurityDeposit) => void;
+  handleSecurityDepositSubmit: (securityDepositData: DepositInput) => void;
 }) {
-  const [securityDepositData, setSecurityDepositData] =
-    useState<ISecurityDeposit>(
-      order.securityDeposit ?? {
-        type: "Cash",
-        amount: "",
-        status: "Pending",
-      },
-    );
+  const [securityDepositData, setSecurityDepositData] = useState<DepositInput>(
+    deposit?.type === "Cash" ? {type: "Cash", amount: deposit.amount} :
+      deposit ? {type: deposit.type, IDType: deposit.IDType} : {type: "Cash", amount: ""},
+  );
 
-  const handleTypeChange = (type: ISecurityDeposit["type"]) => {
-    const base = {
-      _id: securityDepositData._id,
-      status: securityDepositData.status,
-      verificationStatus: securityDepositData.verificationStatus,
-      dateSurrendered: securityDepositData.dateSurrendered,
-      dateReturned: securityDepositData.dateReturned,
-      createdAt: securityDepositData.createdAt,
-      updatedAt: securityDepositData.updatedAt,
-    };
-
-    if (type === "Cash") {
-      setSecurityDepositData({
-        ...base,
-        type: "Cash",
-        amount:
-          securityDepositData.type === "Cash"
-            ? securityDepositData.amount
-            : "",
-      });
-    } else {
-      setSecurityDepositData({
-        ...base,
-        type,
-        IDType:
-          securityDepositData.type === "Cash"
-            ? ""
-            : securityDepositData.IDType,
-      });
-    }
+  const handleTypeChange = (type: DepositInput["type"]) => {
+    if (type === securityDepositData.type) return;
+    setSecurityDepositData(type === "Cash" ? {type, amount: ""} : {
+      type, IDType: securityDepositData.type === "Cash" ? "" : securityDepositData.IDType,
+    });
   };
 
   return (
@@ -126,6 +98,7 @@ export default function SecurityDepositModal({
               <Label htmlFor="id-type">ID type</Label>
               <Input
                 id="id-type"
+                maxLength={160}
                 value={securityDepositData.IDType ?? ""}
                 placeholder="e.g. Passport, Driver's License"
                 onChange={(e) => {
@@ -141,31 +114,6 @@ export default function SecurityDepositModal({
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label>Status</Label>
-
-            <div className="grid grid-cols-2 gap-2">
-              {STATUS_OPTIONS.map((option) => {
-                const isSelected = securityDepositData.status === option.value;
-
-                return (
-                  <ToggleCard
-                    key={option.value}
-                    icon={option.icon}
-                    label={option.label}
-                    description={option.description}
-                    selected={isSelected}
-                    onClick={() =>
-                      setSecurityDepositData((prev) => ({
-                        ...prev,
-                        status: option.value,
-                      }))
-                    }
-                  />
-                );
-              })}
-            </div>
-          </div>
         </AdminDialogBody>
 
         <AdminDialogFooter>
@@ -178,9 +126,11 @@ export default function SecurityDepositModal({
           </Button>
           <Button
             type="button"
+            disabled={isSaving || (securityDepositData.type === "Cash"
+              ? String(securityDepositData.amount).trim() === "" : !securityDepositData.IDType.trim())}
             onClick={() => handleSecurityDepositSubmit(securityDepositData)}
           >
-            {order.securityDeposit ? "Update deposit" : "Save deposit"}
+            {deposit ? "Update deposit" : "Save deposit"}
           </Button>
         </AdminDialogFooter>
       </AdminDialogContent>

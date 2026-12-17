@@ -49,6 +49,8 @@ export interface IRent {
   paymentID?: Types.ObjectId;
 
   securityDeposit?: ISecurityDeposit;
+  additionalSecurityDeposits?: ISecurityDeposit[];
+  depositRevision?: string;
 
   isPackage: boolean;
 

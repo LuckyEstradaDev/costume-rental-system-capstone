@@ -4,9 +4,9 @@ import {useState} from "react";
 import {Skeleton} from "@/components/ui/skeleton";
 import {AlertCircle, CalendarClock, Layers, ShoppingBag, SlidersHorizontal} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {Popover, FilterPopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
-import {AdminSegmented} from "@/features/admin-dashboard/components/AdminSegmented";
+import {SingleFilterGroup} from "@/features/reusable/FilterCheckboxGroup";
 import {useAuth} from "@/features/auth/hooks/useAuth";
 import {OrdersList} from "@/features/user-dashboard/orders/components/OrdersList";
 import {OrdersStats} from "@/features/user-dashboard/orders/components/OrdersStats";
@@ -109,7 +109,7 @@ export default function OrdersPage() {
             <PopoverTrigger asChild>
               <Button
                 type="button"
-                variant="default"
+                variant="filter"
                 size="sm"
                 className="h-9 gap-2 rounded-full"
               >
@@ -118,30 +118,21 @@ export default function OrdersPage() {
                 {hasActiveFilters && <span className="size-1.5 rounded-full bg-accent" />}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)] space-y-3 p-3">
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">Order type</p>
-                <AdminSegmented
-                  size="sm"
-                  variant="pills"
-                  aria-label="Order type"
-                  value={activeFilter}
-                  onValueChange={setActiveFilter}
-                  options={orderTypes}
-                />
-              </div>
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">Status</p>
-                <AdminSegmented
-                  size="sm"
-                  variant="pills"
-                  aria-label="Order status"
-                  value={status}
-                  onValueChange={setStatus}
-                  options={statusOptions}
-                  className="[&>button]:min-w-24"
-                />
-              </div>
+            <FilterPopoverContent>
+              <SingleFilterGroup
+                label="Order type"
+                emptyValue="all"
+                value={activeFilter}
+                onValueChange={setActiveFilter}
+                options={orderTypes}
+              />
+              <SingleFilterGroup
+                label="Status"
+                emptyValue="all"
+                value={status}
+                onValueChange={setStatus}
+                options={statusOptions}
+              />
               {hasActiveFilters && (
                 <Button
                   type="button"
@@ -156,7 +147,7 @@ export default function OrdersPage() {
                   Clear filters
                 </Button>
               )}
-            </PopoverContent>
+            </FilterPopoverContent>
           </Popover>
         </div>
 

@@ -85,7 +85,9 @@ export const listOrderDamage = endpoint(async (req, res) => {
     ? await finalizeRentalPenalty(transaction._id) : null;
   const details = penalty?.rentalPenalty;
   if (penalty) await Promise.all([syncRentalDeposit(penalty), syncRentalCaseDecisions(penalty)]);
+  const handover = await orderHandoverPhotos(transaction);
   res.json({
+    handover,
     cases: cases.map((entry) => {
       const result = {...showCase(entry, staff, names.get(String(entry.filedBy))), orderReference: transaction.referenceID};
       if (entry.purchasePriceCents == null || !details || !penalty) return result;
@@ -103,6 +105,16 @@ export const listOrderDamage = endpoint(async (req, res) => {
     }} : {}),
   });
 });
+
+async function orderHandoverPhotos(transaction: NonNullable<Awaited<ReturnType<typeof repo.getDamageTransaction>>>) {
+  return {
+    original: (transaction.handoverInspection?.evidence ?? []).flatMap(({photos}) => photos),
+    replacements: transaction.type === "purchase"
+      ? [...new Set((await repo.getPhotographedReplacements(transaction._id))
+        .flatMap(({replacementHandover}) => replacementHandover?.evidence.flatMap(({photos}) => photos) ?? []))]
+      : [],
+  };
+}
 
 export const getInspectionContext = endpoint(async (req, res) => {
   res.json(await inspection.getInspectionContext(param(req)));
@@ -233,9 +245,12 @@ export const readDamagePhoto = endpoint(async (req, res) => {
   const staff = staffRole(req) && await hasAdminAccessService(actor(req));
   if (!staff) {
     const target = photo.transactionId && await repo.getDamageTransaction(String(photo.transactionId));
-    if (!target || String(target.userID) !== actor(req) || !await repo.isDamagePhotoCustomerVisible(id, target._id)) {
+    if (!target || String(target.userID) !== actor(req)) {
       throw new HTTPError("Photo not found.", 404);
     }
+    const handover = await orderHandoverPhotos(target);
+    if (!handover.original.includes(id) && !handover.replacements.includes(id) &&
+        !await repo.isDamagePhotoCustomerVisible(id, target._id)) throw new HTTPError("Photo not found.", 404);
   }
   const bytes = "publicId" in photo ? await readStoredDamagePhoto(photo) : photo.bytes;
   res.type(photo.mime).set({

@@ -9,7 +9,7 @@ import {Table, TableBody, TableHead, TableHeader, TableRow} from "@/components/u
 import {EmptyState} from "@/components/ui/empty-state";
 import {AdminPageHeader, AdminPageTitle} from "@/features/admin-dashboard/components/AdminPageHeader";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
-import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {Popover, FilterPopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {OutfitModal} from "@/features/admin-dashboard/inventory-tab/components/OutfitModal";
 import OutfitAnalytics from "@/features/admin-dashboard/inventory-tab/components/OutfitAnalytics";
 import InventoryOutfitRow from "@/features/admin-dashboard/inventory-tab/components/InventoryOutfitRow";
@@ -30,8 +30,10 @@ import {
 } from "lucide-react";
 import {useQuery} from "@tanstack/react-query";
 import {DamageInventoryTable} from "@/features/damage/DamageInventoryTable";
+import {InventoryDamageDialog} from "@/features/damage/InventoryDamageDialog";
+import {OutfitFilterBar} from "@/features/reusable/OutfitFilterBar";
 import {
-  DamageFilterFields, OutfitFilterFields, PackageFilterFields,
+  DamageFilterFields, outfitFilterGroups, PackageFilterFields, PriceFiltersFields,
   emptyDamageFilters, emptyOutfitFilters, emptyPackageFilters,
   matchesOutfitFilters, matchesPackageFilters,
 } from "@/features/admin-dashboard/inventory-tab/components/InventoryFilters";
@@ -117,6 +119,7 @@ function InventoryPageContent({
   const [damageFilters, setDamageFilters] = useState(emptyDamageFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [inventoryTypeModalOpen, setInventoryTypeModalOpen] = useState(false);
+  const [damageReportOpen, setDamageReportOpen] = useState(false);
   const [search, setSearch] = useState("");
   const normalizedSearch = search.trim().toLowerCase();
   const filteredOutfits = outfits.filter((outfit) => {
@@ -194,7 +197,7 @@ function InventoryPageContent({
   };
 
   return (
-    <div className="-m-6 min-h-[calc(100vh-4.5rem)] min-w-0 space-y-6 bg-muted p-6 pb-24">
+    <div className="-m-6 min-h-[calc(100vh-4.5rem)] min-w-0 space-y-6 bg-[#fafafa] p-6 pb-24 dark:bg-muted">
       {/* ── Page Header ── */}
       <AdminPageHeader
         title={<AdminPageTitle icon={Package}>Inventory</AdminPageTitle>}
@@ -207,9 +210,9 @@ function InventoryPageContent({
       </section>
 
       <section className="space-y-4">
-        <div className="flex min-w-0 items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <SectionHeading>{listHeading}</SectionHeading>
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+          {!showOutfits && <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
             <AdminSearchInput
               value={search}
               onValueChange={(value) => setSearch(showDamagedOutfits ? value.slice(0, 120) : value)}
@@ -222,36 +225,42 @@ function InventoryPageContent({
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="filter"
                   size="sm"
                   aria-label="Filters"
-                  className="h-9 shrink-0 gap-2 rounded-full border-border bg-transparent"
+                  className="h-9 shrink-0 gap-2 rounded-full"
                 >
-                  <SlidersHorizontal className="size-4" />
-                  <span className="hidden sm:inline">Filters</span>
+                  <SlidersHorizontal className="size-3.5" />
+                  <span>Filters</span>
                   {hasFilters && <span className="size-1.5 rounded-full bg-accent" />}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] space-y-4 overflow-y-auto p-4">
+              <FilterPopoverContent>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-semibold text-foreground">{listHeading} filters</p>
                   {hasFilters && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
                 </div>
-                {showOutfits && <section aria-label="Outfit filters" className="space-y-4">
-                  {view === "both" && <h3 className="text-sm font-semibold">Outfits</h3>}
-                  <OutfitFilterFields outfits={outfits} filters={outfitFilters}
-                    onChange={(update) => setOutfitFilters((current) => ({...current, ...update}))} />
-                </section>}
                 {showPackages && <section aria-label="Package filters" className="space-y-4">
-                  {view === "both" && <h3 className="border-t border-border pt-4 text-sm font-semibold">Packages</h3>}
                   <PackageFilterFields filters={packageFilters}
                     onChange={(update) => setPackageFilters((current) => ({...current, ...update}))} />
                 </section>}
                 {showDamagedOutfits && <DamageFilterFields filters={damageFilters}
                   onChange={(update) => setDamageFilters((current) => ({...current, ...update}))} />}
-              </PopoverContent>
+              </FilterPopoverContent>
             </Popover>
-          </div>
+          </div>}
+          {showOutfits && <OutfitFilterBar search={search} onSearchChange={setSearch} onReset={clearFilters}
+          placeholder={showPackages ? "Search inventory" : "Search outfits"}
+          groups={outfitFilterGroups(outfits, outfitFilters, (update) => setOutfitFilters((current) => ({...current, ...update})))}
+          extraCount={[outfitFilters.purchaseMin, outfitFilters.purchaseMax, outfitFilters.rentalMin, outfitFilters.rentalMax,
+            ...(showPackages ? Object.values(packageFilters) : [])].filter(Boolean).length}
+          advanced={<div className="space-y-4">
+            <PriceFiltersFields filters={outfitFilters} onChange={(update) => setOutfitFilters((current) => ({...current, ...update}))} />
+            {showPackages && <section aria-label="Package filters" className="space-y-4 border-t border-border pt-4">
+              <h3 className="text-sm font-semibold">Packages</h3>
+              <PackageFilterFields filters={packageFilters} onChange={(update) => setPackageFilters((current) => ({...current, ...update}))} />
+            </section>}
+          </div>} />}
         </div>
 
         <InventoryTypeModal
@@ -376,9 +385,17 @@ function InventoryPageContent({
       </section>
 
       <OutfitModal />
+      {showDamagedOutfits && damageReportOpen && <InventoryDamageDialog outfits={outfits} open={damageReportOpen}
+        onOpenChange={setDamageReportOpen} />}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/50 bg-background/95 backdrop-blur md:left-72">
         <div className="flex items-center justify-end px-4 py-3 md:px-6">
-          <AlertDialogComponent
+          {showDamagedOutfits ? (
+            <Button type="button" size="lg" className="w-full sm:w-auto"
+              loading={isOutfitsLoading || (isOutfitsError && isOutfitsRetrying)}
+              onClick={isOutfitsError ? onRetryOutfits : () => setDamageReportOpen(true)}>
+              <Plus /> {isOutfitsError ? "Retry loading outfits" : "Report damage"}
+            </Button>
+          ) : <AlertDialogComponent
             action={openNewInventoryItem}
             title="Add to inventory?"
             description="Open the form to add a new inventory item."
@@ -388,7 +405,7 @@ function InventoryPageContent({
               <Plus />
               Add to inventory
             </Button>
-          </AlertDialogComponent>
+          </AlertDialogComponent>}
         </div>
       </div>
     </div>

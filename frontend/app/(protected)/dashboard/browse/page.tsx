@@ -13,19 +13,16 @@ import {
 } from "@/features/admin-dashboard/inventory-tab/types/IOutfit";
 import {fetchPackagesService} from "@/features/admin-dashboard/packages/services/PackageService";
 import {useState, useMemo, useRef} from "react";
-import {Input} from "@/components/ui/input";
 import {Button} from "@/components/ui/button";
+import {OutfitFilterBar} from "@/features/reusable/OutfitFilterBar";
+import {emptyOutfitFilters, matchesOutfitFilters, outfitFilterGroups} from "@/features/admin-dashboard/inventory-tab/components/InventoryFilters";
 import {sortArrayByLatestDate} from "@/lib/helper";
 import {
-  Search,
-  SlidersHorizontal,
   ArrowUpDown,
-  X,
   PackageSearch,
 } from "lucide-react";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -65,6 +62,8 @@ export default function Dashboard() {
   const priceMode = exchange ? "purchase" : selectedMode;
   const [activeCategory, setActiveCategory] = useState("all");
   const [activeBranch, setActiveBranch] = useState<OutfitBranch | "all">("all");
+  const [activeColor, setActiveColor] = useState("");
+  const [activeSize, setActiveSize] = useState("");
   const [onlyAr, setOnlyAr] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortValue, setSortValue] = useState("newest");
@@ -82,11 +81,9 @@ export default function Dashboard() {
   const isInitialLoading = outfitsQuery.isPending || (!exchange && packagesQuery.isPending);
   const isFetching = outfitsQuery.isFetching || packagesQuery.isFetching;
 
-  const activeFilterCount =
-    Number(activeBranch !== "all") + Number(onlyAr);
   const hasActiveFilters =
     activeCategory !== "all" ||
-    activeFilterCount > 0 ||
+    activeBranch !== "all" || Boolean(activeColor || activeSize) || onlyAr ||
     searchQuery.trim() !== "" ||
     sortValue !== "newest";
 
@@ -133,6 +130,7 @@ export default function Dashboard() {
         !normalizedQuery || searchableText.includes(normalizedQuery);
 
       return matchesCategory && matchesBranch && matchesSearch &&
+        matchesOutfitFilters(outfit, {...emptyOutfitFilters, color: activeColor, size: activeSize}) &&
         (!arOutfits || arOutfits.has(outfit));
     });
 
@@ -151,7 +149,7 @@ export default function Dashboard() {
       const matchesCategory =
         activeCategory === "all" || activeCategory.toLowerCase() === "packages";
       return (
-        !onlyAr && matchesCategory &&
+        !onlyAr && !activeColor && !activeSize && matchesCategory &&
         (!normalizedQuery || searchableText.includes(normalizedQuery))
       );
     });
@@ -190,6 +188,8 @@ export default function Dashboard() {
   }, [
     activeBranch,
     activeCategory,
+    activeColor,
+    activeSize,
     discovery.arOutfits,
     onlyAr,
     catalog, exchange,
@@ -209,141 +209,44 @@ export default function Dashboard() {
         {!exchange && <BrowsePriceModeSlider value={priceMode} onChange={setPriceMode} label="Browse prices" />}
       </div>
 
-      {/* ── Search + Sort + Filter row ── */}
-      <motion.div variants={fadeInUp} className="flex items-center gap-3 mt-6">
-        {/* Search */}
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search"
-            className="h-10 rounded-xl border-border/60 pl-9 pr-9 text-sm placeholder:text-muted-foreground/60 focus-visible:bg-background focus-visible:ring-1"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <X className="size-4" />
-            </button>
-          )}
-        </div>
-
-        {/* Sort dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="default"
-              size="sm"
-              aria-label="Sort"
-              className="h-10 gap-2 rounded-full px-3.5 text-sm font-medium"
-            >
-              <ArrowUpDown className="size-3.5" />
-              <span className="hidden sm:inline">Sort</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              Sort by
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup
-              value={sortValue}
-              onValueChange={setSortValue}
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <DropdownMenuRadioItem
-                  key={opt.value}
-                  value={opt.value}
-                  className="text-sm"
-                >
-                  {opt.label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {/* Filters dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="default"
-              size="sm"
-              aria-label="Filters"
-              className="h-10 gap-2 rounded-full px-3.5 text-sm font-medium"
-            >
-              <SlidersHorizontal className="size-3.5" />
-              <span className="hidden sm:inline">Filters</span>
-              {activeFilterCount > 0 && (
-                <span className="flex size-4 items-center justify-center rounded-full bg-primary-foreground text-[10px] font-semibold text-primary">
-                  {activeFilterCount}
-                </span>
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              Branch
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup
-              value={activeBranch}
-              onValueChange={(value) => setActiveBranch(value as OutfitBranch | "all")}
-            >
-              <DropdownMenuRadioItem value="all" className="text-sm">
-                All branches
-              </DropdownMenuRadioItem>
-              {OUTFIT_BRANCHES.map((branch) => (
-                <DropdownMenuRadioItem
-                  key={branch.value}
-                  value={branch.value}
-                  className="text-sm"
-                >
-                  {branch.label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={onlyAr} onCheckedChange={setOnlyAr}>
-              AR try-on available
-            </DropdownMenuCheckboxItem>
-
-            {activeFilterCount > 0 && (
-              <>
-                <DropdownMenuSeparator />
-                <button
-                  onClick={() => {
-                    setActiveBranch("all");
-                    setOnlyAr(false);
-                  }}
-                  className="w-full rounded-full px-2 py-1.5 text-center text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  Clear filters
-                </button>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <motion.div variants={fadeInUp}>
+        <OutfitFilterBar search={searchQuery} onSearchChange={setSearchQuery}
+          groups={[
+            {label: "Category", options: discovery.categories.map((value) => ({value, label: value})),
+              selected: activeCategory === "all" ? [] : [activeCategory], onChange: ([value]) => setActiveCategory(value ?? "all")},
+            ...outfitFilterGroups(catalog, {...emptyOutfitFilters, color: activeColor, size: activeSize}, (update) => {
+              if (update.color !== undefined) setActiveColor(update.color);
+              if (update.size !== undefined) setActiveSize(update.size);
+            }).filter(({label}) => label === "Color" || label === "Size"),
+            {label: "Branch", options: OUTFIT_BRANCHES,
+              selected: activeBranch === "all" ? [] : [activeBranch],
+              onChange: ([value]) => setActiveBranch(value === "main" || value === "stadium" ? value : "all")},
+            {label: "Try-on", options: [{value: "ar", label: "AR try-on available"}],
+              selected: onlyAr ? ["ar"] : [], onChange: (values) => setOnlyAr(values.includes("ar"))},
+          ]}
+          onReset={() => {
+            setActiveCategory("all");
+            setActiveBranch("all");
+            setActiveColor("");
+            setActiveSize("");
+            setOnlyAr(false);
+          }}
+          sort={<DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="h-9 rounded-full"><ArrowUpDown /> Sort</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>Sort by</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioGroup value={sortValue} onValueChange={setSortValue}>
+                {SORT_OPTIONS.map(({value, label}) => <DropdownMenuRadioItem key={value} value={value}>
+                  {label}
+                </DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>}
+        />
       </motion.div>
-
-      <section aria-label="Category" className="flex flex-wrap gap-2">
-        {["all", ...discovery.categories].map((category) => (
-          <Button
-            key={category}
-            type="button"
-            size="sm"
-            variant={activeCategory === category ? "default" : "outline"}
-            aria-pressed={activeCategory === category}
-            className="rounded-full px-4"
-            onClick={() => setActiveCategory(category)}
-          >
-            {category === "all" ? "All categories" : category}
-          </Button>
-        ))}
-      </section>
 
       {!hasActiveFilters && discovery.arOutfits.length > 0 && (
         <section aria-labelledby="browse-ar" className="space-y-4">

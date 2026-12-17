@@ -77,6 +77,9 @@ export type InspectionContext = {
   cancellationReason?: string;
   cashDepositCents: number;
   returnPending: boolean;
+  depositRevision?: string | null;
+  returnDeposits?: {id: string; type: string; description?: string; cashCents: number; originalCents: number}[];
+  needsLegacyIdConfirmation?: boolean;
   photographedReplacements: string[];
   depositSettlement?: {cashDepositCents: number; returnedCents: number};
   rentalPenaltyPolicy?: boolean;
@@ -127,7 +130,11 @@ export function damageTotals(entries: DamageCase[]) {
   return {total, deposit, returned, due};
 }
 
-type OrderDamage = {cases: DamageCase[]; penalty?: RentalPenalty};
+type OrderDamage = {
+  cases: DamageCase[];
+  penalty?: RentalPenalty;
+  handover?: {original: string[]; replacements: string[]};
+};
 
 export function useOrderDamageDetails(id: string) {
   return useQuery({

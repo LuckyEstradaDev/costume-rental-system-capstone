@@ -83,4 +83,5 @@ export interface AdminOrderItem {
     price: number;
   }[];
   securityDeposit?: ISecurityDeposit;
+  additionalSecurityDeposits?: ISecurityDeposit[];
 }

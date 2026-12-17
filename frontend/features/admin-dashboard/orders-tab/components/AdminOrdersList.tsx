@@ -3,16 +3,13 @@ import Image from "next/image";
 import {useRouter} from "next/navigation";
 import {useMemo, useState} from "react";
 import {
-  CalendarClock,
-  Layers,
   Receipt,
-  ShoppingBag,
   SlidersHorizontal,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {
   Popover,
-  PopoverContent,
+  FilterPopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
@@ -25,7 +22,7 @@ import {
 } from "@/components/ui/table";
 import {EmptyState} from "@/components/ui/empty-state";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
-import {AdminSegmented} from "@/features/admin-dashboard/components/AdminSegmented";
+import {SingleFilterGroup} from "@/features/reusable/FilterCheckboxGroup";
 import {
   formatCurrency,
   formatReadableDate,
@@ -210,9 +207,9 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
             <PopoverTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
+                variant="filter"
                 size="sm"
-                className="h-9 gap-2 rounded-full border-border bg-transparent"
+                className="h-9 gap-2 rounded-full"
               >
                 <SlidersHorizontal className="size-3.5" />
                 Filters
@@ -221,54 +218,24 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
                 ) : null}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-72 space-y-3 p-3">
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">
-                  Order type
-                </p>
-                <AdminSegmented
-                  size="sm"
-                  variant="pills"
-                  aria-label="Order type"
-                  value={activeTab}
-                  onValueChange={setActiveTab}
-                  options={[
-                    {
-                      value: "all",
-                      label: "All",
-                      icon: Layers,
-                      count: filteredOrders.length,
-                    },
-                    {
-                      value: "rents",
-                      label: "Rents",
-                      icon: CalendarClock,
-                      count: rentOrders.length,
-                    },
-                    {
-                      value: "purchases",
-                      label: "Purchases",
-                      icon: ShoppingBag,
-                      count: buyOrders.length,
-                    },
-                  ]}
-                  className="flex-wrap"
-                />
-              </div>
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">
-                  Status
-                </p>
-                <AdminSegmented
-                  size="sm"
-                  variant="pills"
-                  aria-label="Order status"
-                  value={statusFilter}
-                  onValueChange={setStatusFilter}
-                  options={STATUS_FILTER_OPTIONS}
-                  className="flex-wrap [&>button]:min-w-24"
-                />
-              </div>
+            <FilterPopoverContent>
+              <SingleFilterGroup
+                label="Order type"
+                emptyValue="all"
+                value={activeTab}
+                onValueChange={setActiveTab}
+                options={[
+                  {value: "rents", label: `Rents (${rentOrders.length})`},
+                  {value: "purchases", label: `Purchases (${buyOrders.length})`},
+                ]}
+              />
+              <SingleFilterGroup
+                label="Status"
+                emptyValue="all"
+                value={statusFilter}
+                onValueChange={setStatusFilter}
+                options={STATUS_FILTER_OPTIONS}
+              />
               {hasActiveFilters ? (
                 <Button
                   type="button"
@@ -283,7 +250,7 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
                   Clear filters
                 </Button>
               ) : null}
-            </PopoverContent>
+            </FilterPopoverContent>
           </Popover>
         </div>
       </div>

@@ -62,6 +62,7 @@ export async function startDamageOperation(
     lateFeeCents?: number;
     lateFeeReason?: string;
     rejectDamagedExchange?: boolean;
+    depositReturnsConfirmed?: boolean;
   },
 ) {
   const existing = await getDamageOperation(key);
@@ -169,10 +170,12 @@ export async function getDamageOperation(key: string) {
 export async function getPhotographedReplacements(orderId: Types.ObjectId) {
   const [legacy, workflows] = await Promise.all([DamageOperationModel.find({
     target: orderId, kind: "exchange", "replacementHandover.recordedAt": {$exists: true},
-  }).select("exchangeId").lean(), DamageWorkflowModel.find({
+  }).select("exchangeId replacementHandover").lean(), DamageWorkflowModel.find({
     "operation.target": orderId, "operation.kind": "exchange", "operation.replacementHandover.recordedAt": {$exists: true},
-  }).select("operation.exchangeId").lean()]);
-  return [...legacy, ...workflows.map(({operation}) => ({exchangeId: operation?.exchangeId}))];
+  }).select("operation.exchangeId operation.replacementHandover").lean()]);
+  return [...legacy, ...workflows.map(({operation}) => ({
+    exchangeId: operation?.exchangeId, replacementHandover: operation?.replacementHandover,
+  }))];
 }
 
 export async function saveReplacementHandover(

@@ -33,7 +33,7 @@ import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages
 import {Alert, useNotification} from "@/components/ui/alert";
 
 const PAYABLE_METHODS = [...ONLINE_PAYMENT_METHODS, "online"];
-const orderCanvas = "min-w-0 space-y-6";
+const orderCanvas = "order-detail-typography min-w-0 space-y-6";
 
 export default function OrderDetailsPage() {
   const router = useRouter();

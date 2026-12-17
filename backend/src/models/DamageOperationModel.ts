@@ -40,6 +40,7 @@ export const operationSchema = new Schema({
   lateFeeCents: Number,
   lateFeeReason: String,
   rejectDamagedExchange: Boolean,
+  depositReturnsConfirmed: Boolean,
   finishedAt: Date,
   replacementHandover: damageInspectionSchema,
 }, {timestamps: true, autoCreate: false, autoIndex: false});

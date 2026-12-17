@@ -20,6 +20,7 @@ export function OrderDamageCases({orderId, staff = false}: {orderId: string; sta
   const query = useOrderDamageDetails(orderId);
   const entries = query.data?.cases ?? [];
   const penalty = query.data?.penalty;
+  const handover = query.data?.handover;
   const loaded = Boolean(entries.length || penalty);
   useEffect(() => {
     if (loaded && window.location.hash === "#damage-payment") {
@@ -27,16 +28,22 @@ export function OrderDamageCases({orderId, staff = false}: {orderId: string; sta
     }
   }, [loaded, orderId]);
   if (query.isError) return <p role="alert" className="text-destructive">Unable to load damage cases.</p>;
-  if (!loaded) return null;
   const {total, deposit, returned, due} = damageTotals(entries);
   const paid = total - deposit - due;
   const compact = staff && entries.length > 1;
-  return <section className="space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
+  return <>
+    {handover && (handover.original.length > 0 || handover.replacements.length > 0) &&
+      <section className="space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
+        <h2 className="text-xl font-semibold text-primary md:text-2xl">Handover photos</h2>
+        {handover.original.length > 0 && <DamagePhotoList photos={handover.original} label="Original outfit handover" />}
+        {handover.replacements.length > 0 && <DamagePhotoList photos={handover.replacements} label="Replacement outfit handover" />}
+      </section>}
+    {loaded && <section className="space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
     <h2 className="text-xl font-semibold text-primary md:text-2xl">{penalty ? "Rental return penalties" : "Garment damage"}</h2>
     <div className="divide-y divide-border [&>article]:py-4 [&>article:first-child]:pt-0 [&>article:last-child]:pb-0">
       {entries.map((entry) => <DamageCaseDetails key={entry.id} entry={entry} staff={staff} comparePhotos grouped compact={compact} />)}
     </div>
-    {penalty && <RentalPenaltyDetails orderId={orderId} penalty={penalty} entries={entries} staff={staff} />}
+    {penalty && <RentalPenaltyDetails penalty={penalty} entries={entries} />}
     {!penalty && (total > 0 || returned > 0) && <dl id="damage-payment" className="scroll-mt-24 space-y-2 border-t border-border pt-4 text-sm tabular-nums">
       <div className="flex justify-between"><dt>Total penalties</dt><dd>{money(total)}</dd></div>
       {deposit > 0 && <div className="flex justify-between"><dt>Deposit applied</dt><dd>−{money(deposit)}</dd></div>}
@@ -52,7 +59,8 @@ export function OrderDamageCases({orderId, staff = false}: {orderId: string; sta
     </dl>}
     {!staff && (penalty?.dueCents ?? due) > 0 && <p className="text-sm">Pay the full balance at the counter by cash or PayMongo.</p>}
     {staff && <ManageDamageCases entries={entries} penalty={penalty} />}
-  </section>;
+    </section>}
+  </>;
 }
 
 export function ManageDamageCases({entries, penalty}: {entries: DamageCase[]; penalty?: RentalPenalty}) {

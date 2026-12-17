@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 export const securityDepositSchema = new mongoose.Schema(
   {
+    depositId: String,
     type: {
       type: String,
       enum: ["Cash", "Government ID", "Non-Government ID", "Other"],
@@ -13,7 +14,6 @@ export const securityDepositSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: ["Pending", "Held", "Returned", "Forfeited", "Applied"],
-      default: "Pending",
       required: true,
     },
     verificationStatus: {

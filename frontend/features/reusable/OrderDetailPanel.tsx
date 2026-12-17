@@ -9,6 +9,8 @@ export function OrderDetailPanel({
   wide = false,
   singleColumn = false,
   className,
+  action,
+  customContent = false,
 }: {
   title: string;
   children: ReactNode;
@@ -16,13 +18,18 @@ export function OrderDetailPanel({
   wide?: boolean;
   singleColumn?: boolean;
   className?: string;
+  action?: ReactNode;
+  customContent?: boolean;
 }) {
   return (
     <section className={cn("min-w-0", !open && "rounded-lg border border-border/50 bg-background p-5 md:p-6", className)}>
-      <h2 className={cn("text-xl font-semibold text-primary md:text-2xl", open ? "mb-4" : "mb-5")}>{title}</h2>
-      <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-4", !singleColumn && "sm:grid-cols-2", !singleColumn && wide && "lg:grid-cols-4")}>
+      <div className={cn("flex flex-wrap items-center justify-between gap-3", open ? "mb-4" : "mb-5")}>
+        <h2 className="text-xl font-semibold text-primary md:text-2xl">{title}</h2>
+        {action}
+      </div>
+      {customContent ? children : <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-4", !singleColumn && "sm:grid-cols-2", !singleColumn && wide && "lg:grid-cols-4")}>
         {children}
-      </dl>
+      </dl>}
     </section>
   );
 }

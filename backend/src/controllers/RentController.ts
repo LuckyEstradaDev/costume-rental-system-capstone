@@ -6,10 +6,9 @@ import {
   getAllRentsService,
   getRentsByUserID,
   packageRentService,
-  updateRentByID,
+  saveRentalDeposit,
 } from "../services/rent.service.js";
 import {
-  getOrderOrRentByIdService,
   hasAdminAccessService,
 } from "../services/user.service.js";
 import {sendErrorResponse} from "../utils/sendErrorResponse.js";
@@ -74,41 +73,13 @@ export const updateRentController = async (
     }
 
     const {id} = req.params as {id: string};
-    const updateData: Partial<IRent> | undefined = req.body.updateData;
-
-    if (
-      !updateData?.securityDeposit ||
-      Object.keys(updateData).length !== 1
-    ) {
+    const {updateData, depositId, addDeposit} = req.body;
+    if (!updateData?.securityDeposit || Object.keys(updateData).length !== 1 ||
+        (depositId !== undefined && typeof depositId !== "string") ||
+        (addDeposit !== undefined && addDeposit !== false)) {
       throw new HTTPError("Only the security deposit can be updated.", 400);
     }
-
-    const existingRecord = await getOrderOrRentByIdService(id);
-
-    if (!existingRecord || existingRecord.type !== "rent") {
-      throw new HTTPError("Rent not found.", 404);
-    }
-    if (existingRecord.returnInspectionId || existingRecord.damageDepositSettlement) {
-      throw new HTTPError("The security deposit has already been included in a return inspection.", 409);
-    }
-
-    const canEditExistingDeposit = Boolean(existingRecord.securityDeposit);
-    const canSetNewDeposit = existingRecord.status === "ready";
-
-    if (!canEditExistingDeposit && !canSetNewDeposit) {
-      throw new HTTPError(
-        "A deposit can only be set when a rent is ready for fitting, or edited once recorded.",
-        409,
-      );
-    }
-
-    const rent = await updateRentByID(id, {
-      securityDeposit: {
-        ...updateData.securityDeposit,
-        createdAt: existingRecord.securityDeposit?.createdAt ?? new Date(),
-      },
-    });
-    if (!rent) throw new HTTPError("The rental changed during the deposit update.", 409);
+    const rent = await saveRentalDeposit(id, updateData.securityDeposit, depositId);
     return res.status(200).json({message: "Rent updated successfully.", rent});
   } catch (error) {
     return sendErrorResponse(res, error, "Failed to update rent.");

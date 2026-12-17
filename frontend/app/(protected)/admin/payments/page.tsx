@@ -9,7 +9,7 @@ import {Skeleton} from "@/components/ui/skeleton";
 import {Button} from "@/components/ui/button";
 import {
   Popover,
-  PopoverContent,
+  FilterPopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {StatCard} from "@/components/ui/stat-card";
@@ -29,7 +29,7 @@ import {useDateWindow} from "@/features/admin-dashboard/dashboard/hooks/useDateW
 import {EmptyState} from "@/components/ui/empty-state";
 import {AdminPageHeader, AdminPageTitle} from "@/features/admin-dashboard/components/AdminPageHeader";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
-import {AdminSegmented} from "@/features/admin-dashboard/components/AdminSegmented";
+import {SingleFilterGroup} from "@/features/reusable/FilterCheckboxGroup";
 import {DateRangeSlicer} from "@/features/admin-dashboard/dashboard/components/slicers/DateRangeSlicer";
 import {isWithinRange} from "@/features/admin-dashboard/dashboard/utils/dateRange";
 import {
@@ -163,7 +163,7 @@ export default function PaymentsPage() {
   ];
 
   return (
-    <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-muted p-6">
+    <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-[#fafafa] p-6 dark:bg-muted">
       <AdminPageHeader
         title={<AdminPageTitle icon={WalletCards}>Payments</AdminPageTitle>}
       />
@@ -217,29 +217,24 @@ export default function PaymentsPage() {
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="filter"
                   size="sm"
-                  className="h-9 gap-2 rounded-full border-border bg-transparent"
+                  className="h-9 gap-2 rounded-full"
                 >
-                  <SlidersHorizontal className="size-4" />
+                  <SlidersHorizontal className="size-3.5" />
                   Filters
                   {statusFilter !== "all" ? (
                     <span className="size-1.5 rounded-full bg-accent" />
                   ) : null}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 space-y-3 p-3">
-                <p className="text-sm font-semibold text-foreground">
-                  Status
-                </p>
-                <AdminSegmented
-                  size="sm"
-                  variant="pills"
-                  aria-label="Payment status"
+              <FilterPopoverContent>
+                <SingleFilterGroup
+                  label="Status"
+                  emptyValue="all"
                   value={statusFilter}
                   onValueChange={setStatusFilter}
                   options={PAYMENT_STATUS_OPTIONS}
-                  className="flex-wrap [&>button]:min-w-24"
                 />
                 {hasActiveFilters ? (
                   <Button
@@ -255,7 +250,7 @@ export default function PaymentsPage() {
                     Clear filters
                   </Button>
                 ) : null}
-              </PopoverContent>
+              </FilterPopoverContent>
             </Popover>
           </div>
         </div>

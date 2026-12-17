@@ -19,8 +19,6 @@ export function DamageInventoryTable({search, filters}: {search: string; filters
   const result = query.data;
   const selected = result?.cases.find((entry) => entry.id === selectedId);
   return <section aria-label="Damaged outfits" className="space-y-3">
-    {result && <p className="text-sm tabular-nums text-muted-foreground">{result.total} {result.total === 1 ? "case" : "cases"}</p>}
-
     {query.isPending ? <Skeleton role="status" aria-label="Loading damage cases" className="h-52 w-full rounded-lg" />
       : query.isError ? <div role="alert" className="flex flex-col items-center gap-3 rounded-lg bg-destructive/10 px-6 py-12">
           <p className="font-semibold text-primary">Unable to load damage cases.</p>
@@ -73,12 +71,12 @@ export function DamageInventoryTable({search, filters}: {search: string; filters
       </>}
 
     <Dialog open={Boolean(selected)} onOpenChange={(open) => {if (!open) setSelectedId(null);}}>
-      {selected && <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+      {selected && <DialogContent className="@container/damage-case max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Damage case</DialogTitle>
           <DialogDescription>{damageSourceLabels[selected.source]}</DialogDescription>
         </DialogHeader>
-        <DamageCaseDetails entry={selected} staff />
+        <DamageCaseDetails entry={selected} staff comparePhotos />
       </DialogContent>}
     </Dialog>
   </section>;

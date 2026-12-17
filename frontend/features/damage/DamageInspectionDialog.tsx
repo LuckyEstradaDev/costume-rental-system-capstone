@@ -50,7 +50,8 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   const [open, setOpen] = useState(false);
   const [expandedItem, setExpandedItem] = useState<string | null>();
   const [rows, setRows] = useState<Record<string, Row>>({});
-  const [confirmedAmount, setConfirmedAmount] = useState<number | null>(null);
+  const [reviewingReturn, setReviewingReturn] = useState(false);
+  const [confirmedDeposits, setConfirmedDeposits] = useState<Record<string, string>>({});
   const [photosSaved, setPhotosSaved] = useState(false);
   const [lateFee, setLateFee] = useState("");
   const [lateFeeReason, setLateFeeReason] = useState("");
@@ -81,9 +82,21 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   const damageTotal = penalties.reduce((sum, {item, row}) => sum + (purchasePolicy ? purchaseBalance(item) : cents(row.fee)), 0);
   const totalFees = damageTotal + (lateReturn ? cents(lateFee) : 0);
   const applied = Math.min(currentCash, damageTotal);
-  const cashBack = currentCash - applied;
   const balanceDue = totalFees - applied;
-  const confirmedCash = cashBack > 0 && confirmedAmount === cashBack;
+  let unapplied = applied;
+  const returnDeposits = (context.returnDeposits ?? []).map((deposit) => {
+    const deducted = Math.min(deposit.cashCents, unapplied);
+    unapplied -= deducted;
+    return {...deposit, cashBack: deposit.cashCents - deducted};
+  });
+  const reviewedDeposits = resuming
+    ? returnDeposits.filter(({type}) => context.needsLegacyIdConfirmation && type !== "Cash")
+    : returnDeposits;
+  const confirmationKey = (deposit: typeof returnDeposits[number]) =>
+    JSON.stringify([context.depositRevision, deposit.description, deposit.cashBack, totalFees]);
+  const requiredDeposits = reviewedDeposits.filter(({type, cashBack}) => type !== "Cash" || cashBack > 0);
+  const confirmedIds = requiredDeposits.filter((deposit) =>
+    confirmedDeposits[deposit.id] === confirmationKey(deposit)).map(({id}) => id);
   const isComplete = (row: Row, hasHandover: boolean) => {
     if (handover) return row.files.length > 0;
     if (row.outcome !== "damage") return row.outcome === "pass";
@@ -97,8 +110,7 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   };
   const canSubmit = savedRentalHandover || resuming || exchange?.noReturn || (
     selected.length === selectedCount && selected.every(({row, before}) => isComplete(row, Boolean(before))) &&
-    (!lateReturn || (lateFee !== "" && Number.isSafeInteger(cents(lateFee)) && cents(lateFee) >= 0 && !!lateFeeReason.trim())) &&
-    (cashBack === 0 || confirmedCash)
+    (!lateReturn || (lateFee !== "" && Number.isSafeInteger(cents(lateFee)) && cents(lateFee) >= 0 && !!lateFeeReason.trim()))
   );
 
   const save = useMutation({
@@ -109,7 +121,12 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
       }
       const path = mode === "exchange" ? `exchanges/${exchange?.id}/inspection`
         : mode === "replacement" ? `exchanges/${exchange?.id}/handover` : mode;
-      let body = {};
+      const returnConfirmation = mode === "return" ? {
+        depositRevision: context.depositRevision ?? null,
+        expectedDepositCents: currentCash,
+        confirmedDepositIds: confirmedIds,
+      } : {};
+      let body: Record<string, unknown> = returnConfirmation;
       if (!resuming && !exchange?.noReturn) {
         const evidence = [];
         for (const {itemIndex, unit, row, before} of selected) {
@@ -125,7 +142,7 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
         }
         body = {
           units: evidence,
-          ...(mode === "return" && {expectedDepositCents: currentCash, confirmDepositReturned: confirmedCash}),
+          ...returnConfirmation,
           ...(lateReturn && {lateFeeCents: cents(lateFee), lateFeeReason}),
         };
       }
@@ -138,7 +155,8 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
     onSuccess: async () => {
       await refreshDamage(client);
       setRows({});
-      setConfirmedAmount(null);
+      setConfirmedDeposits({});
+      setReviewingReturn(false);
       setPhotosSaved(false);
       setLateFee("");
       setLateFeeReason("");
@@ -152,14 +170,21 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   const actionLabel = activateRental ? (savedRentalHandover ? "Set active rent" : "Save photos and set active rent")
     : mode === "replacement" ? "Save replacement photos" : handover ? "Save handover photos"
     : mode === "return" ? "Mark as returned" : declineDamage && !exchange?.noReturn ? "Save exchange inspection" : "Reserve replacement";
-  const title = activateRental ? "Rental handover photos" : resuming ? "Resume inspection" : name;
+  const title = reviewingReturn ? "Confirm rental return" :
+    activateRental ? "Rental handover photos" : resuming ? "Resume inspection" : name;
+  const confirmationsComplete = confirmedIds.length === requiredDeposits.length;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (canSubmit && !save.isPending) save.mutate();
+    if (!canSubmit || save.isPending) return;
+    if (mode === "return" && !reviewingReturn) {
+      setReviewingReturn(true);
+      return;
+    }
+    if (mode !== "return" || confirmationsComplete) save.mutate();
   };
   const update = (key: string, patch: Partial<Row>) => {
     setRows((current) => ({...current, [key]: {...(current[key] ?? emptyRow), ...patch}}));
-    if ("outcome" in patch || "fee" in patch) setConfirmedAmount(null);
+    if ("outcome" in patch || "fee" in patch) setConfirmedDeposits({});
   };
 
   const accordion = (handover || mode === "return") && units.length > 1;
@@ -168,6 +193,10 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   return <Dialog open={open} onOpenChange={(value) => {
     if (save.isPending) return;
     if (value) setExpandedItem(undefined);
+    else {
+      setReviewingReturn(false);
+      setConfirmedDeposits({});
+    }
     setOpen(value);
   }}>
     <DialogTrigger asChild>{trigger ?? <Button type="button" variant="outline">{title}</Button>}</DialogTrigger>
@@ -175,7 +204,8 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
-          {savedRentalHandover ? "Handover photos are recorded. Confirm the pickup to set this rental Active."
+          {reviewingReturn ? "Review the return and confirm what was handed back at the counter."
+            : savedRentalHandover ? "Handover photos are recorded. Confirm the pickup to set this rental Active."
             : resuming ? "Continue the saved inspection and finish updating inventory."
             : handover ? "Check each garment’s color, size and item number before taking its photos."
             : exchange?.noReturn ? "The original garments have no recorded handover. This will hold the selected replacement for pickup."
@@ -185,7 +215,7 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="space-y-4">
-        {!savedRentalHandover && !resuming && !exchange?.noReturn && units.map(({key, unit, item, row, before}) => {
+        {!reviewingReturn && !savedRentalHandover && !resuming && !exchange?.noReturn && units.map(({key, unit, item, row, before}) => {
           const expanded = activeItem === key;
           const panelId = `${cashId}-inspection-${key}`;
           const complete = isComplete(row, Boolean(before));
@@ -251,11 +281,6 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
                 onChange={(event) => update(key, {area: event.target.value})} /></label>
               <label className="grid gap-1">Damage description <Textarea required value={row.description} maxLength={1000}
                 onChange={(event) => update(key, {description: event.target.value})} /></label>
-              {purchasePolicy && <dl className="space-y-1 text-sm">
-                <div><dt className="inline">Locked purchase price </dt><dd className="inline">{formatCurrency((item.damagePurchasePriceCents ?? 0) / 100)}</dd></div>
-                <div><dt className="inline">Rental credit </dt><dd className="inline">−{formatCurrency(Math.min(item.damagePurchasePriceCents ?? 0, item.damageRentalCreditCents ?? 0) / 100)}</dd></div>
-                <div><dt className="inline font-medium">Purchase balance </dt><dd className="inline">{formatCurrency(purchaseBalance(item) / 100)}</dd></div>
-              </dl>}
               {!purchasePolicy && !declineDamage && <div className="grid gap-1">
                 <label htmlFor={`${cashId}-penalty-${key}`}>Damage penalty amount (PHP)</label>
                 <Input id={`${cashId}-penalty-${key}`} aria-describedby={before ? undefined : `${cashId}-penalty-help-${key}`}
@@ -280,7 +305,7 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
           </div>
           );
         })}
-        {!resuming && lateReturn && <fieldset className="space-y-3 border-t border-border pt-3">
+        {!resuming && !reviewingReturn && lateReturn && <fieldset className="space-y-3 border-t border-border pt-3">
           <label className="grid gap-1">Late return fee (PHP)
             <Input type="number" min="0" step="0.01" required value={lateFee} onChange={(event) => setLateFee(event.target.value)} />
           </label>
@@ -288,38 +313,81 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
             <Textarea required maxLength={1000} value={lateFeeReason} onChange={(event) => setLateFeeReason(event.target.value)} />
           </label>
         </fieldset>}
-        {!resuming && mode === "return" && <section aria-label="Cost breakdown" className="space-y-3 border-t border-border pt-4">
-          <h3 className="font-semibold text-primary">Cost breakdown</h3>
-          <dl className="space-y-2 text-sm tabular-nums">
-            {penalties.map(({key, item, unit, row}) => (
-              <div key={key} className="flex justify-between gap-3">
-                <dt>{item.name} ({item.color}, {item.size}){item.quantity > 1 && ` Item #${unit}`}</dt>
-                <dd className="shrink-0">{formatCurrency((purchasePolicy ? purchaseBalance(item) : cents(row.fee)) / 100)}</dd>
-              </div>
-            ))}
-            {lateReturn && <div className="flex justify-between gap-3">
-              <dt>Late return fee</dt><dd>{formatCurrency(cents(lateFee) / 100)}</dd>
-            </div>}
-            <div className="flex justify-between gap-3 font-medium">
-              <dt>Total penalties</dt><dd>{formatCurrency(totalFees / 100)}</dd>
-            </div>
-            {currentCash > 0 && <div className="flex justify-between gap-3">
-              <dt>Deposit applied (of {formatCurrency(currentCash / 100)})</dt>
-              <dd>{applied > 0 && "−"}{formatCurrency(applied / 100)}</dd>
-            </div>}
-            {cashBack > 0 && <div className="flex justify-between gap-3"><dt>Cash to return</dt><dd>{formatCurrency(cashBack / 100)}</dd></div>}
-            <div aria-live="polite" className="flex justify-between gap-3 border-t border-border pt-3 text-base font-semibold text-primary">
-              <dt>Balance due</dt><dd>{formatCurrency(balanceDue / 100)}</dd>
-            </div>
-          </dl>
-          {cashBack > 0 && <div className="flex items-start gap-2">
-              <Checkbox id={cashId} checked={confirmedCash} onCheckedChange={(checked) => setConfirmedAmount(checked === true ? cashBack : null)} />
-              <label htmlFor={cashId}>I returned {formatCurrency(cashBack / 100)} in cash at the counter.</label>
-            </div>}
-        </section>}
+        {reviewingReturn && <div className="space-y-4">
+          {!resuming && (penalties.length > 0 || lateReturn) && (
+            <section aria-label="Return charges" className="rounded-lg border border-border/50 bg-background p-4 sm:p-5">
+              {penalties.length > 0 && (
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border/50 text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="pb-2 pr-4 font-medium">Item</th>
+                      <th scope="col" className="pb-2 text-right font-medium">{purchasePolicy ? "Purchase balance" : "Damage penalty"}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {penalties.map(({key, item, unit, row}) => (
+                      <tr key={key}>
+                        <th scope="row" className="py-3 pr-4 font-normal">
+                          <span className="block font-semibold text-primary">{item.name}</span>
+                          <span className="block text-muted-foreground">
+                            {[item.color, item.size, item.quantity > 1 ? `Item #${unit}` : ""].filter(Boolean).join(" · ")}
+                          </span>
+                        </th>
+                        <td className="whitespace-nowrap py-3 text-right font-semibold tabular-nums text-primary">
+                          {formatCurrency((purchasePolicy ? purchaseBalance(item) : cents(row.fee)) / 100)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <dl className={`space-y-2 text-sm text-primary ${penalties.length ? "border-t border-border/50 pt-3" : ""}`}>
+                {penalties.length > 0 && <div className="flex items-center justify-between gap-4">
+                  <dt>{purchasePolicy ? "Damage purchase subtotal" : "Total damage penalties"}</dt>
+                  <dd className="tabular-nums">{formatCurrency(damageTotal / 100)}</dd>
+                </div>}
+                {lateReturn && <div className="flex items-center justify-between gap-4">
+                  <dt>Late return fee</dt><dd className="tabular-nums">{formatCurrency(cents(lateFee) / 100)}</dd>
+                </div>}
+                {applied > 0 && <div className="flex items-center justify-between gap-4">
+                  <dt>Cash deposit applied</dt><dd className="tabular-nums">−{formatCurrency(applied / 100)}</dd>
+                </div>}
+                <div className="flex items-center justify-between gap-4 font-semibold">
+                  <dt>Balance due</dt><dd className="tabular-nums">{formatCurrency(balanceDue / 100)}</dd>
+                </div>
+              </dl>
+            </section>
+          )}
+          {requiredDeposits.length > 0 && (
+            <fieldset className="min-w-0 space-y-3 rounded-lg border border-border/50 px-4 pb-4 pt-2 sm:px-5">
+              <legend className="px-1 text-sm font-semibold text-primary">Confirm hand-back</legend>
+              {requiredDeposits.map((deposit) => {
+                const {id, type, description, cashBack} = deposit;
+                const checkboxId = `${cashId}-deposit-${id}`;
+                const key = confirmationKey(deposit);
+                return (
+                  <div key={id} className="flex items-start gap-2 text-sm">
+                    <Checkbox id={checkboxId} disabled={save.isPending}
+                      checked={confirmedDeposits[id] === key}
+                      onCheckedChange={(checked) => setConfirmedDeposits((current) => ({
+                        ...current, [id]: checked === true ? key : "",
+                      }))} />
+                    <label htmlFor={checkboxId}>{type === "Cash"
+                      ? `I returned ${formatCurrency(cashBack / 100)} in cash.`
+                      : `I returned the customer's ${description || type}.`}</label>
+                  </div>
+                );
+              })}
+            </fieldset>
+          )}
+        </div>}
         {save.isError && <p role="alert" className="text-destructive">{damageError(save.error)}</p>}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={!canSubmit || save.isPending}>{save.isPending ? "Saving…" : actionLabel}</Button>
+        <div className="flex justify-end gap-2">
+          {reviewingReturn && <Button type="button" variant="outline" disabled={save.isPending}
+            onClick={() => setReviewingReturn(false)}>Back</Button>}
+          <Button type="submit" disabled={!canSubmit || save.isPending || (reviewingReturn && !confirmationsComplete)}>
+            {save.isPending ? "Saving…" : mode === "return" && !reviewingReturn ? "Review return" : actionLabel}
+          </Button>
         </div>
       </form>
     </DialogContent>

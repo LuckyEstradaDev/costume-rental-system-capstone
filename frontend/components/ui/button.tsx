@@ -13,6 +13,8 @@ const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-muted",
+        field: "border-border bg-background text-foreground dark:border-input dark:bg-input/30",
+        filter: "relative border-border bg-white text-[#40251F] hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input aria-expanded:after:pointer-events-none aria-expanded:after:absolute aria-expanded:after:top-full aria-expanded:after:right-0 aria-expanded:after:h-[calc(min(80dvh,24rem)_+_1rem)] aria-expanded:after:w-px",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary-hover aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
