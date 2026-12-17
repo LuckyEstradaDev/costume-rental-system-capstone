@@ -84,7 +84,7 @@ export function DateRangeSlicer({
           type="button"
           variant="default"
           size="sm"
-          className="group fixed right-4 top-[calc(var(--admin-header-height,4.5rem)+1rem)] z-20 h-[31px] max-w-40 gap-2 rounded-full px-2 font-semibold shadow-sm md:right-6 sm:max-w-none sm:px-3"
+          className="group fixed right-4 top-[calc(var(--admin-header-height,4.5rem)+1rem)] z-20 h-[31px] max-w-40 gap-2 rounded-full px-2 font-semibold shadow-sm hover:bg-primary enabled:hover:border-ring md:right-6 sm:max-w-none sm:px-3"
         >
           <CalendarRange className="size-4 shrink-0" />
           <span className="truncate">{summary}</span>

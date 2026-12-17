@@ -192,6 +192,19 @@
   --tw-ring-offset-shadow: 0 0 #0000;
 }
 
+@media (hover: hover) {
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"]),
+    textarea,
+    select,
+    [data-slot="select-trigger"],
+    [data-variant="field"]
+  ):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"], [aria-invalid="true"], [readonly]),
+  [data-slot="input-group"]:hover:not(:has(:disabled, [aria-disabled="true"], [aria-busy="true"], [aria-invalid="true"])) {
+    border-color: var(--ring);
+  }
+}
+
 :where(input, select, textarea, [data-slot="select-trigger"]):focus {
   outline: none;
   border-color: var(--ring);

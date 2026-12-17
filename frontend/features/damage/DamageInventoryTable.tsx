@@ -73,12 +73,12 @@ export function DamageInventoryTable({search, filters}: {search: string; filters
       </>}
 
     <Dialog open={Boolean(selected)} onOpenChange={(open) => {if (!open) setSelectedId(null);}}>
-      {selected && <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+      {selected && <DialogContent className="@container/damage-case max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Damage case</DialogTitle>
           <DialogDescription>{damageSourceLabels[selected.source]}</DialogDescription>
         </DialogHeader>
-        <DamageCaseDetails entry={selected} staff />
+        <DamageCaseDetails entry={selected} staff comparePhotos />
       </DialogContent>}
     </Dialog>
   </section>;

@@ -73,6 +73,9 @@ export type InspectionContext = {
   cancellationReason?: string;
   cashDepositCents: number;
   returnPending: boolean;
+  depositRevision?: string | null;
+  returnDeposits?: {id: string; type: string; description?: string; cashCents: number; originalCents: number}[];
+  needsLegacyIdConfirmation?: boolean;
   photographedReplacements: string[];
   depositSettlement?: {cashDepositCents: number; returnedCents: number};
 };

@@ -49,7 +49,7 @@ export function RentCheckoutFields({
               <Button
                 id="eventDate"
                 type="button"
-                variant="outline"
+                variant="field"
                 className={cn(
                   "h-10 w-full justify-start gap-2 font-normal",
                   !selectedDate && "text-muted-foreground",

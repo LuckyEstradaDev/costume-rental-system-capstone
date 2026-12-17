@@ -1,15 +1,16 @@
 import {api} from "@/lib/axios";
-import {ISecurityDeposit} from "../types/ISecurityDeposit";
+import type {DepositInput} from "../types/ISecurityDeposit";
 
 export const updateRentSecurityDepositService = async ({
-  id,
-  securityDepositData,
+  id, depositId, addDeposit, securityDepositData,
 }: {
   id: string;
-  securityDepositData: ISecurityDeposit;
+  depositId?: string;
+  addDeposit: boolean;
+  securityDepositData: DepositInput;
 }) => {
-  const res = await api.patch<{data: ISecurityDeposit}>(`/api/rents/${id}`, {
+  await api.patch(`/api/rents/${id}`, {
+    depositId, addDeposit,
     updateData: {securityDeposit: securityDepositData},
   });
-  return res.data;
 };

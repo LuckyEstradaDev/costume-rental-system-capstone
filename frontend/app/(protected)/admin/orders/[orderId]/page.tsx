@@ -49,7 +49,7 @@ import {AdminOrderStatusBadge} from "@/features/admin-dashboard/orders-tab/compo
 import {DamageInspectionDialog} from "@/features/damage/DamageInspectionDialog";
 import {OrderDamageCases} from "@/features/damage/DamageCases";
 import {CancelDamagedReservation} from "@/features/damage/CancelDamagedReservation";
-import {useInspectionContext} from "@/features/damage/damageApi";
+import {damageError, useInspectionContext} from "@/features/damage/damageApi";
 import {PurchaseExchanges} from "@/features/user-dashboard/orders/components/PurchaseExchanges";
 import {
   fetchAdminOrderByIdService,
@@ -69,7 +69,7 @@ import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import PaymentModal from "@/features/admin-dashboard/orders-tab/components/PaymentModal";
 import SecurityDepositModal from "@/features/admin-dashboard/security-deposit/components/SecurityDepositModal";
-import {ISecurityDeposit} from "@/features/admin-dashboard/security-deposit/types/ISecurityDeposit";
+import {canEditDeposit, type DepositInput, type ISecurityDeposit} from "@/features/admin-dashboard/security-deposit/types/ISecurityDeposit";
 import {TYPE_OPTIONS} from "@/features/admin-dashboard/security-deposit/constants";
 import {updateRentSecurityDepositService} from "@/features/admin-dashboard/security-deposit/services/securityDepositService";
 import {useNotification} from "@/components/ui/alert";
@@ -284,11 +284,17 @@ export default function AdminOrderDetailsPage() {
     mutationFn: updateRentSecurityDepositService,
     onSuccess: () => {
       client.invalidateQueries({queryKey: ["admin-order"]});
+      client.invalidateQueries({queryKey: ["damage", "inspection"]});
       notify({
         title: "Security deposit updated",
         description: "The security deposit has been successfully updated.",
         variant: "success",
       });
+    },
+    onError: (error) => {
+      notify({title: "Deposit could not be saved", description: damageError(error), variant: "error"});
+      client.invalidateQueries({queryKey: ["admin-order"]});
+      client.invalidateQueries({queryKey: ["damage", "inspection"]});
     },
   });
 
@@ -308,11 +314,10 @@ export default function AdminOrderDetailsPage() {
   const [isCashDialogOpen, setIsCashDialogOpen] = useState(false);
   const [cashAmount, setCashAmount] = useState("");
   const [cashError, setCashError] = useState("");
-  const [isSecurityDepositDialogOpen, setIsSecurityDepositDialogOpen] =
-    useState(false);
+  const [depositTarget, setDepositTarget] = useState<string | null>(null);
 
   const handleSecurityDepositSubmit = async (
-    securityDepositData: ISecurityDeposit,
+    securityDepositData: DepositInput,
   ) => {
     if (!order) {
       return;
@@ -320,7 +325,8 @@ export default function AdminOrderDetailsPage() {
 
     if (securityDepositData.type === "Cash") {
       const amount = Number(securityDepositData.amount);
-      if (!Number.isFinite(amount) || amount < 0) {
+      if (String(securityDepositData.amount).trim() === "" || amount < 0 ||
+          !Number.isSafeInteger(Math.round(amount * 100)) || Math.round(amount * 100) / 100 !== amount) {
         notify({
           title: "Invalid deposit amount",
           description: "Deposit amount must be a non-negative number.",
@@ -332,12 +338,12 @@ export default function AdminOrderDetailsPage() {
       securityDepositData = {...securityDepositData, amount: amount};
     }
 
-    await updateRentSecurityDepositMutation.mutateAsync({
+    updateRentSecurityDepositMutation.mutate({
       id: order._id,
+      depositId: depositTarget && depositTarget !== "add" ? depositTarget : undefined,
+      addDeposit: depositTarget === "add",
       securityDepositData,
-    });
-
-    setIsSecurityDepositDialogOpen(false);
+    }, {onSuccess: () => setDepositTarget(null)});
   };
 
   const handleStatusChange = async (status: AdminOrderStatus) => {
@@ -467,7 +473,12 @@ export default function AdminOrderDetailsPage() {
     order.payment?.status || (order.payment?.paidAt ? "paid" : "pending");
   const isPaymentPaid = paymentStatus === "paid" || Boolean(order.payment?.paidAt);
   const isRent = order.type === "rent";
-  const hasSecurityDeposit = Boolean(order.securityDeposit);
+  const deposits = [
+    ...(order.securityDeposit ? [{id: "primary", deposit: order.securityDeposit}] : []),
+    ...(order.additionalSecurityDeposits ?? []).flatMap((deposit) =>
+      deposit.depositId ? [{id: deposit.depositId, deposit}] : []),
+  ];
+  const hasSecurityDeposit = deposits.length > 0;
   const reservation = order.payment?.reservation;
   const isReservation = Boolean(reservation?.requested);
   const reservationPaid = reservation?.status === "paid";
@@ -565,17 +576,14 @@ export default function AdminOrderDetailsPage() {
 
   // Keep action eligibility centralized, then place contextual controls in
   // their sections and the primary next step in the fixed bar.
+  const canManageDeposits = isRent && inspection.data && !inspection.data.returnPending &&
+    !inspection.data.depositSettlement && (order.status === "ready" ||
+      (hasSecurityDeposit && (order.status === "active" || order.status === "overdue")));
   const actions: OrderAction[] = [
-    ...(isRent && !inspection.data?.depositSettlement && !inspection.data?.returnPending && (hasSecurityDeposit || order.status === "ready")
-      ? [
-          {
-            key: "deposit",
-            icon: order.securityDeposit ? Pencil : Plus,
-            label: order.securityDeposit ? "Edit deposit" : "Set deposit",
-            onClick: () => setIsSecurityDepositDialogOpen(true),
-          },
-        ]
-      : []),
+    ...(canManageDeposits && !hasSecurityDeposit ? [{
+      key: "deposit", icon: Plus, label: "Set deposit",
+      onClick: () => setDepositTarget("add"),
+    }] : []),
     ...(canMarkPaymentPaid && !reservationBlocked
       ? [
           {
@@ -606,8 +614,6 @@ export default function AdminOrderDetailsPage() {
     })),
   ];
 
-  const depositAction = actions.find((action) => action.key === "deposit");
-  const editDepositAction = hasSecurityDeposit ? depositAction : undefined;
   const cancelAction = actions.find(
     (action) => action.key === "status-cancelled",
   );
@@ -814,17 +820,27 @@ export default function AdminOrderDetailsPage() {
                   Security deposit
                 </h2>
               </div>
-              {editDepositAction && (
-                <OrderActionButton
-                  action={editDepositAction}
-                  isUpdating={isUpdating}
-                />
+              {canManageDeposits && hasSecurityDeposit && (
+                <Button variant="outline" onClick={() => setDepositTarget("add")}>
+                  <Plus aria-hidden /> Add deposit
+                </Button>
               )}
             </div>
             <div className="mt-6">
-              {order.securityDeposit ? (
+              {hasSecurityDeposit ? (
                 <>
-                  <DepositSummary deposit={order.securityDeposit} />
+                  <div className="space-y-4">
+                    {deposits.map(({id, deposit}) => (
+                      <div key={id} className="space-y-2 border-b border-border/50 pb-3 last:border-0">
+                        <DepositSummary deposit={deposit} />
+                        {canManageDeposits && canEditDeposit(deposit) && (
+                          <Button variant="outline" size="sm" onClick={() => setDepositTarget(id)}>
+                            <Pencil aria-hidden /> Edit deposit
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                   {inspection.data?.depositSettlement && <div className="mt-3 space-y-1 text-sm">
                     <p>Applied to damage fees: {formatCurrency((inspection.data.depositSettlement.cashDepositCents - inspection.data.depositSettlement.returnedCents) / 100)}</p>
                     <p>Cash returned: {formatCurrency(inspection.data.depositSettlement.returnedCents / 100)}</p>
@@ -859,12 +875,13 @@ export default function AdminOrderDetailsPage() {
         isUpdating={isUpdating}
       />
 
-      {isRent && (
+      {isRent && depositTarget && (
         <SecurityDepositModal
-          key={`${order._id}-${order.securityDeposit?._id ?? "new"}-${order.securityDeposit?.updatedAt ?? ""}`}
-          order={order}
-          isSecurityDepositDialogOpen={isSecurityDepositDialogOpen}
-          setIsSecurityDepositDialogOpen={setIsSecurityDepositDialogOpen}
+          key={depositTarget}
+          deposit={deposits.find(({id}) => id === depositTarget)?.deposit}
+          isSaving={updateRentSecurityDepositMutation.isPending}
+          isSecurityDepositDialogOpen
+          setIsSecurityDepositDialogOpen={(open) => { if (!open) setDepositTarget(null); }}
           handleSecurityDepositSubmit={handleSecurityDepositSubmit}
         />
       )}
@@ -938,14 +955,14 @@ function DepositSummary({deposit}: {deposit: ISecurityDeposit}) {
   const typeMeta = TYPE_OPTIONS.find((option) => option.value === deposit.type);
   const depositValue =
     deposit.type === "Cash"
-      ? formatCurrency(Number(deposit.amount))
+      ? formatCurrency(Number(deposit.status === "Returned" ? deposit.returnedAmount ?? deposit.amount : deposit.amount))
       : deposit.IDType;
 
   return (
-    <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
+    <dl className="grid grid-cols-3 gap-x-3 sm:gap-x-6">
       <OrderDetailField label="Type" value={typeMeta?.label ?? deposit.type} />
       <OrderDetailField
-        label={deposit.type === "Cash" ? "Amount" : "ID type"}
+        label="Amount"
         value={depositValue}
       />
       <OrderDetailField

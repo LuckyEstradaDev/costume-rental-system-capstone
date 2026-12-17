@@ -46,7 +46,7 @@ export default function ComboboxComponent({
         <Button
           id={id}
           type="button"
-          variant="outline"
+          variant="field"
           className="w-full min-w-0 justify-between border-border bg-background px-3 text-left font-normal text-foreground"
         >
           <span className="min-w-0 truncate">{value || placeholder}</span>
@@ -71,7 +71,7 @@ export default function ComboboxComponent({
                 type="button"
                 variant="ghost"
                 aria-pressed={item === value}
-                className="h-auto w-full justify-between whitespace-normal px-2 py-2 text-left font-normal text-foreground hover:bg-muted dark:hover:bg-muted"
+                className="h-auto w-full justify-between whitespace-normal px-2 py-2 text-left font-normal text-foreground hover:border-ring focus-visible:border-ring hover:bg-transparent hover:text-foreground"
                 onClick={() => {
                   onChange(item);
                   setOpen(false);

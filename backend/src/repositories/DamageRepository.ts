@@ -68,6 +68,7 @@ export async function startDamageOperation(
     stock?: StockChange[];
     cashDepositCents?: number;
     returnedCents?: number;
+    depositReturnsConfirmed?: boolean;
   },
 ) {
   await DamageOperationModel.init();

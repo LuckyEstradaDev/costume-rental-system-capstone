@@ -20,6 +20,7 @@ import {damageTotals, damageError, type DamageCase} from "./damageApi";
 export type DamageCaseAction = "retry" | "repaired" | "retired" | "prepare" | "confirm" | "checkout";
 
 type VisibleAction = Exclude<DamageCaseAction, "prepare">;
+type PaymentAction = "confirm" | "checkout";
 
 const choices = {
   retry: {value: "retry", label: "Retry placing copy on hold", icon: ShieldAlert},
@@ -38,14 +39,12 @@ function availableActions(entry: DamageCase) {
   return actions;
 }
 
-function confirmationText(action: DamageCaseAction, entry: DamageCase) {
+function confirmationText(action: VisibleAction) {
   switch (action) {
     case "repaired":
       return "Confirm you inspected the repaired garment. One copy will return to available stock.";
     case "retired":
       return "This permanently retires one damaged copy and keeps the damage case and payment history.";
-    case "confirm":
-      return `Confirm you received ${formatCurrency(entry.balanceCents / 100)} in cash for ${entry.referenceID}.`;
     default:
       return undefined;
   }
@@ -63,21 +62,27 @@ export function DamageCaseActions({entries, paymentEntries, busy, onAction, onIn
   onAction: (entry: DamageCase, action: DamageCaseAction) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const [cash, setCash] = useState<number | null>(null);
+  const [payment, setPayment] = useState<{action: PaymentAction; due: number; caseIds: string} | null>(null);
   const {due} = damageTotals(paymentEntries);
   const unpaid = paymentEntries.filter((item) => item.balanceCents > 0);
   const payer = unpaid[0];
+  const caseIds = JSON.stringify(unpaid.map(({id}) => id).sort());
+  const paymentChanged = Boolean(payment && (payment.due !== due || payment.caseIds !== caseIds));
   const otherCaseOnly = entries.length === 1 && unpaid.length === 1 && entries[0]?.id !== payer?.id;
   const paymentNotice = otherCaseOnly ? (
     <p className="rounded-lg bg-muted px-3 py-2 text-sm">
       The selected case has no balance due. This payment will mark {payer?.referenceID} on the same order as paid.
     </p>
-  ) : unpaid.length > 1 && (
+  ) : unpaid.length > 1 ? (
     <div className="space-y-1 rounded-lg bg-muted px-3 py-2 text-sm">
       <p className="font-semibold text-primary">This payment covers {unpaid.length} damage cases.</p>
       <p>Once payment is confirmed, all these cases on order {payer?.orderReference} will be marked as paid, including cases you didn’t select.</p>
       <p className="break-words text-muted-foreground">{unpaid.map((item) => item.referenceID).join(", ")}</p>
     </div>
+  ) : payer && (
+    <p className="rounded-lg bg-muted px-3 py-2 text-sm">
+      This payment covers damage case <strong>{payer.referenceID}</strong>.
+    </p>
   );
   const canPay = due > 0 && payer && !paymentEntries.some((item) => item.condition === "processing");
   const [bulk, setBulk] = useState<"repaired" | "retired" | null>(null);
@@ -114,26 +119,23 @@ export function DamageCaseActions({entries, paymentEntries, busy, onAction, onIn
   const changeOpen = (value: boolean) => {
     if (busy) return;
     setOpen(value);
-    setCash(null);
+    setPayment(null);
     setBulk(null);
     setSelected(null);
     setError(undefined);
   };
 
-  const execute = async (action: DamageCaseAction) => {
-    const payment = action === "prepare" || action === "confirm" || action === "checkout";
-    const target = payment && payer ? {...payer, balanceCents: due} : entry;
-    if (busy || !target || (payment && !canPay)) return;
+  const execute = async (action: VisibleAction) => {
+    const isPayment = action === "confirm" || action === "checkout";
+    const target = isPayment && payer ? {...payer, balanceCents: due} : entry;
+    if (busy || !target || (isPayment && (!canPay || paymentChanged || payment?.action !== action))) return;
     setError(undefined);
     try {
+      if (action === "confirm") await onAction(target, "prepare");
       await onAction(target, action);
-      if (action === "prepare") {
-        setCash(due);
-        return;
-      }
-      setCash(null);
+      setPayment(null);
       setWaitingForPayment(action === "checkout");
-      if (action !== "confirm" && action !== "checkout") {
+      if (!isPayment) {
         setOpen(false);
       }
       setSelected(null);
@@ -143,35 +145,36 @@ export function DamageCaseActions({entries, paymentEntries, busy, onAction, onIn
   };
 
   const paymentActions = canPay && (
-    <div className="space-y-3">
-      <p className="flex justify-between font-semibold text-primary">
-        <span>Order balance due</span><span>{formatCurrency(due / 100)}</span>
-      </p>
-      {paymentNotice}
-      <AdminChoiceCards bareIcons options={[choices.confirm, choices.checkout]} disabled={busy}
-        onSelect={(action) => void execute(action === "confirm" ? "prepare" : "checkout")} />
-    </div>
+    <AdminChoiceCards bareIcons options={[choices.confirm, choices.checkout]} disabled={busy}
+      onSelect={(action) => {
+        setPayment({action, due, caseIds});
+        setError(undefined);
+      }} />
   );
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild><Button type="button">Manage case</Button></DialogTrigger>
       <AdminDialogContent width="md">
-        {cash !== null ? <>
-          <AdminDialogHeader title="Record cash payment"
-            description={cash === due ? `Confirm you received ${formatCurrency(cash / 100)} in cash for all outstanding damage penalties on this order.`
-              : "The balance changed. Go back and review the order."} />
-          {(paymentNotice || error) && <AdminDialogBody className="space-y-3">
+        {payment ? <>
+          <AdminDialogHeader title={payment.action === "confirm" ? "Confirm cash payment" : "Confirm PayMongo payment"}
+            description={paymentChanged ? "The balance or damage cases changed. Go back and review the payment."
+              : payment.action === "confirm" ? "Confirm you received the full amount in cash."
+              : "Confirm to open PayMongo checkout for the full amount."} />
+          <AdminDialogBody className="space-y-3">
+            <p className="flex justify-between gap-4 font-semibold text-primary">
+              <span>Order balance due</span><span className="tabular-nums">{formatCurrency(due / 100)}</span>
+            </p>
             {paymentNotice}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          </AdminDialogBody>}
+          </AdminDialogBody>
           <AdminDialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => {
-              setCash(null);
+              setPayment(null);
               setError(undefined);
             }}>Back</Button>
-            <Button type="button" loading={busy} disabled={!canPay || cash !== due}
-              onClick={() => void execute("confirm")}>Record cash payment</Button>
+            <Button type="button" loading={busy} disabled={!canPay || paymentChanged}
+              onClick={() => void execute(payment.action)}>{choices[payment.action].label}</Button>
           </AdminDialogFooter>
         </> : bulk ? <>
           <AdminDialogHeader title={bulk === "retired" ? "Retire damaged copies" : "Return repaired copies to stock"}
@@ -225,7 +228,7 @@ export function DamageCaseActions({entries, paymentEntries, busy, onAction, onIn
         </> : <>
         <AdminDialogHeader
           title={selectedChoice?.label ?? "Manage damage case"}
-          description={selected ? confirmationText(selected, entry) : entry.referenceID}
+          description={selected ? confirmationText(selected) : entry.referenceID}
         />
         {(!selected || error) && (
           <AdminDialogBody className="space-y-3">
@@ -236,7 +239,7 @@ export function DamageCaseActions({entries, paymentEntries, busy, onAction, onIn
             {!selected && entry.paidVia && <DamagePaymentBadge entry={entry} />}
             {!selected && actions.length > 0 && <AdminChoiceCards bareIcons options={actions.map((action) => choices[action])} disabled={busy}
               onSelect={(action) => {
-                if (confirmationText(action, entry)) {
+                if (confirmationText(action)) {
                   setSelected(action);
                   setError(undefined);
                 } else {

@@ -34,6 +34,7 @@ const operationSchema = new Schema({
   }, {_id: false})], default: undefined},
   cashDepositCents: Number,
   returnedCents: Number,
+  depositReturnsConfirmed: Boolean,
   finishedAt: Date,
   replacementHandover: damageInspectionSchema,
 }, {timestamps: true});

@@ -8,6 +8,7 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import DamageRoutes from "../src/routes/DamageRoutes.ts";
 import PaymongoRoutes from "../src/routes/PaymongoRoutes.ts";
+import RentRoutes from "../src/routes/RentRoutes.ts";
 import UserRoutes from "../src/routes/UserRoutes.ts";
 import {DamageModel, DamagePhotoModel} from "../src/models/DamageModel.ts";
 import {DamageOperationModel} from "../src/models/DamageOperationModel.ts";
@@ -35,6 +36,7 @@ test("damage handling through the local API", async (t) => {
   app.use(express.json());
   app.use("/api/damage", DamageRoutes);
   app.use("/api/users", UserRoutes);
+  app.use("/api/rents", RentRoutes);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
 
@@ -101,7 +103,7 @@ test("damage handling through the local API", async (t) => {
       const inspected = {units: [damage(1, after, 70000), good(2), good(3)], expectedDepositCents: 50000};
       assert.equal((await request(path(rent, "return"), {...inspected, expectedDepositCents: 40000})).status, 409);
       const results = await Promise.all([request(path(rent, "return"), inspected), request(path(rent, "return"), inspected)]);
-      for (const result of results) assert.equal(result.status, 204, JSON.stringify(result.body));
+      assert.deepEqual(results.map(({status}) => status).sort(), [204, 409]);
       assert.equal(await stockOf(outfit), 2);
       const completed = await RentModel.findById(rent.id).select("+damageDepositSettlement");
       assert.equal(completed.status, "returned");
@@ -297,6 +299,101 @@ test("damage handling through the local API", async (t) => {
       assert.ok(cases.every((entry) => entry.depositAppliedCents === 0));
       const saved = await RentModel.findById(rent.id).select("+damageDepositSettlement");
       assert.equal(saved.damageDepositSettlement.returnedCents, 10000);
+    });
+
+    await t.test("records multiple held deposits and requires each physical return", async () => {
+      const outfit = await createOutfit("Cash and ID return", 2);
+      const rent = await RentModel.create({
+        userID: customer, items: [snapshot(outfit, 1)], totalAmount: 150, rentalDays: 5, status: "ready",
+      });
+      const depositPath = `/api/rents/${rent.id}`;
+      const add = (securityDeposit, extra = {}, user = staff) =>
+        request(depositPath, {updateData: {securityDeposit}, ...extra}, {method: "PATCH", user});
+      const cash = {type: "Cash", amount: 500, status: "Returned"};
+      assert.equal((await add(cash, {addDeposit: true}, stranger)).status, 403);
+      const savedCash = await add(cash, {addDeposit: true});
+      assert.equal(savedCash.status, 200);
+      assert.equal(savedCash.body.rent.securityDeposit.status, "Held");
+      assert.equal((await add({type: "Cash", amount: 550})).status, 200);
+      assert.equal((await add({type: "Government ID", IDType: "Driver's License"}, {addDeposit: true})).status, 200);
+      await createPaidPayment(rent);
+      assert.equal((await request(path(rent, "handover"), {units: [
+        {itemIndex: 0, unit: 1, photos: [await createPhoto(rent._id)]},
+      ]})).status, 200);
+      assert.equal((await changeStatus(rent, "active")).status, 200);
+      const context = (await request(path(rent, "inspection"), undefined, {method: "GET"})).body;
+      const idDeposit = context.returnDeposits.find(({type}) => type === "Government ID");
+      assert.equal(idDeposit.description, "Driver's License");
+      assert.equal(context.cashDepositCents, 55000);
+      const inspection = {
+        units: [damage(1, await createPhoto(rent._id), 30000)],
+        depositRevision: context.depositRevision, expectedDepositCents: 55000,
+      };
+      assert.equal((await request(path(rent, "return"), {...inspection, confirmedDepositIds: ["primary"]})).status, 400);
+      assert.equal((await request(path(rent, "return"), {...inspection, confirmedDepositIds: [idDeposit.id, idDeposit.id]})).status, 400);
+      assert.equal((await request(path(rent, "return"), {...inspection, confirmedDepositIds: ["primary", idDeposit.id]})).status, 204);
+      const completed = await RentModel.findById(rent.id);
+      assert.equal(completed.securityDeposit.status, "Returned");
+      assert.equal(completed.securityDeposit.amount, 0);
+      assert.equal(completed.securityDeposit.appliedAmount, 300);
+      assert.equal(completed.securityDeposit.returnedAmount, 250);
+      assert.equal(completed.additionalSecurityDeposits[0].status, "Returned");
+      assert.equal((await add(cash)).status, 409);
+    });
+
+    await t.test("a failed return leaves the cash held and can resume after inventory is fixed", async () => {
+      const outfit = await createOutfit("Cash return retry", 1);
+      const missingVariant = String(objectId());
+      const rent = await RentModel.create({
+        userID: customer, items: [{...snapshot(outfit, 1), variantId: missingVariant}],
+        totalAmount: 150, rentalDays: 5, status: "active",
+        securityDeposit: {type: "Cash", status: "Held", amount: 500},
+      });
+      const returnPath = path(rent, "return");
+      const body = {units: [good(1)], expectedDepositCents: 50000, depositRevision: null};
+      assert.equal((await request(returnPath, body)).status, 400);
+      assert.equal((await request(returnPath, {...body, confirmedDepositIds: ["primary"]})).status, 409);
+      const held = await RentModel.findById(rent.id);
+      assert.equal(held.securityDeposit.status, "Held");
+      assert.equal(held.securityDeposit.amount, 500);
+      assert.equal(held.status, "active");
+      const lockedEdit = await request(`/api/rents/${rent.id}`, {
+        updateData: {securityDeposit: {type: "Cash", amount: 600}},
+      }, {method: "PATCH"});
+      assert.equal(lockedEdit.status, 409);
+      await OutfitModel.updateOne({_id: outfit._id}, {$push: {variants: {
+        _id: missingVariant, color: "Red", sizes: [{size: "S", stock: 0}],
+      }}});
+      assert.equal((await request(returnPath, {})).status, 204);
+      const returned = await RentModel.findById(rent.id);
+      assert.equal(returned.securityDeposit.returnedAmount, 500);
+      assert.equal(returned.securityDeposit.amount, 0);
+      assert.equal(returned.status, "returned");
+    });
+
+    await t.test("an ID-only return cannot bypass the inspection", async () => {
+      const outfit = await createOutfit("ID-only rental", 1);
+      const rent = await RentModel.create({
+        userID: customer, items: [snapshot(outfit, 1)], totalAmount: 150, rentalDays: 5, status: "active",
+        securityDeposit: {type: "Government ID", status: "Held", IDType: "Passport"},
+      });
+      assert.equal((await changeStatus(rent, "returned")).status, 409);
+      const body = {units: [good(1)], depositRevision: null, expectedDepositCents: 0};
+      assert.equal((await request(path(rent, "return"), body)).status, 400);
+      assert.equal((await request(path(rent, "return"), {...body, confirmedDepositIds: ["primary"]})).status, 204);
+      assert.equal((await RentModel.findById(rent.id)).securityDeposit.status, "Returned");
+    });
+
+    await t.test("a legacy pending deposit does not block the return", async () => {
+      const outfit = await createOutfit("Legacy pending deposit", 1);
+      const rent = await RentModel.create({
+        userID: customer, items: [snapshot(outfit, 1)], totalAmount: 150, rentalDays: 5, status: "active",
+        securityDeposit: {type: "Cash", status: "Pending", amount: 500},
+      });
+      assert.equal((await request(path(rent, "return"), {units: [good(1)], confirmedDepositIds: []})).status, 204);
+      const completed = await RentModel.findById(rent.id);
+      assert.equal(completed.status, "returned");
+      assert.equal(completed.securityDeposit.status, "Pending");
     });
 
     await t.test("one counter payment settles both fees after one order deduction", async () => {

@@ -141,6 +141,8 @@ const rentSchema = new mongoose.Schema(
       default: undefined,
     },
 
+    additionalSecurityDeposits: {type: [securityDepositSchema], default: undefined},
+    depositRevision: String,
     securityDeposit: {
       type: securityDepositSchema,
     },

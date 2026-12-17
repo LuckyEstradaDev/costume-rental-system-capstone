@@ -1,3 +1,4 @@
+import {depositsInCustody} from "../utils/rentalDeposits.js";
 import {isObjectIdOrHexString} from "mongoose";
 import type {Types} from "mongoose";
 import type {InspectedUnit} from "../models/DamageOperationModel.js";
@@ -71,23 +72,63 @@ export async function getInspectionContext(id: string) {
   if (!transaction) throw new HTTPError("Order not found.", 404);
   const photographedReplacements = transaction.type === "purchase"
     ? await repo.getPhotographedReplacements(transaction._id) : [];
+  const rent = transaction.type === "rent" ? transaction : null;
+  const operation = rent && (rent.status === "active" || rent.status === "overdue")
+    ? await savedReturnOperation(rent) : null;
+  const deposits = rent ? inspectionDeposits(rent) : [];
   return {
     evidence: transaction.handoverInspection?.evidence ?? [],
     reservationDamage: transaction.reservationDamage ?? [],
     cancellationReason: transaction.cancellationReason,
-    returnPending: "returnInspectionId" in transaction && Boolean(transaction.returnInspectionId) && transaction.status !== "returned",
+    returnPending: Boolean(operation),
     photographedReplacements: photographedReplacements.map(({exchangeId}) => String(exchangeId)),
-    cashDepositCents: transaction.type === "rent" && "securityDeposit" in transaction
-      ? heldCashDeposit(transaction) : 0,
+    cashDepositCents: deposits.reduce((total, deposit) => total + deposit.cashCents, 0),
+    ...(rent ? {
+      depositRevision: rent.depositRevision ?? null,
+      returnDeposits: deposits.map(({id, type, description, cashCents, originalCents}) =>
+        ({id, type, description, cashCents, originalCents})),
+      needsLegacyIdConfirmation: Boolean(operation && !operation.depositReturnsConfirmed),
+    } : {}),
     depositSettlement: "damageDepositSettlement" in transaction ? transaction.damageDepositSettlement : undefined,
   };
 }
 
-function heldCashDeposit(rent: {securityDeposit?: {type: string; status: string; amount?: number | null} | null}) {
-  const deposit = rent.securityDeposit;
-  return deposit?.type === "Cash" && deposit.status === "Held"
-    ? moneyCents(Math.round(Number(deposit.amount ?? 0) * 100), "cash deposit")
-    : 0;
+function inspectionDeposits(rent: Parameters<typeof depositsInCustody>[0]) {
+  return depositsInCustody(rent).map(({id, path, deposit}) => ({
+    id, path, deposit, type: deposit.type, description: deposit.IDType,
+    cashCents: deposit.type === "Cash"
+      ? moneyCents(Math.round((deposit.amount ?? 0) * 100), "cash deposit") : 0,
+    originalCents: deposit.type === "Cash"
+      ? moneyCents(Math.round((deposit.originalAmount ?? deposit.amount ?? 0) * 100), "original deposit") : 0,
+  }));
+}
+
+function returnOperationKey(rent: {_id: Types.ObjectId; depositRevision?: string | null}) {
+  return `return:${rent._id}:${rent.depositRevision ?? "initial"}`;
+}
+
+async function savedReturnOperation(rent: {_id: Types.ObjectId; depositRevision?: string | null}) {
+  const current = await repo.getDamageOperation(returnOperationKey(rent));
+  if (current || rent.depositRevision) return current;
+  return repo.getDamageOperation(`return:${rent._id}`);
+}
+
+function allocateDepositReturns(deposits: ReturnType<typeof inspectionDeposits>, appliedCents: number) {
+  return deposits.map((deposit) => {
+    const deducted = Math.min(deposit.cashCents, appliedCents);
+    appliedCents -= deducted;
+    return {...deposit, deducted, cashBack: deposit.cashCents - deducted};
+  });
+}
+
+function confirmReturns(input: Input, required: string[], allowLegacyCash = false) {
+  if (allowLegacyCash && required.length === 1 && required[0] === "primary" &&
+      input.confirmDepositReturned === true && input.confirmedDepositIds === undefined) return;
+  const confirmed = input.confirmedDepositIds ?? [];
+  if (!Array.isArray(confirmed) || confirmed.length !== required.length ||
+      new Set(confirmed).size !== confirmed.length || required.some((id) => !confirmed.includes(id))) {
+    throw new HTTPError("Confirm that every listed cash amount and customer ID was returned.", 400);
+  }
 }
 
 async function recordHandoverEvidence(
@@ -250,76 +291,86 @@ async function checkDamageOutfits(items: Snapshot[], units: InspectedUnit[]) {
 export async function inspectRentalReturn(id: string, staff: string, raw: unknown) {
   const rent = await repo.getDamageRent(id);
   if (!rent) throw new HTTPError("Rental not found.", 404);
-  const key = `return:${rent._id}`;
-  let operation = await repo.getDamageOperation(key);
-  if (rent.status === "returned" && operation && rent.returnInspectionId?.equals(operation._id)) {
-    await repo.finishDamageOperation(operation._id);
-    return;
+  const key = returnOperationKey(rent);
+  if (rent.status === "returned") {
+    if (rent.returnInspectionId) await repo.finishDamageOperation(rent.returnInspectionId);
+    throw new HTTPError("This rental has already been returned.", 409);
   }
   if (rent.status !== "active" && rent.status !== "overdue") {
     throw new HTTPError("Only active or overdue rentals can be returned.", 409);
   }
 
+  const deposits = inspectionDeposits(rent);
+  const cashDepositCents = moneyCents(deposits.reduce((total, deposit) => total + deposit.cashCents, 0), "total deposit");
+  let operation = await savedReturnOperation(rent);
+
   if (!operation) {
     const input = inputObject(raw);
     const units = await inspectUnits(rent, input.units, staff, outfitQuantity(rent.items));
     await checkDamageOutfits(rent.items, units);
-    const cashDepositCents = heldCashDeposit(rent);
-    if (input.expectedDepositCents !== undefined && input.expectedDepositCents !== cashDepositCents) {
-      throw new HTTPError("The deposit changed. Refresh and review the cost breakdown before returning the rental.", 409);
+    const legacyCashRequest = !rent.depositRevision && deposits.length === 1 &&
+      deposits[0]?.type === "Cash" && input.expectedDepositCents === cashDepositCents;
+    if ((deposits.length > 0 && input.depositRevision !== (rent.depositRevision ?? null) && !legacyCashRequest) ||
+        (input.expectedDepositCents !== undefined && input.expectedDepositCents !== cashDepositCents)) {
+      throw new HTTPError("The deposit changed. Refresh and review the breakdown before returning the rental.", 409);
     }
-    const totalFees = units.reduce((sum, unit) => sum + unit.feeCents, 0);
+    const totalFees = moneyCents(units.reduce((sum, unit) => sum + unit.feeCents, 0), "total damage fee");
     const applied = Math.min(totalFees, cashDepositCents);
-    const returnedCents = cashDepositCents - applied;
-
-    if (returnedCents > 0 && input.confirmDepositReturned !== true) {
-      throw new HTTPError("Return the unused cash at the counter and confirm it before marking the rental returned.", 400);
-    }
+    const required = allocateDepositReturns(deposits, applied)
+      .filter(({type, cashBack}) => type !== "Cash" || cashBack > 0).map(({id}) => id);
+    confirmReturns(input, required, legacyCashRequest);
     operation = await repo.startDamageOperation(key, {
-      kind: "return", target: rent._id, filedBy: staff, units, cashDepositCents, returnedCents,
+      kind: "return", target: rent._id, filedBy: staff, units, cashDepositCents,
+      returnedCents: cashDepositCents - applied, depositReturnsConfirmed: true,
       stock: returnStock(rent.items, units),
     });
   }
 
-  if (operation.cashDepositCents !== heldCashDeposit(rent)) {
+  if (operation.cashDepositCents !== cashDepositCents) {
     throw new HTTPError("The recorded cash deposit changed during inspection.", 409);
+  }
+  if (!operation.depositReturnsConfirmed) {
+    const ids = deposits.filter(({type}) => type !== "Cash").map(({id}) => id);
+    if (ids.length) confirmReturns(inputObject(raw), ids);
   }
 
   const claim = await repo.changeDamageTransaction("rent", {
     _id: rent._id, status: {$in: ["active", "overdue"]},
-    "securityDeposit.updatedAt": rent.securityDeposit?.updatedAt ?? null,
+    depositRevision: rent.depositRevision ?? null,
     $or: [{returnInspectionId: null}, {returnInspectionId: operation._id}],
   }, {$set: {returnInspectionId: operation._id}});
   if (!claim.matchedCount) {
-    const current = await repo.getDamageRent(id);
-    if (current?.status === "returned" && current.returnInspectionId?.equals(operation._id)) return;
-    throw new HTTPError("The rental changed. Refresh and retry the return.", 409);
+    throw new HTTPError("The rental changed. Refresh before retrying the return.", 409);
   }
 
   await applyInspection(rent, operation, "rental-return");
   const returnedCents = operation.returnedCents ?? 0;
-  const cashDepositCents = operation.cashDepositCents ?? 0;
-  const recordedAt = operation.createdAt;
-  const depositReturned = returnedCents > 0 ? {"securityDeposit.dateReturned": recordedAt} : {};
+  const recordedAt = new Date();
+  const depositUpdates: Record<string, unknown> = {};
+  for (const {path, deposit, deducted, cashBack, originalCents} of allocateDepositReturns(deposits, cashDepositCents - returnedCents)) {
+    const handedBack = deposit.type !== "Cash" || cashBack > 0;
+    depositUpdates[`${path}.status`] = handedBack || !originalCents ? "Returned" : "Applied";
+    if (handedBack) depositUpdates[`${path}.dateReturned`] = recordedAt;
+    if (deposit.type === "Cash") {
+      depositUpdates[`${path}.originalAmount`] = originalCents / 100;
+      depositUpdates[`${path}.appliedAmount`] = (deposit.appliedAmount ?? 0) + deducted / 100;
+      depositUpdates[`${path}.returnedAmount`] = cashBack / 100;
+      depositUpdates[`${path}.amount`] = 0;
+    }
+  }
+
   const modified = await repo.changeDamageTransaction(
     "rent", {_id: rent._id, returnInspectionId: operation._id, status: {$in: ["active", "overdue"]}},
     {$set: {
-      status: "returned", returnTime: recordedAt,
+      status: "returned", returnTime: recordedAt, ...depositUpdates,
       ...(cashDepositCents > 0 ? {
         damageDepositSettlement: {inspectionId: operation._id, cashDepositCents, returnedCents, staff: operation.filedBy, recordedAt},
-        "securityDeposit.status": cashDepositCents === returnedCents ? "Returned" : "Applied",
-        "securityDeposit.originalAmount": cashDepositCents / 100,
-        "securityDeposit.appliedAmount": (cashDepositCents - returnedCents) / 100,
-        "securityDeposit.returnedAmount": returnedCents / 100,
-        "securityDeposit.amount": returnedCents / 100,
-        ...depositReturned,
       } : {}),
     }},
   );
+  if (!modified.modifiedCount) throw new HTTPError("This rental has already been returned.", 409);
   await repo.finishDamageOperation(operation._id);
-  if (modified.modifiedCount) {
-    await repo.notifyRentalReturned(String(rent.userID), rent.referenceID, String(rent._id));
-  }
+  await repo.notifyRentalReturned(String(rent.userID), rent.referenceID, String(rent._id));
 }
 
 export async function inspectPurchaseExchange(id: string, exchangeId: string, staff: string, raw: unknown) {
