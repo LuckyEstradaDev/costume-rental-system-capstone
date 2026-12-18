@@ -1,31 +1,26 @@
-import {AlarmClock, CalendarClock, HeartHandshake, ShieldAlert} from "lucide-react";
 import {RENTAL_RETURN_WINDOW_DAYS} from "@/lib/rental";
 import {CheckoutInstructions} from "@/features/user-dashboard/cart/components/CheckoutInstructions";
 
 export function RentalInstructions() {
   const instructions = [
     {
-      icon: HeartHandshake,
       title: "Handle your outfit with care",
       description:
-        "Please handle the outfit with care and return it in the same condition as when it was picked up.",
+        "Return the outfit in the same condition as when you picked it up.",
     },
     {
-      icon: CalendarClock,
       title: "Return on time",
-      description: `Your return date is set to ${RENTAL_RETURN_WINDOW_DAYS} days after your event date. Please return the outfit by then.`,
+      description: `Return the outfit within ${RENTAL_RETURN_WINDOW_DAYS} days after your event date.`,
     },
     {
-      icon: AlarmClock,
       title: "Overdue penalty",
       description:
-        "Staff assess one late return fee per rental order after the agreed return time and record the amount and reason. A late fee can apply alongside a damage purchase. Payment is due at return.",
+        "If you miss the agreed return time, staff assess one late fee per order and record the amount and reason. The fee is due at return and can apply alongside a damage purchase.",
     },
     {
-      icon: ShieldAlert,
       title: "Required purchase for damage",
       description:
-        "If staff confirm you damaged an outfit during the rental, you must buy that copy at its standalone purchase price locked at booking. Your rental payment for that copy is credited toward the price. Any eligible cash deposit is applied to the purchase balance and unused cash is returned. We hold the outfit until the purchase balance and any late fee are paid.",
+        "If staff confirm you damaged an outfit, you must buy that copy at the standalone purchase price locked at booking. Your rental payment for that copy and any eligible cash deposit go toward the purchase. We return unused deposit cash and hold the outfit until you pay the balance and any late fee.",
     },
   ];
 

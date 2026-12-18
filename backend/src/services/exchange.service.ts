@@ -4,6 +4,7 @@ import {HTTPError} from "../utils/HttpError.js";
 import {hasAdminAccessService} from "./user.service.js";
 import type {Snapshot} from "../interfaces/ISnapshot.js";
 import {exchangeItemKey, exchangeReference} from "../utils/exchangeReference.js";
+import {assignExchangeUnits, splitExchangeUnits} from "../utils/exchangeUnits.js";
 import {hasUnpaidExchangeDamage} from "./damagePayment.service.js";
 import {getDamageOperation} from "../repositories/DamageRepository.js";
 
@@ -20,6 +21,8 @@ type ExchangeInput = {
   variantId?: unknown;
   size?: unknown;
   quantity?: unknown;
+  unit?: unknown;
+  units?: unknown;
   selections?: unknown;
   replacements?: unknown;
   exchangeIds?: unknown;
@@ -173,6 +176,21 @@ export async function handleExchange(
       if (typeof input.reason !== "string" || !input.reason.trim() || input.reason.length > 500) {
         throw new HTTPError("Enter a reason of up to 500 characters.", 400);
       }
+      if (input.units !== undefined) {
+        const entry = entries[0];
+        const selected = input.units;
+        if (entries.length !== 1 || !entry || !Array.isArray(selected) || !selected.length ||
+            new Set(selected).size !== selected.length) {
+          throw new HTTPError("Choose garments from one pending exchange.", 400);
+        }
+        const index = order.exchanges.findIndex((exchange) => exchange._id.equals(entry._id));
+        const assigned = assignExchangeUnits(order.items, order.exchanges)[index] ?? [];
+        if (assigned.length !== entry.replacement.quantity ||
+            selected.some((unit) => typeof unit !== "number" || !assigned.includes(unit))) {
+          throw new HTTPError("Choose only garments included in this exchange.", 400);
+        }
+        splitExchangeUnits(order, entry, assigned, selected);
+      }
 
       for (const entry of entries) {
         entry.reason = input.reason.trim();
@@ -271,13 +289,18 @@ export async function handleExchange(
     }
 
     const picked = new Map<number, number>();
-    const draftEntries: {itemIndex: number; replacement: Snapshot}[] = [];
+    const draftEntries: {itemIndex: number; replacement: Snapshot; originalUnits: number[]}[] = [];
+    const assignedUnits = assignExchangeUnits(order.items, order.exchanges);
+    const usedUnits = order.items.map(() => new Set<number>());
+    order.exchanges.forEach(({itemIndex}, index) => {
+      for (const unit of assignedUnits[index] ?? []) usedUnits[itemIndex]?.add(unit);
+    });
     const replacements: unknown[] = Array.isArray(input.replacements) ? input.replacements : [input];
     for (const pick of replacements) {
       if (!isExchangeInput(pick)) {
         throw new HTTPError("Invalid replacement selection.", 400);
       }
-      const {itemIndex, outfitId, variantId, size, quantity = 1} = pick;
+      const {itemIndex, outfitId, variantId, size, quantity = 1, unit} = pick;
       if (
         typeof itemIndex !== "number" ||
         !Number.isInteger(itemIndex) ||
@@ -301,11 +324,19 @@ export async function handleExchange(
         throw new HTTPError("Choose a different outfit for exchange.", 400);
       }
 
-      const existing = order.exchanges.filter((e) => e.itemIndex === itemIndex && e.status !== "declined");
-      const previouslyPicked = existing.reduce((sum, entry) => sum + entry.replacement.quantity, 0) +
-        order.exchanges.filter((entry) => entry.itemIndex === itemIndex).reduce((sum, entry) => sum + (entry.damagedQuantity ?? 0), 0);
-      if (quantity > item.quantity - previouslyPicked - (picked.get(itemIndex) ?? 0)) {
-        throw new HTTPError("The quantity exceeds the number of units still eligible for exchange.", 409);
+      const previouslyRequested = order.exchanges.filter((entry) => entry.itemIndex === itemIndex)
+        .reduce((count, entry) => count + entry.replacement.quantity +
+          (entry.status === "declined" ? 0 : entry.damagedQuantity ?? 0), 0);
+      if (quantity > item.quantity - previouslyRequested - (picked.get(itemIndex) ?? 0)) {
+        throw new HTTPError("The quantity exceeds the number of garments that have not already been requested for exchange.", 409);
+      }
+      const used = usedUnits[itemIndex];
+      if (!used) throw new HTTPError("Original item is unavailable.", 409);
+      const originalUnits = Array.from({length: item.quantity}, (_, index) => index + 1)
+        .filter((number) => !used.has(number) && (unit === undefined || number === unit))
+        .slice(0, quantity);
+      if (originalUnits.length !== quantity) {
+        throw new HTTPError("Select garments that have not already been requested for exchange.", 409);
       }
 
       const outfit = await exchangeRepo.outfit(outfitId);
@@ -333,11 +364,13 @@ export async function handleExchange(
       }
 
       picked.set(itemIndex, (picked.get(itemIndex) ?? 0) + quantity);
+      for (const number of originalUnits) used.add(number);
       const matching = draftEntries.find((entry) => entry.itemIndex === itemIndex && matchesSize(entry));
       if (matching) {
         matching.replacement.quantity += quantity;
+        matching.originalUnits.push(...originalUnits);
       } else {
-        draftEntries.push({itemIndex, replacement: {
+        draftEntries.push({itemIndex, originalUnits, replacement: {
           outfitId: outfit.id,
           variantId: String(variant._id),
           size,

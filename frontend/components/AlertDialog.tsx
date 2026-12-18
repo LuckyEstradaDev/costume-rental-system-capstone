@@ -79,21 +79,21 @@ export function AlertDialogComponent({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {content}
-        {confirmationLabel && (
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id={confirmationId}
-              checked={accepted}
-              disabled={busy}
-              onCheckedChange={(checked) => setAccepted(checked === true)}
-              className="mt-0.5"
-            />
-            <label htmlFor={confirmationId} className="cursor-pointer text-base font-medium leading-relaxed text-foreground">
-              {confirmationLabel}
-            </label>
-          </div>
-        )}
-        <AlertDialogFooter>
+        <AlertDialogFooter className={confirmationLabel ? "items-center border-t border-border pt-4" : undefined}>
+          {confirmationLabel && (
+            <div className="flex min-w-0 basis-full items-start gap-3 pb-2 sm:basis-0 sm:flex-1 sm:pb-0 sm:pr-3">
+              <Checkbox
+                id={confirmationId}
+                checked={accepted}
+                disabled={busy}
+                onCheckedChange={(checked) => setAccepted(checked === true)}
+                className="mt-0.5"
+              />
+              <label htmlFor={confirmationId} className="cursor-pointer text-sm font-medium leading-relaxed text-foreground">
+                {confirmationLabel}
+              </label>
+            </div>
+          )}
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
           <AlertDialogAction onClick={handleAction} disabled={cannotConfirm}>
             {busy ? (

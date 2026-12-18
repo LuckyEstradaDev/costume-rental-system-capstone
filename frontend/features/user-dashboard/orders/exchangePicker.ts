@@ -12,16 +12,17 @@ type ExchangeOrder = {
   exchanges?: PurchaseExchange[];
 };
 
-export function countPickedUnits(order: ExchangeOrder, index: number) {
-  return order.exchanges?.reduce((count, entry) => count +
-    (entry.itemIndex === index ? (entry.damagedQuantity ?? 0) + (entry.status !== "declined" ? entry.replacement.quantity : 0) : 0), 0) ?? 0;
+export function availableExchangeCopies(order: ExchangeOrder, index: number) {
+  const requested = new Set(order.exchanges?.filter((entry) => entry.itemIndex === index)
+    .flatMap((entry) => entry.originalUnits ?? []));
+  return Array.from({length: order.items[index]?.quantity ?? 0}, (_, unit) => unit + 1)
+    .filter((unit) => !requested.has(unit));
 }
 
 export function canExchangeUnit(order: ExchangeOrder, index: number) {
-  const item = order.items[index];
-  return !!item && !order.damagePenaltyRentId && (order.status === "cancelled" || order.status === "received") &&
+  return !order.damagePenaltyRentId && (order.status === "cancelled" || order.status === "received") &&
     (order.payment?.status === "paid" || !!order.payment?.paidAt) &&
-    countPickedUnits(order, index) < item.quantity;
+    availableExchangeCopies(order, index).length > 0;
 }
 
 export function exchangePath(orderId: string, index?: number) {
@@ -41,14 +42,17 @@ export type ExchangePick = {
   imageURL?: string;
 };
 
+type ExchangeCopy = {itemIndex: number; copy: number};
+export type ExchangeDraftPick = ExchangePick & ExchangeCopy;
+
 type ExchangeDraft = {
   orderId: string;
   order: IOrder;
-  quantities: Record<number, number>;
-  picks: ExchangePick[];
-  setQuantity: (index: number, quantity: number) => void;
+  activeCopy: ExchangeCopy | null;
+  picks: ExchangeDraftPick[];
+  selectCopy: (copy: ExchangeCopy) => void;
   addPick: (pick: ExchangePick) => void;
-  removePick: (pick: ExchangePick) => void;
+  removePick: (pick: ExchangeDraftPick) => void;
 };
 
 export const ExchangeDraftContext = createContext<ExchangeDraft | null>(null);

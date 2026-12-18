@@ -1,8 +1,9 @@
 "use client";
 
 import {useId} from "react";
-import {CalendarClock} from "lucide-react";
+import {CalendarClock, Info} from "lucide-react";
 import {Checkbox} from "@/components/ui/checkbox";
+import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@/components/ui/tooltip";
 import {PaymentTypeSelector} from "./PaymentTypeSelector";
 import type {ReservationPaymentMethod} from "../types/checkout";
 import {cn} from "@/lib/utils";
@@ -12,6 +13,7 @@ type ReserveOutfitSelectorProps = {
   onReserveOutfitChange: (checked: boolean) => void;
   reservationPaymentMethod: ReservationPaymentMethod;
   onReservationPaymentMethodChange: (method: ReservationPaymentMethod) => void;
+  disabledReason?: string;
 };
 
 export function ReserveOutfitSelector({
@@ -19,10 +21,12 @@ export function ReserveOutfitSelector({
   onReserveOutfitChange,
   reservationPaymentMethod,
   onReservationPaymentMethodChange,
+  disabledReason,
 }: ReserveOutfitSelectorProps) {
   const reservationId = useId();
   const headingId = useId();
   const paymentPanelId = useId();
+  const disabledReasonId = useId();
 
   return (
     <div
@@ -40,12 +44,14 @@ export function ReserveOutfitSelector({
         <Checkbox
           id={reservationId}
           aria-controls={paymentPanelId}
+          aria-describedby={disabledReason ? disabledReasonId : undefined}
+          disabled={Boolean(disabledReason)}
           checked={reserveOutfit}
           onCheckedChange={(checked) => onReserveOutfitChange(checked === true)}
         />
         <label
           htmlFor={reservationId}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3"
+          className={cn("flex min-w-0 flex-1 items-center gap-3", disabledReason ? "cursor-not-allowed" : "cursor-pointer")}
         >
           <CalendarClock
             className={cn(
@@ -62,6 +68,21 @@ export function ReserveOutfitSelector({
             </span>
           </span>
         </label>
+        {disabledReason && (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" aria-label="Why is reservation payment unavailable?"
+                  aria-describedby={disabledReasonId}
+                  className="shrink-0 rounded-sm p-2 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                  <Info className="size-5" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent sideOffset={4}>{disabledReason}</TooltipContent>
+            </Tooltip>
+            <span id={disabledReasonId} className="sr-only">{disabledReason}</span>
+          </TooltipProvider>
+        )}
       </div>
 
       <div

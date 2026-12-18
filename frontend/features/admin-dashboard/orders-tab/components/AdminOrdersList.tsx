@@ -1,5 +1,4 @@
 import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
-import Image from "next/image";
 import {useRouter} from "next/navigation";
 import {useMemo, useState} from "react";
 import {
@@ -36,7 +35,7 @@ import {
 } from "@/lib/package-identity";
 import {AdminOrderStatusBadge} from "./AdminOrderStatusBadge";
 import type {AdminOrderItem, AdminOrderStatus} from "../types/IAdminOrder";
-import {getSafeAdminOrderImageSrc} from "../utils/image";
+import {OrderImage} from "@/features/user-dashboard/orders/components/OrderImage";
 import {sortArrayByLatestDate} from "@/lib/helper";
 import {getOutfitBranchLabel} from "@/features/admin-dashboard/inventory-tab/constants/constants";
 
@@ -309,8 +308,8 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
       <TableCell>
         <div className="flex w-max items-center gap-3">
           <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-background">
-            <Image
-              src={getSafeAdminOrderImageSrc(identity.imageURL)}
+            <OrderImage
+              src={identity.imageURL}
               alt=""
               fill
               className="object-cover"

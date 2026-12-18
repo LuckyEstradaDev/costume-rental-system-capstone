@@ -3,7 +3,9 @@ import {UploadError} from "@/services/fileUpload";
 
 import {useEffect, useState, type FormEvent} from "react";
 import {useRouter} from "next/navigation";
+import {motion} from "framer-motion";
 
+import {fadeIn} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import {
   Card,
@@ -156,7 +158,10 @@ export function EditProfileForm({
   };
 
   const PageSurface = centeredCard ? Card : "div";
-  const Surface = centeredCard ? "section" : Card;
+  const Surface = centeredCard ? motion.section : Card;
+  const sectionMotion = centeredCard
+    ? {variants: fadeIn, initial: "hidden", animate: "visible"}
+    : {};
   const SectionHeader = centeredCard ? "header" : CardHeader;
   const SectionContent = centeredCard ? "div" : CardContent;
   const SectionTitle = centeredCard ? "h2" : CardTitle;
@@ -182,7 +187,7 @@ export function EditProfileForm({
         </div>
       ) : null}
 
-      <Surface className={centeredCard ? "min-w-0 space-y-4" : undefined}>
+      <Surface {...sectionMotion} className={centeredCard ? "min-w-0 space-y-4" : undefined}>
         <SectionHeader>
           <SectionTitle className={sectionTitleClass}>Personal details</SectionTitle>
           <SectionDescription className={descriptionClass}>

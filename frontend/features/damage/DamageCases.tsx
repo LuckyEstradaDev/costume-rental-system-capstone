@@ -32,7 +32,7 @@ export function OrderDamageCases({orderId, staff = false}: {orderId: string; sta
   const paid = total - deposit - due;
   const compact = staff && entries.length > 1;
   return <>
-    {handover && (handover.original.length > 0 || handover.replacements.length > 0) &&
+    {entries.length === 0 && handover && (handover.original.length > 0 || handover.replacements.length > 0) &&
       <section className="space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
         <h2 className="text-xl font-semibold text-primary md:text-2xl">Handover photos</h2>
         {handover.original.length > 0 && <DamagePhotoList photos={handover.original} label="Original outfit handover" />}

@@ -2,7 +2,6 @@
 
 import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import {useState} from "react";
-import Image from "next/image";
 import {useParams, useRouter} from "next/navigation";
 import {
   ArrowLeft,
@@ -61,7 +60,7 @@ import type {
   AdminOrderItem,
   AdminOrderStatus,
 } from "@/features/admin-dashboard/orders-tab/types/IAdminOrder";
-import {getSafeAdminOrderImageSrc} from "@/features/admin-dashboard/orders-tab/utils/image";
+import {OrderImage} from "@/features/user-dashboard/orders/components/OrderImage";
 import {
   groupItemsByPackage,
   resolveOrderPackages,
@@ -627,8 +626,8 @@ export default function AdminOrderDetailsPage() {
       confirmationDescription: status === "reserved"
         ? `Confirm that you received the ${formatCurrency(reservationAmount)} cash reservation fee. The remaining ${formatCurrency(remainingBalance)} is due at pickup.`
         : undefined,
-      disabled: isUpdating || order.status === status || (status === "received" && !handoverRecorded) ||
-        ((status === "active" || status === "returned") && !inspection.data),
+      disabled: isUpdating || order.status === status ||
+        ((status === "received" || status === "active" || status === "returned") && !inspection.data),
       onClick: () => handleStatusChange(status),
     })),
   ];
@@ -710,9 +709,8 @@ export default function AdminOrderDetailsPage() {
           <p className="text-sm text-muted-foreground">A reserved garment is being inspected.</p>}
         {order.status === "cancelled" && order.cancellationReason &&
           <p>Cancellation reason: {order.cancellationReason}</p>}
-        {order.status === "ready" && !reservationBlocked && inspection.data && (
-          handoverRecorded ? <p className="text-sm text-muted-foreground">Handover photos recorded.</p>
-            : !isRent && <DamageInspectionDialog orderId={order._id} items={order.items} context={inspection.data} mode="handover" />
+        {order.status === "ready" && !reservationBlocked && handoverRecorded && (
+          <p className="text-sm text-muted-foreground">Handover photos recorded.</p>
         )}
         <OrderProgress
           type={order.type}
@@ -916,13 +914,15 @@ export default function AdminOrderDetailsPage() {
               Next order action
             </p>
             {primaryActions.map((action) => {
-              const mode = action.key === "status-active" ? "handover" : action.key === "status-returned" ? "return" : undefined;
+              const handoverStatus = action.key === "status-active" ? "active"
+                : action.key === "status-received" ? "received" : undefined;
+              const mode = handoverStatus ? "handover" : action.key === "status-returned" ? "return" : undefined;
               const context = inspection.data;
               return <OrderActionButton key={action.key} action={action} isUpdating={isUpdating} primary
                 renderTrigger={mode && context ? (trigger) => <DamageInspectionDialog
                   orderId={order._id} items={order.items} context={context} mode={mode} trigger={trigger}
-                  activateRental={mode === "handover" ? () => updateAdminOrderStatusMutation.mutateAsync({
-                    orderId: order._id, status: "active",
+                  completeHandover={handoverStatus ? () => updateAdminOrderStatusMutation.mutateAsync({
+                    orderId: order._id, status: handoverStatus,
                   }) : undefined}
                 /> : undefined}
               />;
@@ -947,8 +947,8 @@ function AdminOrderItemRow({item}: AdminOrderItemRowProps) {
       <td className="py-2 pr-4">
         <div className="flex items-center gap-3">
           <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-muted">
-            <Image
-              src={getSafeAdminOrderImageSrc(item.imageURL)}
+            <OrderImage
+              src={item.imageURL}
               alt={item.name || "Order item"}
               fill
               className="object-cover"

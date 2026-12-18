@@ -31,7 +31,21 @@ const computeDueDate = (eventDate?: Date, rentalDays?: number) => {
   return dueDate;
 };
 
+const shopDate = new Intl.DateTimeFormat("en-PH", {timeZone: "Asia/Manila", dateStyle: "short"});
+
+function validateReservationDate(payment: IPayment, eventDate?: Date) {
+  if (!payment?.reservation?.requested) return;
+  const date = eventDate ? new Date(eventDate) : undefined;
+  if (!date || !Number.isFinite(date.getTime())) {
+    throw new HTTPError("Select a valid event date for the reservation.", 400);
+  }
+  if (shopDate.format(date) === shopDate.format(new Date())) {
+    throw new HTTPError("Same-day reservations are unavailable because staff need time to prepare the outfit. You can still pay in full.", 400);
+  }
+}
+
 export const createRentService = async (data: IRent, paymentData: IPayment) => {
+  validateReservationDate(paymentData, data.eventDate);
   const items = await validateRentalOutfits(data.items);
   const rentalDays = data.rentalDays ?? RENTAL_RETURN_WINDOW_DAYS;
   const dueDate = data.duedate ?? computeDueDate(data.eventDate, rentalDays);
@@ -132,6 +146,7 @@ export const packageRentService = async (
   address?: IUserAddressInterface,
   notes?: string,
 ) => {
+  validateReservationDate(paymentData, eventDate);
   const items = await validateCheckoutPackages(packageData.packageItems, "rental");
   //total amount
 

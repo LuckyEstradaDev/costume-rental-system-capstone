@@ -1,18 +1,19 @@
-const fallbackImage = "/assets/images/landing-page/suit.jpg";
+export const ORDER_FALLBACK_IMAGE = "/assets/business-logo/Colored-logo.png";
 
 export const getSafeOrderImageSrc = (imageURL?: string) => {
-  if (!imageURL) {
-    return fallbackImage;
+  const src = imageURL?.trim();
+  if (!src || src === "/assets/images/landing-page/suit.jpg") {
+    return ORDER_FALLBACK_IMAGE;
   }
 
-  if (imageURL.startsWith("/")) {
-    return imageURL;
+  if (src.startsWith("/") && !src.startsWith("//") && !src.includes("\\")) {
+    return src;
   }
 
   try {
-    const url = new URL(imageURL);
-    return url.hostname === "res.cloudinary.com" ? imageURL : fallbackImage;
+    const url = new URL(src);
+    return url.protocol === "https:" && url.hostname === "res.cloudinary.com" ? src : ORDER_FALLBACK_IMAGE;
   } catch {
-    return fallbackImage;
+    return ORDER_FALLBACK_IMAGE;
   }
 };

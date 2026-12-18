@@ -2,7 +2,7 @@
 
 import {useParams} from "next/navigation";
 import {ChevronLeft} from "lucide-react";
-import {canExchangeUnit, ExchangeContext, exchangePath, useExchangeDraft} from "@/features/user-dashboard/orders/exchangePicker";
+import {availableExchangeCopies, canExchangeUnit, ExchangeContext, exchangePath, useExchangeDraft} from "@/features/user-dashboard/orders/exchangePicker";
 import Link from "next/link";
 
 export default function ExchangeItemLayout({children}: {children: React.ReactNode}) {
@@ -10,28 +10,28 @@ export default function ExchangeItemLayout({children}: {children: React.ReactNod
   const draft = useExchangeDraft();
   if (!draft) return null;
 
-  const {order, orderId, quantities, picks, addPick} = draft;
+  const {order, orderId, activeCopy, picks, addPick} = draft;
   const index = Number(itemIndex);
   const item = order.items[index];
-  const quantity = quantities[index] ?? 0;
-  const picked = picks.filter((pick) => pick.itemIndex === index).reduce((sum, pick) => sum + pick.quantity, 0);
   const backLink = (
     <Link href={exchangePath(orderId)}
       className="inline-flex min-h-9 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
       <ChevronLeft className="size-4" aria-hidden /> Back to exchange selection
     </Link>
   );
-  if (!/^\d+$/.test(itemIndex) || !item || !canExchangeUnit(order, index) || picked >= quantity) {
+  if (!/^\d+$/.test(itemIndex) || !item || !canExchangeUnit(order, index) || activeCopy?.itemIndex !== index ||
+      !availableExchangeCopies(order, index).includes(activeCopy.copy) ||
+      picks.some((pick) => pick.itemIndex === index && pick.copy === activeCopy.copy)) {
     return backLink;
   }
 
-  const pendingReplacements = order.exchanges?.filter(({status}) => status === "requested")
+  const pendingReplacements = order.exchanges?.filter(({status, inspectionId}) => status === "requested" && !inspectionId)
     .map(({replacement}) => replacement) ?? [];
 
   return (
     <ExchangeContext.Provider value={{
       orderId, itemIndex: index, originalPrice: item.price, category: item.category,
-      originalId: item.outfitId, picked, quantity, pendingReplacements: [...pendingReplacements, ...picks], addPick,
+      originalId: item.outfitId, picked: 0, quantity: 1, pendingReplacements: [...pendingReplacements, ...picks], addPick,
     }}>
       <div className="mb-4">
         {backLink}

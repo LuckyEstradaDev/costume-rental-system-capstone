@@ -5,7 +5,7 @@ import {useParams} from "next/navigation";
 import {useQuery} from "@tanstack/react-query";
 import {useAuth} from "@/features/auth/hooks/useAuth";
 import {fetchOrderByIdService} from "@/features/user-dashboard/orders/services/orderService";
-import {canExchangeUnit, ExchangeDraftContext, type ExchangePick} from "@/features/user-dashboard/orders/exchangePicker";
+import {canExchangeUnit, ExchangeDraftContext, type ExchangeDraftPick} from "@/features/user-dashboard/orders/exchangePicker";
 import {BrowseGridSkeleton} from "@/features/user-dashboard/browse-tab/components/Skeleton";
 import {NotFoundView} from "@/features/reusable/NotFoundView";
 import {Button} from "@/components/ui/button";
@@ -14,8 +14,8 @@ import Link from "next/link";
 export default function ExchangeLayout({children}: {children: React.ReactNode}) {
   const {id} = useParams<{id: string}>();
   const {user, isLoading} = useAuth();
-  const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [picks, setPicks] = useState<ExchangePick[]>([]);
+  const [activeCopy, setActiveCopy] = useState<{itemIndex: number; copy: number} | null>(null);
+  const [picks, setPicks] = useState<ExchangeDraftPick[]>([]);
   const query = useQuery({
     queryKey: ["exchange-order", user?._id, id],
     queryFn: () => fetchOrderByIdService(id),
@@ -46,21 +46,16 @@ export default function ExchangeLayout({children}: {children: React.ReactNode}) 
     <ExchangeDraftContext.Provider value={{
       orderId: id,
       order,
-      quantities,
+      activeCopy,
       picks,
-      setQuantity: (index, quantity) => {
-        setQuantities((current) => ({...current, [index]: quantity}));
-        if (quantity < picks.filter((pick) => pick.itemIndex === index).reduce((sum, pick) => sum + pick.quantity, 0)) {
-          setPicks((current) => current.filter((pick) => pick.itemIndex !== index));
-        }
+      selectCopy: setActiveCopy,
+      addPick: (pick) => {
+        if (!activeCopy || pick.itemIndex !== activeCopy.itemIndex || pick.quantity !== 1) return;
+        const {itemIndex, copy} = activeCopy;
+        setPicks((current) => current.some((entry) => entry.itemIndex === itemIndex && entry.copy === copy)
+          ? current : [...current, {...pick, copy}]);
+        setActiveCopy(null);
       },
-      addPick: (pick) => setPicks((current) => {
-        const match = current.find((entry) => entry.itemIndex === pick.itemIndex &&
-          entry.outfitId === pick.outfitId && entry.variantId === pick.variantId && entry.size === pick.size);
-        return match ? current.map((entry) => entry === match
-          ? {...entry, quantity: entry.quantity + pick.quantity}
-          : entry) : [...current, pick];
-      }),
       removePick: (pick) => setPicks((current) => current.filter((entry) => entry !== pick)),
     }}>
       {children}

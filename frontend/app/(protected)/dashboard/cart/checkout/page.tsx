@@ -4,6 +4,8 @@ import {useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {ChevronLeft, Package} from "lucide-react";
+import {motion} from "framer-motion";
+import {scaleIn} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import type {AddressFormValue} from "@/features/address/types";
 import {useAuth} from "@/features/auth/hooks/useAuth";
@@ -18,6 +20,7 @@ import type {
 import type {IPackageCartItem} from "@/features/user-dashboard/package/types/IPackageCartItem";
 import {PackageRentCheckoutForm} from "@/features/user-dashboard/rent/components/PackageRentCheckoutForm";
 import {RentCheckoutForm} from "@/features/user-dashboard/rent/components/RentCheckoutForm";
+import {isSameDayRental} from "@/lib/rental";
 
 function packagePrice(pkg: IPackageCartItem, mode: "rent" | "purchase") {
   return Number(
@@ -34,7 +37,7 @@ export default function CheckoutPage() {
   const address: AddressFormValue =
     addressOverride ?? (user?.address ? {...user.address} : {});
   const [paymentType, setPaymentType] = useState<PaymentType>("cash");
-  const [formState, setFormState] = useState<CheckoutFormState>({
+  const [checkoutFields, setFormState] = useState<CheckoutFormState>({
     onlinePaymentMethod: "qrph",
     reservationPaymentMethod: "qrph",
     reserveOutfit: false,
@@ -54,6 +57,9 @@ export default function CheckoutPage() {
     billingPostalCode: "",
   });
   const isRent = checkoutMode === "rent";
+  const formState = isRent && isSameDayRental(checkoutFields.eventDate)
+    ? {...checkoutFields, reserveOutfit: false}
+    : checkoutFields;
   const hasPackages = checkoutPackages.length > 0;
 
   const pricedCheckoutItems = checkoutItems.map((item) => ({
@@ -76,6 +82,9 @@ export default function CheckoutPage() {
     setFormState((previous) => ({
       ...previous,
       [field]: value,
+      ...(isRent && field === "eventDate" && typeof value === "string" && isSameDayRental(value)
+        ? {reserveOutfit: false}
+        : {}),
     }));
   };
 
@@ -121,7 +130,12 @@ export default function CheckoutPage() {
       </div>
 
       {checkoutMaterials.length === 0 ? (
-        <section className="flex flex-col items-center justify-center py-16 text-center">
+        <motion.section
+          variants={scaleIn}
+          initial="hidden"
+          animate="visible"
+          className="flex flex-col items-center justify-center py-16 text-center"
+        >
           <Package className="mb-4 size-9 text-muted-foreground" />
           <h2 className="text-[17px] font-semibold tracking-tight text-primary">
             No checkout items selected
@@ -135,7 +149,7 @@ export default function CheckoutPage() {
           >
             Go to cart
           </Button>
-        </section>
+        </motion.section>
       ) : (
         <div className="grid w-full min-w-0 grid-cols-1 gap-8 md:gap-12">
           {hasPackages ? (

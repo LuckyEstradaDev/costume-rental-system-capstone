@@ -214,7 +214,7 @@ export const setPreparedExchange = (
   inspectionId: Types.ObjectId,
   referenceID: string,
   restocked: boolean,
-  damage?: {rejected: number; quantity: number; staff: Types.ObjectId},
+  damage?: {rejected: number; quantity: number; staff: Types.ObjectId; reason: string; photos: string[]},
 ) => OrderModel.updateOne({
   _id: orderId,
   exchanges: {$elemMatch: {_id: exchangeId, inspectionId, status: "requested"}},
@@ -225,7 +225,8 @@ export const setPreparedExchange = (
     "exchanges.$.restocked": restocked,
     ...(damage ? {
       "exchanges.$.damagedQuantity": damage.rejected,
-      "exchanges.$.reason": "The inspected garments with confirmed damage are ineligible for exchange.",
+      "exchanges.$.reason": damage.reason,
+      "exchanges.$.damagePhotos": damage.photos,
       ...(damage.quantity ? {"exchanges.$.replacement.quantity": damage.quantity}
         : {"exchanges.$.reviewedAt": new Date(), "exchanges.$.reviewedBy": damage.staff}),
     } : {}),
@@ -431,6 +432,11 @@ export async function countDamagePhotos(ids: string[], transactionId: Types.Obje
 }
 
 export async function isDamagePhotoCustomerVisible(id: string, transactionId: Types.ObjectId) {
+  const exchange = await OrderModel.exists({
+    _id: transactionId,
+    exchanges: {$elemMatch: {status: {$in: ["held", "exchanged", "declined"]}, damagePhotos: id}},
+  });
+  if (exchange) return true;
   return (await getDamageCases({transactionId, condition: {$ne: "processing"}, $or: [{beforePhotos: id}, {afterPhotos: id}]})).length > 0;
 }
 

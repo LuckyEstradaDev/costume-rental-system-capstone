@@ -24,7 +24,7 @@ import {updateProfileService} from "@/features/profile/services/profileService";
 import {removeFromCartService} from "@/features/user-dashboard/cart/services/cartService";
 import {toUserAddress} from "@/features/address/utils/formatAddress";
 import type {AddressFormValue} from "@/features/address/types";
-import {RENTAL_RETURN_WINDOW_DAYS} from "@/lib/rental";
+import {isSameDayRental, RENTAL_RETURN_WINDOW_DAYS, SAME_DAY_RESERVATION_REASON} from "@/lib/rental";
 import {formatReadableDate} from "@/lib/formatters";
 import type {Snapshot} from "../../cart/types/ISnapshot";
 
@@ -181,6 +181,7 @@ export function RentCheckoutForm({
 
       <CheckoutSection title="Payment">
         <ReserveOutfitSelector
+          disabledReason={isSameDayRental(formState.eventDate) ? SAME_DAY_RESERVATION_REASON : undefined}
           reserveOutfit={formState.reserveOutfit}
           onReserveOutfitChange={(checked) =>
             updateField("reserveOutfit", checked)

@@ -43,6 +43,7 @@ const orderSchema = new mongoose.Schema(
       settlementCents: Number,
       reason: String,
       damagedQuantity: Number,
+      damagePhotos: {type: [String], default: undefined},
     }],
 
     isPackage: {

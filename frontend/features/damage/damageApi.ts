@@ -81,6 +81,7 @@ export type InspectionContext = {
   returnDeposits?: {id: string; type: string; description?: string; cashCents: number; originalCents: number}[];
   needsLegacyIdConfirmation?: boolean;
   photographedReplacements: string[];
+  exchangeUnits?: Record<string, number[]>;
   depositSettlement?: {cashDepositCents: number; returnedCents: number};
   rentalPenaltyPolicy?: boolean;
   lateReturn?: boolean;

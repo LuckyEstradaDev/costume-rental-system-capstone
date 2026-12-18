@@ -15,12 +15,15 @@ test("cancelled fully paid exchanges require collection only for a price increas
   const owner = String(new mongoose.Types.ObjectId());
   const staff = String(new mongoose.Types.ObjectId());
   const original = outfit("Original", 100, 0);
+  const otherOriginal = outfit("Other original", 100, 0);
   const replacement = outfit("Replacement", 120, 3);
   const item = {name: original.name, outfitId: original.id, variantId: original.variants[0].id, color: "blue", size: "S", category: "Gown", price: 100, quantity: 2, imageURL: "x.jpg"};
-  const order = new OrderModel({referenceID: "ORD-EX", userID: owner, status: "cancelled", items: [item], totalAmount: 200, exchangeOriginalStockHeld: true});
+  const otherItem = {...item, name: otherOriginal.name, outfitId: otherOriginal.id, variantId: otherOriginal.variants[0].id};
+  let order = new OrderModel({referenceID: "ORD-EX", userID: owner, status: "cancelled",
+    items: [item, otherItem], totalAmount: 400, exchangeOriginalStockHeld: true});
   const payment = {status: "paid"};
   const lowerPriced = outfit("Lower-priced replacement", 80);
-  const outfits = [original, replacement, lowerPriced];
+  const outfits = [original, otherOriginal, replacement, lowerPriced];
   t.mock.method(exchangeRepo, "order", async () => order);
   t.mock.method(exchangeRepo, "ordersWithPendingExchanges", async () => [order]);
   t.mock.method(exchangeRepo, "outfit", async id => outfits.find(o => o.id === String(id)));
@@ -50,13 +53,24 @@ test("cancelled fully paid exchanges require collection only for a price increas
 
   await request({itemIndex:0,outfitId:lowerPriced.id,variantId:lowerPriced.variants[0].id,size:"S",quantity:1});
   assert.equal(order.exchanges.at(-1).status, "requested");
+  const requestSameOutfit = (quantity = 1) => request({
+    itemIndex: 0, outfitId: replacement.id, variantId: replacement.variants[0].id, size: "S", quantity,
+  });
+  await assert.rejects(() => requestSameOutfit(2), /already been requested/);
 
   await review("decline", {reason:"No pickup"});
   assert.equal(order.exchanges.at(-1).status, "declined");
   assert.equal(order.exchangeOriginalStockHeld, false);
   assert.equal(original.variants[0].sizes[0].stock, 2);
+  await assert.rejects(() => requestSameOutfit(2), /already been requested/);
+  await requestSameOutfit();
+  await assert.rejects(requestSameOutfit, /already been requested/);
+  await request({itemIndex: 1, outfitId: replacement.id, variantId: replacement.variants[0].id, size: "S"});
+  assert.equal(order.exchanges[2].itemIndex, 1);
+  assert.equal(order.exchanges[2].status, "requested");
 
-  order.exchangeOriginalStockHeld = true;
+  order = new OrderModel({referenceID: "ORD-EX-BATCH", userID: owner, status: "cancelled",
+    items: [item], totalAmount: 200, exchangeOriginalStockHeld: true});
   original.variants[0].sizes[0].stock = 0;
   await request({selections:[{itemIndex:0,quantity:2}], replacements:[{itemIndex:0,outfitId:replacement.id,variantId:replacement.variants[0].id,size:"S",quantity:2}]});
   await assert.rejects(() => review("complete", {collectedDifferenceCents: 2000}), /full price difference/);

@@ -5,6 +5,7 @@ import type {InspectedUnit} from "../models/DamageOperationModel.js";
 import type {DamageSource} from "../models/DamageModel.js";
 import type {Snapshot} from "../interfaces/ISnapshot.js";
 import {exchangeReference} from "../utils/exchangeReference.js";
+import {assignExchangeUnits, splitExchangeUnits} from "../utils/exchangeUnits.js";
 import {HTTPError} from "../utils/HttpError.js";
 import * as repo from "../repositories/DamageRepository.js";
 import {exchangeRepo} from "../repositories/ExchangeRepository.js";
@@ -77,6 +78,7 @@ export async function getInspectionContext(id: string) {
   if (!transaction) throw new HTTPError("Order not found.", 404);
   const photographedReplacements = transaction.type === "purchase"
     ? await repo.getPhotographedReplacements(transaction._id) : [];
+  const exchangeUnits = transaction.type === "purchase" ? assignExchangeUnits(transaction.items, transaction.exchanges) : [];
   const rent = transaction.type === "rent" ? transaction : null;
   const operation = rent && (rent.status === "active" || rent.status === "overdue")
     ? await savedReturnOperation(rent) : null;
@@ -87,6 +89,9 @@ export async function getInspectionContext(id: string) {
     cancellationReason: transaction.cancellationReason,
     returnPending: Boolean(operation),
     photographedReplacements: photographedReplacements.map(({exchangeId}) => String(exchangeId)),
+    exchangeUnits: transaction.type === "purchase" ? Object.fromEntries(
+      transaction.exchanges.map((entry, index) => [String(entry._id), exchangeUnits[index] ?? []]),
+    ) : {},
     cashDepositCents: deposits.reduce((total, deposit) => total + deposit.cashCents, 0),
     ...(rent ? {
       depositRevision: rent.depositRevision ?? null,
@@ -273,6 +278,14 @@ async function applyInspection(
     }));
   }
 
+  const stockRestored = await applyInspectionStock(operation);
+  for (const entry of cases) {
+    await repo.changeDamageCase({_id: entry._id, condition: "processing"}, {$set: {condition: "held"}});
+  }
+  return stockRestored;
+}
+
+async function applyInspectionStock(operation: repo.DamageOperation) {
   let stockRestored = false;
   for (const [index, movement] of (operation.stock ?? []).entries()) {
     const result = await repo.restoreInspectedStock(movement, `${operation._id}:${index}`);
@@ -282,9 +295,6 @@ async function applyInspection(
     if (result === "moved" && movement.delta > 0) stockRestored = true;
   }
 
-  for (const entry of cases) {
-    await repo.changeDamageCase({_id: entry._id, condition: "processing"}, {$set: {condition: "held"}});
-  }
   return stockRestored;
 }
 
@@ -429,18 +439,27 @@ export async function inspectPurchaseExchange(id: string, exchangeId: string, st
   const original = order.items[entry.itemIndex];
   if (!original) throw new HTTPError("Original garment is unavailable.", 409);
   const neverLeftShop = order.status === "cancelled" && !order.receivedAt && order.cancelledFrom !== "received";
+  const entryIndex = order.exchanges.findIndex((exchange) => exchange._id.equals(entry._id));
+  const assignedUnits = assignExchangeUnits(order.items, order.exchanges)[entryIndex] ?? [];
   if (!operation) {
     if (Date.now() - entry.requestedAt.getTime() >= 24 * 60 * 60 * 1000) {
       throw new HTTPError("The exchange request has expired.", 409);
     }
-    const units = neverLeftShop ? []
-      : await inspectUnits(order, inputObject(raw).units, staff, entry.replacement.quantity, "decline-exchange");
-    if (units.some((unit) => unit.itemIndex !== entry.itemIndex)) {
-      throw new HTTPError("Select garments from the original exchange item.", 400);
+    let units: InspectedUnit[] = [];
+    if (!neverLeftShop) {
+      const selected = inputObject(raw).units;
+      if (!Array.isArray(selected) || !selected.length || selected.length > entry.replacement.quantity ||
+          assignedUnits.length !== entry.replacement.quantity) {
+        throw new HTTPError("Choose garments included in this exchange request.", 400);
+      }
+      units = await inspectUnits(order, selected, staff, selected.length, "decline-exchange");
+      if (units.some((unit) => unit.itemIndex !== entry.itemIndex || !assignedUnits.includes(unit.unit))) {
+        throw new HTTPError("Inspect only the garments included in this exchange request.", 400);
+      }
     }
     const replacement = entry.replacement;
     const damaged = units.filter((unit) => unit.area).length;
-    const eligibleQuantity = replacement.quantity - damaged;
+    const eligibleQuantity = (neverLeftShop ? replacement.quantity : units.length) - damaged;
     const current = await repo.readOutfitForDamage(replacement.outfitId);
     const currentSize = current?.variants.id(replacement.variantId)?.sizes.find((size) => size.size === replacement.size);
     if (eligibleQuantity > 0 && (!current || !currentSize || currentSize.stock < eligibleQuantity ||
@@ -458,20 +477,53 @@ export async function inspectPurchaseExchange(id: string, exchangeId: string, st
     });
   }
 
-  const unitNumbers = (operation.units ?? []).map((unit) => unit.unit);
-  const claim = await repo.changeDamageTransaction("purchase", {
-    _id: order._id, status: order.status,
-    exchanges: {$elemMatch: {_id: entry._id, status: "requested", $or: [{inspectionId: null}, {inspectionId: operation._id}]}},
-    $nor: [{exchanges: {$elemMatch: {_id: {$ne: entry._id}, itemIndex: entry.itemIndex, originalUnits: {$in: unitNumbers}}}}],
-  }, {
-    $set: {"exchanges.$[entry].inspectionId": operation._id, "exchanges.$[entry].originalUnits": unitNumbers},
-    $inc: {__v: 1},
-  }, [{"entry._id": entry._id}]);
-  if (!claim.matchedCount) throw new HTTPError("The exchange changed or an item was already inspected.", 409);
+  const unitNumbers = neverLeftShop ? assignedUnits : (operation.units ?? []).map((unit) => unit.unit);
+  if (!neverLeftShop && !entry.inspectionId) {
+    const submitted = inputObject(raw).units;
+    const submittedUnits = Array.isArray(submitted) ? submitted.map((rawUnit) => readUnit(inputObject(rawUnit), order.items)) : [];
+    if (submittedUnits.length !== unitNumbers.length ||
+        new Set(submittedUnits.map(({unit}) => unit)).size !== unitNumbers.length ||
+        submittedUnits.some(({itemIndex, unit}) => itemIndex !== entry.itemIndex || !unitNumbers.includes(unit))) {
+      throw new HTTPError("An inspection was already started for different garments. Retry with those garments.", 409);
+    }
+  }
+  if (!neverLeftShop && unitNumbers.length < entry.replacement.quantity) {
+    if (entry.inspectionId || !unitNumbers.length || assignedUnits.length !== entry.replacement.quantity ||
+        unitNumbers.some((unit) => !assignedUnits.includes(unit))) {
+      throw new HTTPError("The exchange changed. Refresh before retrying the inspection.", 409);
+    }
+    splitExchangeUnits(order, entry, assignedUnits, unitNumbers);
+    entry.inspectionId = operation._id;
+    if (!(await exchangeRepo.saveOrder(order, order.status))) {
+      throw new HTTPError("The exchange changed. Refresh before retrying the inspection.", 409);
+    }
+  } else {
+    const claim = await repo.changeDamageTransaction("purchase", {
+      _id: order._id, status: order.status,
+      exchanges: {$elemMatch: {_id: entry._id, status: "requested", "replacement.quantity": entry.replacement.quantity,
+        $or: [{inspectionId: null}, {inspectionId: operation._id}]}},
+      $nor: [{exchanges: {$elemMatch: {_id: {$ne: entry._id}, itemIndex: entry.itemIndex, originalUnits: {$in: unitNumbers}}}}],
+    }, {
+      $set: {"exchanges.$[entry].inspectionId": operation._id, "exchanges.$[entry].originalUnits": unitNumbers},
+      $inc: {__v: 1},
+    }, [{"entry._id": entry._id}]);
+    if (!claim.matchedCount) throw new HTTPError("The exchange changed or an item was already inspected.", 409);
+  }
 
-  const stockRestored = await applyInspection(order, operation, "purchase-exchange");
-  const rejected = operation.rejectDamagedExchange ? (operation.units ?? []).filter((unit) => unit.area).length : 0;
+  const damagedUnits = operation.rejectDamagedExchange ? (operation.units ?? []).filter((unit) => unit.area) : [];
+  const photos = [...new Set(damagedUnits.flatMap((unit) => unit.photos))];
+  if (photos.length) await repo.attachDamagePhotos(operation._id, photos);
+  const stockRestored = operation.rejectDamagedExchange
+    ? await applyInspectionStock(operation)
+    : await applyInspection(order, operation, "purchase-exchange");
+  const rejected = damagedUnits.length;
   await repo.setPreparedExchange(order._id, entry._id, operation._id, exchangeReference(String(entry._id)), stockRestored,
-    rejected ? {rejected, quantity: entry.replacement.quantity - rejected, staff: operation.filedBy} : undefined);
+    rejected ? {
+      rejected,
+      quantity: entry.replacement.quantity - rejected,
+      staff: operation.filedBy,
+      reason: damagedUnits.map(({unit, area, description}) => `Copy ${unit} (${area}): ${description}`).join("\n"),
+      photos,
+    } : undefined);
   await repo.finishDamageOperation(operation._id);
 }

@@ -179,34 +179,80 @@ test("damage handling through the local API", async (t) => {
     await t.test("exchange inspection declines a damaged copy and completes the eligible copy", async () => {
       const outfit = await createOutfit("Purchased gown", 0);
       const replacement = await createOutfit("Exchange gown", 2);
-      const order = await OrderModel.create({userID: customer, items: [snapshot(outfit, 2)], totalAmount: 200, status: "received"});
+      const order = await OrderModel.create({userID: customer, items: [snapshot(outfit, 4)], totalAmount: 400, status: "received"});
       await createPaidPayment(order);
       const requestPath = `/api/users/orders/details/${order.id}/exchanges`;
+      const declinedRequest = await request(requestPath, {
+        itemIndex: 0, outfitId: replacement.id, variantId: replacement.variants[0].id, size: "S", unit: 3,
+      }, {user: customer});
+      assert.ok(declinedRequest.status < 300, JSON.stringify(declinedRequest.body));
+      const [declined] = (await OrderModel.findById(order.id)).exchanges;
+      assert.equal((await request(`${requestPath}/${declined.id}`, {decision: "decline", reason: "Request declined"},
+        {method: "PATCH"})).status, 204);
+      assert.equal((await request(path(order, `exchanges/${declined.id}/inspection`), {units: [good(3)]})).status, 409);
       const selected = await request(requestPath, {
         itemIndex: 0, outfitId: replacement.id, variantId: replacement.variants[0].id, size: "S", quantity: 2,
       }, {user: customer});
       assert.ok(selected.status < 300, JSON.stringify(selected.body));
-      const [exchange] = (await OrderModel.findById(order.id)).exchanges;
+      const [, exchange] = (await OrderModel.findById(order.id)).exchanges;
       const complete = () => request(`${requestPath}/${exchange.id}`, {decision: "complete"}, {method: "PATCH"});
-      const inspected = {units: [damage(1, await createPhoto(order._id), 30000), good(2)]};
+      const damagePhoto = await createPhoto(order._id);
+      const photoPath = `/api/damage/photos/${damagePhoto}`;
+      assert.equal((await request(photoPath, undefined, {user: customer, method: "GET"})).status, 404);
+      const inspected = {units: [damage(1, damagePhoto, 30000), good(2)]};
+      for (const unit of [3, 4]) {
+        assert.equal((await request(path(order, `exchanges/${exchange.id}/inspection`),
+          {units: [good(1), good(unit)]})).status, 400);
+      }
       const held = await request(path(order, `exchanges/${exchange.id}/inspection`), inspected);
       assert.equal(held.status, 204, JSON.stringify(held.body));
       assert.equal((await request(path(order, `exchanges/${exchange.id}/inspection`), inspected)).status, 204);
       assert.equal(await stockOf(replacement), 1);
       assert.equal(await stockOf(outfit), 1);
       assert.equal((await complete()).status, 409);
-      const [entry] = await getDamageCases({exchangeId: exchange._id});
-      assert.equal(entry.feeCents, 0);
-      const saved = (await OrderModel.findById(order.id)).exchanges[0];
+      assert.equal((await getDamageCases({exchangeId: exchange._id})).length, 0);
+      const saved = (await OrderModel.findById(order.id)).exchanges.id(exchange.id);
       assert.equal(saved.damagedQuantity, 1);
       assert.equal(saved.replacement.quantity, 1);
-      assert.ok(saved.reason);
+      assert.equal(saved.reason, "Copy 1 (Hem): Torn seam");
+      assert.deepEqual(Array.from(saved.damagePhotos), [damagePhoto]);
+      assert.equal((await request(photoPath, undefined, {user: customer, method: "GET"})).status, 200);
+      assert.equal((await request(photoPath, undefined, {user: stranger, method: "GET"})).status, 404);
       assert.equal((await request(path(order, `exchanges/${exchange.id}/handover`), {
         units: [{itemIndex: 0, unit: 1, photos: [await createPhoto(order._id)]}],
       })).status, 204);
       assert.equal((await complete()).status, 204);
-      assert.equal((await OrderModel.findById(order.id)).exchanges[0].status, "exchanged");
+      assert.equal((await OrderModel.findById(order.id)).exchanges.id(exchange.id).status, "exchanged");
       assert.equal(await stockOf(replacement), 1);
+    });
+
+    await t.test("selected exchange copies can be declined and inspected separately", async () => {
+      const outfit = await createOutfit("Purchased copies", 0);
+      const replacement = await createOutfit("Replacement copies", 3);
+      const order = await OrderModel.create({userID: customer, items: [snapshot(outfit, 3)], totalAmount: 300, status: "received"});
+      await createPaidPayment(order);
+      const requestPath = `/api/users/orders/details/${order.id}/exchanges`;
+      assert.equal((await request(requestPath, {
+        itemIndex: 0, outfitId: replacement.id, variantId: replacement.variants[0].id, size: "S", quantity: 3,
+      }, {user: customer})).status, 204);
+
+      const [exchange] = (await OrderModel.findById(order.id)).exchanges;
+      assert.equal((await request(`${requestPath}/${exchange.id}`, {
+        decision: "decline", units: [2], reason: "Customer kept this copy",
+      }, {method: "PATCH"})).status, 204);
+      const afterDecline = (await OrderModel.findById(order.id)).exchanges;
+      assert.deepEqual(afterDecline.map(({status, originalUnits}) => [status, Array.from(originalUnits)]),
+        [["declined", [2]], ["requested", [1, 3]]]);
+      assert.equal(await stockOf(replacement), 3);
+
+      const inspectionPath = path(order, `exchanges/${afterDecline[1].id}/inspection`);
+      assert.equal((await request(inspectionPath, {units: [good(3)]})).status, 204);
+      assert.equal((await request(inspectionPath, {units: [good(3)]})).status, 204);
+      const afterInspection = (await OrderModel.findById(order.id)).exchanges;
+      assert.deepEqual(afterInspection.map(({status, originalUnits}) => [status, Array.from(originalUnits)]),
+        [["declined", [2]], ["held", [3]], ["requested", [1]]]);
+      assert.equal(await stockOf(outfit), 1);
+      assert.equal(await stockOf(replacement), 2);
     });
 
     await t.test("locked rental prices, a deposit refund, and the late fee settle one purchase", async () => {

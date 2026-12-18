@@ -1,20 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import {useRouter} from "next/navigation";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {isAxiosError} from "axios";
 import {ChevronLeft} from "lucide-react";
+import {motion} from "framer-motion";
+import {fadeIn, staggerContainer, staggerItem} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import {useNotification} from "@/components/ui/alert";
 import {api} from "@/lib/axios";
 import {formatCurrency} from "@/lib/formatters";
 import {formatSizeLabel} from "@/lib/size";
 import {CartRemoveButton} from "@/features/user-dashboard/cart/components/CartRemoveButton";
-import {getSafeOrderImageSrc} from "@/features/user-dashboard/orders/utils/image";
+import {OrderImage} from "@/features/user-dashboard/orders/components/OrderImage";
+import {OrderGarmentCardContent} from "@/features/user-dashboard/orders/components/OrderGarmentCardContent";
 import {
-  canExchangeUnit, countPickedUnits, exchangeDifferenceCents, exchangePath, useExchangeDraft, type ExchangePick,
+  availableExchangeCopies, canExchangeUnit, exchangeDifferenceCents, exchangePath, useExchangeDraft, type ExchangeDraftPick,
 } from "@/features/user-dashboard/orders/exchangePicker";
 
 export default function ExchangeSelectionPage() {
@@ -26,10 +28,10 @@ export default function ExchangeSelectionPage() {
     mutationFn: async ({orderId, selections, picks}: {
       orderId: string;
       selections: {itemIndex: number; quantity: number}[];
-      picks: ExchangePick[];
+      picks: ExchangeDraftPick[];
     }) => {
-      const replacements = picks.map(({itemIndex, outfitId, variantId, size, quantity}) =>
-        ({itemIndex, outfitId, variantId, size, quantity}));
+      const replacements = picks.map(({itemIndex, outfitId, variantId, size, quantity, copy}) =>
+        ({itemIndex, outfitId, variantId, size, quantity, unit: copy}));
       await api.post(`/api/users/orders/details/${encodeURIComponent(orderId)}/exchanges`, {selections, replacements});
     },
     onSuccess: (_, {orderId}) => {
@@ -48,20 +50,22 @@ export default function ExchangeSelectionPage() {
   });
 
   if (!draft) return null;
-  const {orderId, order, quantities, picks, setQuantity, removePick} = draft;
+  const {orderId, order, picks, selectCopy, removePick} = draft;
   const choices = order.items.flatMap((item, itemIndex) =>
     canExchangeUnit(order, itemIndex)
-      ? [{item, itemIndex, available: item.quantity - countPickedUnits(order, itemIndex)}]
+      ? [{item, itemIndex}]
       : [],
   );
-  const selections = choices.filter(({itemIndex}) => quantities[itemIndex] > 0)
-    .map(({itemIndex}) => ({itemIndex, quantity: quantities[itemIndex]}));
-  const canSubmit = selections.length > 0 &&
-    selections.every(({itemIndex, quantity}) => {
-      const available = choices.find((choice) => choice.itemIndex === itemIndex)?.available ?? 0;
-      return quantity <= available &&
-        picks.filter((pick) => pick.itemIndex === itemIndex).reduce((sum, pick) => sum + pick.quantity, 0) === quantity;
-    }) && picks.every((pick) => selections.some(({itemIndex}) => itemIndex === pick.itemIndex));
+  const copies = choices.flatMap(({item, itemIndex}) =>
+    availableExchangeCopies(order, itemIndex).map((copy) => ({item, itemIndex, copy})),
+  );
+  const selections = choices.flatMap(({itemIndex}) => {
+    const quantity = picks.filter((pick) => pick.itemIndex === itemIndex).length;
+    return quantity > 0 ? [{itemIndex, quantity}] : [];
+  });
+  const canSubmit = picks.length > 0 && picks.every((pick) =>
+    copies.some(({itemIndex, copy}) => itemIndex === pick.itemIndex && copy === pick.copy),
+  );
   const replacementTotalCents = picks.reduce((total, pick) => total + Math.round(pick.price * 100) * pick.quantity, 0);
   const amountDueCents = picks.reduce((total, pick) => {
     const originalPrice = order.items[pick.itemIndex]?.price ?? pick.price;
@@ -78,41 +82,41 @@ export default function ExchangeSelectionPage() {
       </Link>
       <div className="space-y-1">
         <h1 className="text-xl font-semibold text-primary">Choose outfits to exchange</h1>
-        <p className="text-muted-foreground">Pick a replacement for every selected unit before sending your request.</p>
+        <p className="text-muted-foreground">Choose a garment and its replacement. Then send your request or add another garment.</p>
       </div>
-      <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
-        {choices.map(({item, itemIndex}) => {
-          const quantity = quantities[itemIndex] ?? 0;
-          const picked = picks.filter((pick) => pick.itemIndex === itemIndex)
-            .reduce((sum, pick) => sum + pick.quantity, 0);
+      <motion.div
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3"
+      >
+        {copies.map(({item, itemIndex, copy}) => {
+          const picked = picks.some((pick) => pick.itemIndex === itemIndex && pick.copy === copy);
           return (
-            <div key={itemIndex} className="min-w-0 space-y-3">
+            <motion.div key={`${itemIndex}:${copy}`} variants={staggerItem} className="min-w-0 space-y-3">
               <Button type="button" variant="outline"
-                aria-label={`Choose replacements for ${item.name}, ${item.color}, ${item.size}`}
-                disabled={submit.isPending || (quantity > 0 && picked >= quantity)}
+                disabled={submit.isPending || picked}
                 onClick={() => {
-                  if (quantity === 0) setQuantity(itemIndex, 1);
+                  selectCopy({itemIndex, copy});
                   router.push(exchangePath(orderId, itemIndex));
                 }}
-                className={`h-auto w-full flex-col items-stretch justify-start gap-0 overflow-hidden whitespace-normal p-0 text-left disabled:opacity-100 ${quantity > 0 ? "border-primary" : ""}`}>
-                <span className="relative block aspect-[4/3] bg-muted">
-                  <Image src={getSafeOrderImageSrc(item.imageURL)} alt="" fill
-                    sizes="(max-width: 640px) 45vw, 30vw" className="object-cover" />
-                </span>
-                <span className="break-words p-3 font-semibold">{item.name}</span>
+                className={`h-auto w-full flex-col items-stretch justify-start gap-0 overflow-hidden whitespace-normal p-0 text-left ${picked ? "border-primary" : ""}`}>
+                <OrderGarmentCardContent item={item} unit={item.quantity > 1 ? copy : undefined} />
+                {picked && <span className="px-3 pb-3 text-sm font-medium sm:px-4">Replacement selected</span>}
               </Button>
-            </div>
+            </motion.div>
           );
         })}
-      </div>
+      </motion.div>
       {picks.length > 0 && (
-        <section className="min-w-0 space-y-4">
+        <motion.section variants={fadeIn} initial="hidden" animate="visible" className="min-w-0 space-y-4">
           <h2 className="text-xl font-semibold text-primary md:text-2xl">Your selections</h2>
           <div className="overflow-x-auto" role="region" aria-label="Selected replacements" tabIndex={0}>
             <table className="w-full whitespace-nowrap text-left">
               <thead className="text-sm text-muted-foreground">
                 <tr>
-                  <th scope="col" className="py-2 pr-4 font-medium">Item</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">Original garment</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">Replacement</th>
                   <th scope="col" className="px-4 py-2 text-right font-medium">Qty × price</th>
                   <th scope="col" className="py-2 pl-4 text-right font-medium">Total</th>
                   <th scope="col" className="w-12 pl-3"><span className="sr-only">Remove</span></th>
@@ -120,14 +124,22 @@ export default function ExchangeSelectionPage() {
               </thead>
               <tbody>
                 {picks.map((pick) => {
+                  const original = order.items[pick.itemIndex];
                   const unitPrice = pick.price;
                   const variant = [formatSizeLabel(pick.size), pick.color].filter(Boolean).join(" · ");
                   return (
-                    <tr key={JSON.stringify([pick.itemIndex, pick.outfitId, pick.variantId, pick.size])}>
+                    <tr key={`${pick.itemIndex}:${pick.copy}`}>
+                      <td className="py-2 pr-4">
+                        <div className="font-medium">{original?.name ?? "Original garment"}</div>
+                        {original && <div className="text-sm text-muted-foreground">
+                          {[formatSizeLabel(original.size), original.color, original.quantity > 1 ? `Item #${pick.copy}` : ""]
+                            .filter(Boolean).join(" · ")}
+                        </div>}
+                      </td>
                       <td className="py-2 pr-4">
                         <div className="flex items-center gap-3">
                           <span className="relative size-12 shrink-0 overflow-hidden rounded-md bg-muted ring-1 ring-border/50">
-                            <Image src={getSafeOrderImageSrc(pick.imageURL)} alt="" fill sizes="48px" className="object-cover" />
+                            <OrderImage src={pick.imageURL} alt="" fill sizes="48px" className="object-cover" />
                           </span>
                           <span className="font-medium">{pick.name}</span>
                           <span className="text-sm text-muted-foreground">{variant}</span>
@@ -154,7 +166,7 @@ export default function ExchangeSelectionPage() {
             <div><dt>Original purchase credit</dt><dd>−{formatCurrency((replacementTotalCents - amountDueCents) / 100)}</dd></div>
             <div className="font-semibold"><dt>Due at handover</dt><dd>{formatCurrency(amountDueCents / 100)}</dd></div>
           </dl>
-        </section>
+        </motion.section>
       )}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/50 bg-background pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto flex w-full max-w-7xl justify-end px-4 py-3 md:px-8">

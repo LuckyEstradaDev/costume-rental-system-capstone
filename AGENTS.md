@@ -13,7 +13,7 @@ Monorepo for a costume rental and sales management system with AI/AR virtual try
 ## General Rules
 
 - Make focused, minimal changes; avoid unrelated refactors; avoid UI/UX changes unless explicitely told so.
-- Avoid adding new UI, if you are going to add, ask for my approval first.
+- Avoid adding new UI and UI elements, if you are going to add, ask for my approval first.
 - Reuse existing components, hooks, services, types, and utilities.
 - Match the code style and conventions already used in the relevant folder.
 - Do not add dependencies or change environment/configuration settings without a clear need.
@@ -50,6 +50,6 @@ Monorepo for a costume rental and sales management system with AI/AR virtual try
 
 ## Before Finishing
 
-1. ALWAYS ASK ME BEFORE PERFORMING reviewing the changed code for regressions and security issues.
-2. ALWAYS ASK ME BEFORE PERFORMING relevant type checks, linting, and manual/API tests when available.
+1. I WILL EXPLICITELY SAY IF YOU ARE TO PERFORM reviewing the changed code for regressions and security issues.
+2. I WILL EXPLICITELY SAY IF YOU ARE TO PERFORM relevant type checks, linting, and manual/API tests when available.
 3. Report what changed, what checks were run, and any remaining concerns in a summary.
