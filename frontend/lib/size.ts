@@ -1,4 +1,4 @@
-const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "2XL", "3XL"] as const;
+export const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "9XL"];
 
 const SIZE_ICON_CLASSES = [
   "size-3",
@@ -18,7 +18,7 @@ export function getSizeRank(size: string) {
 
 function normalizeSize(size: string) {
   const normalized = (size || "").trim().toUpperCase();
-  return normalized === "XXL" ? "2XL" : normalized.toLowerCase();
+  return normalized === "2XL" ? "xxl" : normalized.toLowerCase();
 }
 
 export function formatSizeLabel(size: string) {

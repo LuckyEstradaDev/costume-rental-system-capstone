@@ -1,4 +1,5 @@
 import type {OutfitBranch} from "../types/IOutfit";
+import {SIZE_ORDER} from "@/lib/size";
 
 export const OUTFIT_BRANCH_LABELS: Record<OutfitBranch, string> = {
   main: "Main Branch",
@@ -145,4 +146,4 @@ export const CATEGORIES = [
   "Filipiniana",
   "Costume",
 ];
-export const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
+export const SIZES = SIZE_ORDER;

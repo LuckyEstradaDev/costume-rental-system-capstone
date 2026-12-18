@@ -28,7 +28,7 @@ export type ISecurityDeposit = SecurityDepositBase &
 
 export type DepositInput =
   | {type: "Cash"; amount: string | number}
-  | {type: Exclude<ISecurityDeposit["type"], "Cash">; IDType: string};
+  | {type: "Government ID"; IDType: string};
 
 export function canEditDeposit(deposit: ISecurityDeposit) {
   return deposit.status === "Held" && !deposit.dateReturned &&

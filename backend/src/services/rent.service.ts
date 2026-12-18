@@ -17,6 +17,17 @@ let rentRepo = new RentRepository();
 const paymentRepo = new PaymentRepository();
 const notifRepo = new NotificationRepository();
 
+const GOVERNMENT_ID_TYPES = [
+  "Voter's ID",
+  "National ID (PhilSys)",
+  "Postal ID (PHLPost)",
+  "Driver's License",
+  "PRC ID",
+  "Pag-IBIG Loyalty Card Plus",
+  "UMID",
+  "SSS ID",
+];
+
 // Customers pick an event date; the outfit is due back this many days after it.
 export const RENTAL_RETURN_WINDOW_DAYS = 5;
 
@@ -114,12 +125,12 @@ export async function saveRentalDeposit(
       throw new HTTPError("Enter a cash amount with at most two decimal places.", 400);
     }
     deposit = {...details, type: "Cash", amount, originalAmount: amount, appliedAmount: 0, returnedAmount: 0};
-  } else if (input.type === "Government ID" || input.type === "Non-Government ID" || input.type === "Other") {
-    const description = "IDType" in input && typeof input.IDType === "string" ? input.IDType.trim() : "";
-    if (!description || description.length > 160) {
-      throw new HTTPError("Enter the ID type using up to 160 characters.", 400);
+  } else if (input.type === "Government ID") {
+    const idType = "IDType" in input && typeof input.IDType === "string" ? input.IDType.trim() : "";
+    if (!GOVERNMENT_ID_TYPES.includes(idType)) {
+      throw new HTTPError("Select an accepted government ID.", 400);
     }
-    deposit = {...details, type: input.type, IDType: description};
+    deposit = {...details, type: input.type, IDType: idType};
   } else {
     throw new HTTPError("Select a valid deposit type.", 400);
   }
