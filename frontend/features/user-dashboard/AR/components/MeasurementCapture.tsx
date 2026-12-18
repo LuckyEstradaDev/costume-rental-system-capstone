@@ -402,13 +402,13 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
         <div className={fullscreen ? "flex flex-wrap items-center gap-2 [&>button:last-child]:ml-auto" : "contents"}>
           <Button variant="outline" onClick={onRetake}>{fullscreen ? "Retake" : "Retake frame"}</Button>
           {phase === "card" && <Button onClick={() => goToStep("shoulders")}>Confirm card</Button>}
-          {phase === "shoulders" && <Button variant="outline" onClick={() => goToStep("card")}>{fullscreen ? "Back" : "Back to card"}</Button>}
+          {phase === "shoulders" && <Button type="button" variant="outline" onClick={() => goToStep("card")}>{fullscreen ? "Back" : "Back to card"}</Button>}
           {phase === "shoulders" && <Button disabled={shoulderWidth <= 0} onClick={() => goToStep("torso")}>{fullscreen ? "Continue" : "Continue to torso"}</Button>}
-          {phase === "torso" && <Button variant="outline" onClick={() => goToStep("shoulders")}>{fullscreen ? "Back" : "Back to shoulders"}</Button>}
+          {phase === "torso" && <Button type="button" variant="outline" onClick={() => goToStep("shoulders")}>{fullscreen ? "Back" : "Back to shoulders"}</Button>}
           {phase === "torso" && <Button onClick={() => goToStep("sleeve")}>{fullscreen ? "Continue" : "Continue to sleeve"}</Button>}
-          {phase === "sleeve" && <Button variant="outline" onClick={() => goToStep("torso")}>{fullscreen ? "Back" : "Back to torso"}</Button>}
+          {phase === "sleeve" && <Button type="button" variant="outline" onClick={() => goToStep("torso")}>{fullscreen ? "Back" : "Back to torso"}</Button>}
           {phase === "sleeve" && <Button disabled={!ready} onClick={() => goToStep("review")}>{fullscreen ? "Review" : "Review measurements"}</Button>}
-          {phase === "review" && <Button variant="outline" onClick={() => goToStep("sleeve")}>{fullscreen ? "Back" : "Back to sleeve"}</Button>}
+          {phase === "review" && <Button type="button" variant="outline" onClick={() => goToStep("sleeve")}>{fullscreen ? "Back" : "Back to sleeve"}</Button>}
           {phase === "review" && <Button onClick={confirm}>Start try-on</Button>}
         </div>
       </DialogFooter>
@@ -491,12 +491,12 @@ export function MeasurementCapture({requestRef, accepted, onMeasuringChange, onA
       <DialogTrigger asChild><Button>{accepted ? "View measurements" : "Measure body"}</Button></DialogTrigger>
       <DialogContent
         placement={fullscreen ? "fullscreen" : "center"}
-        style={fullscreen && visibleHeight ? {height: visibleHeight} : undefined}
+        style={fullscreen && visibleHeight ? {top: visibleHeight / 2, height: `calc(${visibleHeight}px - 2rem)`} : undefined}
         className={fullscreen
-          ? frame || viewing ? undefined : "bg-transparent"
+          ? frame || viewing ? undefined : "overflow-y-auto bg-transparent"
           : frame ? "max-h-[95dvh] overflow-y-auto sm:max-w-4xl" : "top-auto bottom-4 max-h-[85dvh] translate-y-0 overflow-y-auto"}
         overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none">
-        <DialogHeader className={fullscreen ? frame ? "sr-only" : `${MOBILE_HEADER} gap-1 bg-popover` : undefined}>
+        <DialogHeader className={fullscreen ? `${MOBILE_HEADER} gap-1 bg-background` : undefined}>
           <DialogTitle>{viewing ? "Your measurements" : "Measure your body"}</DialogTitle>
           <DialogDescription aria-live="polite" className={fullscreen ? "text-sm leading-snug" : undefined}>
             {countdown !== null ? (countdown > 0 ? `Capture in ${countdown}. Hold the card flat and keep your free arm angled down and out.` : "Capturing frame…")

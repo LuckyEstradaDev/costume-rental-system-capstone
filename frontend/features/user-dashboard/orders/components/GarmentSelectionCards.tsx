@@ -11,7 +11,7 @@ export function GarmentSelectionCards<Key extends string | number>({cards, selec
     <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {cards.map(({key, item, unit}) => (
         <li key={key} className="min-w-0">
-          <Button type="button" variant="outline" aria-pressed={selected.includes(key)} disabled={disabled}
+          <Button type="button" variant="outline" shape="standard" aria-pressed={selected.includes(key)} disabled={disabled}
             className="h-full w-full flex-col items-stretch justify-start gap-0 overflow-hidden whitespace-normal p-0 text-left aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:ring-2 aria-pressed:ring-primary"
             onClick={() => onToggle(key)}>
             <OrderGarmentCardContent item={item} unit={unit} />

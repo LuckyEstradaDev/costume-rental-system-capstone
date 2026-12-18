@@ -19,7 +19,6 @@ import {GranularitySlicer} from "@/features/admin-dashboard/dashboard/components
 import Orders_RentsChart from "@/features/admin-dashboard/dashboard/components/Orders_RentsChart";
 import PaymentStatusPieChart from "@/features/admin-dashboard/dashboard/components/PaymentStatusPieChart";
 import RevenueChart from "@/features/admin-dashboard/dashboard/components/RevenueChart";
-import UsersOvertimeChart from "@/features/admin-dashboard/dashboard/components/UsersOvertimeChart";
 import {
   MostBoughtOutfitChart,
   MostRentedOutfitChart,
@@ -33,9 +32,6 @@ const toDelta = (
   previous: delta.previous,
   hasPrevious: delta.previous > 0 || delta.current === 0,
 });
-
-const plural = (count: number, singular: string, pluralForm = `${singular}s`) =>
-  `${count.toLocaleString()} ${count === 1 ? singular : pluralForm}`;
 
 function SectionHeading({children}: {children: ReactNode}) {
   return (
@@ -106,10 +102,6 @@ export default function AdminDashboardPage() {
 
   const overdue = Number(currentState.overdueRentals) || 0;
   const pending = Number(currentState.pendingOrders) || 0;
-  const attentionParts = [
-    overdue > 0 ? `${plural(overdue, "overdue rental")}` : null,
-    pending > 0 ? `${plural(pending, "pending order")}` : null,
-  ].filter(Boolean);
 
   return (
     // `pt-10` reserves the lane the `fixed` slicer chip floats in, so the first
@@ -146,15 +138,6 @@ export default function AdminDashboardPage() {
       <section className="space-y-4">
         <SectionHeading>Overview</SectionHeading>
 
-        {/* {!isLoading && attentionParts.length > 0 ? (
-          <div
-            role="status"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-accent px-5 py-4 text-accent-foreground"
-          >
-            <span className="font-semibold">Needs attention</span>
-            <span>{attentionParts.join(" · ")}</span>
-          </div>
-        ) : null} */}
 
         {/* Net revenue is the headline number, so it owns a 2x2 block while the
             three current-state cards fill the space around it. Only Net revenue
@@ -230,16 +213,6 @@ export default function AdminDashboardPage() {
               <RevenueChart series={series.revenueNet} />
             </div>
           </ChartCard>
-
-          {/* <ChartCard
-            title="New signups"
-            description="Customer registrations in this range"
-            dotClassName="bg-primary"
-          >
-            <div className="h-64">
-              <UsersOvertimeChart series={series.users} />
-            </div>
-          </ChartCard> */}
 
           <ChartCard
             title="Orders & rentals"

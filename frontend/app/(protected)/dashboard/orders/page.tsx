@@ -48,6 +48,7 @@ export default function OrdersPage() {
     queryKey: ["user-orders", user?._id],
     queryFn: () => fetchOrdersByUserIdService(user!._id!),
     enabled: Boolean(user?._id),
+    refetchOnMount: "always",
   });
   const orders: (IRent | IOrder)[] = ordersData
     ? [...ordersData.orders, ...ordersData.rents]

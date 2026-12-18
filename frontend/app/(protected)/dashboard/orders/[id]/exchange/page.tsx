@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import {BackLink} from "@/components/ui/back-navigation";
 import {useRouter} from "next/navigation";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {isAxiosError} from "axios";
-import {ChevronLeft} from "lucide-react";
+
 import {motion} from "framer-motion";
 import {fadeIn, staggerContainer, staggerItem} from "@/components/motion";
 import {Button} from "@/components/ui/button";
@@ -74,12 +74,7 @@ export default function ExchangeSelectionPage() {
 
   return (
     <section className="space-y-5 pb-[calc(5rem+env(safe-area-inset-bottom))]">
-      <Link
-        href={`/dashboard/orders/${encodeURIComponent(orderId)}`}
-        className="inline-flex cursor-pointer items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft className="size-4" aria-hidden /> Back to order
-      </Link>
+      <BackLink href={`/dashboard/orders/${encodeURIComponent(orderId)}`}>Back to order</BackLink>
       <div className="space-y-1">
         <h1 className="text-xl font-semibold text-primary">Choose outfits to exchange</h1>
         <p className="text-muted-foreground">Choose a garment and its replacement. Then send your request or add another garment.</p>
@@ -94,7 +89,7 @@ export default function ExchangeSelectionPage() {
           const picked = picks.some((pick) => pick.itemIndex === itemIndex && pick.copy === copy);
           return (
             <motion.div key={`${itemIndex}:${copy}`} variants={staggerItem} className="min-w-0 space-y-3">
-              <Button type="button" variant="outline"
+              <Button type="button" variant="outline" shape="standard"
                 disabled={submit.isPending || picked}
                 onClick={() => {
                   selectCopy({itemIndex, copy});

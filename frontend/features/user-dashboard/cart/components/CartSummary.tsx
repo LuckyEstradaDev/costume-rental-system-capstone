@@ -168,7 +168,6 @@ export function SingleOutfitSummary({items, checkoutMode, onCheckoutModeChange}:
             disabled={selectedCount === 0 || hasRentUnavailableItem}
             onClick={handleProceedToCheckout}
           >
-            <ShoppingBag className="size-4" />
             Proceed to Checkout
           </Button>
         </div>
@@ -275,7 +274,6 @@ function PackageSummary({
             disabled={packages.length <= 0 || hasUnavailableItem}
             onClick={handleProceedToCheckout}
           >
-            <Package className="size-4" />
             Proceed to Checkout
           </Button>
         </div>

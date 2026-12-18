@@ -1,12 +1,10 @@
 "use client";
 
 import {useCallback, useMemo, useRef, useState} from "react";
-import {X} from "lucide-react";
-import {Portal} from "radix-ui";
+import {Dialog, DialogContent, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import WebCam, {type WebcamHandle} from "./components/WebCam";
 import {MeasurementCapture} from "./components/MeasurementCapture";
 import {CriterionSelect, FitToast, SizePicker, TrackingHud} from "./components/Hud";
-import {AR_FOCUS} from "./components/tones";
 import {useARTracking} from "./hooks/useARTracking";
 import {
   FIT_CRITERION_KEYS,
@@ -21,9 +19,14 @@ import type {FrameRequest} from "./lib/measurementFrame";
 
 export function ARRoot(props: ARProps) {
   return (
-    <Portal.Root className="contents">
-      <ARModal {...props} />
-    </Portal.Root>
+    <Dialog open onOpenChange={(open) => { if (!open) props.onClose(false); }}>
+      <DialogContent placement="fullscreen" aria-describedby={undefined}>
+        <DialogHeader className="shrink-0 py-5 pl-5 pr-14 sm:pl-6">
+          <DialogTitle>Virtual try-on</DialogTitle>
+        </DialogHeader>
+        <ARScene {...props} />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -31,7 +34,7 @@ export function ARRoot(props: ARProps) {
  * AR virtual try-on. Split into hooks (renderer, garment, pose, calibration)
  * and presentational components; this file only wires state and layout.
  */
-function ARModal({modelUrl, sizes, sizeMeasurements, category, onClose}: ARProps) {
+function ARScene({modelUrl, sizes, sizeMeasurements, category}: Omit<ARProps, "onClose">) {
   const webcamRef = useRef<WebcamHandle | null>(null);
   const threeContainerRef = useRef<HTMLDivElement | null>(null);
   const poseDebugRef = useRef<HTMLCanvasElement | null>(null);
@@ -93,67 +96,55 @@ function ARModal({modelUrl, sizes, sizeMeasurements, category, onClose}: ARProps
   });
 
   return (
-    <>
-      <div className="fixed inset-0 z-50 hidden bg-black lg:block" aria-hidden />
-      {/* Full-screen on mobile, centered 16:9 modal on desktop (lg+). */}
-      <div className="fixed inset-0 z-50 h-dvh overflow-hidden bg-black lg:inset-auto lg:left-1/2 lg:top-1/2 lg:h-[min(85vh,52vw)] lg:aspect-video lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl lg:shadow-2xl lg:ring-1 lg:ring-white/10">
-        <button
-          onClick={() => onClose((prev) => !prev)}
-          aria-label="Close AR try-on"
-          className={`absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] z-40 flex size-10 items-center justify-center rounded-lg border border-white/10 bg-black/55 text-white shadow-lg transition-colors hover:bg-black/70 ${AR_FOCUS}`}
-        >
-          <X className="size-5" />
-        </button>
-
-        <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-          <div className="absolute inset-0">
-            <WebCam ref={webcamRef} onStatusChange={setStatus} onCameraReady={() => {
-              frameRequest.current = null;
-              beginMeasurement();
-              setCameraSession((session) => session + 1);
-            }} />
-          </div>
-
-          {/* Three.js canvas host; faded out while calibrating so the card and
-              guide stay unobstructed. Kept laid out so its size still maps. */}
-          <div
-            ref={threeContainerRef}
-            className={`absolute inset-0 transition-opacity duration-200 ${
-              tryingOn ? "opacity-100" : "invisible opacity-0"
-            }`}
-          />
-
+    <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
+      <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        <div className="absolute inset-0">
+          <WebCam ref={webcamRef} onStatusChange={setStatus} onCameraReady={() => {
+            frameRequest.current = null;
+            beginMeasurement();
+            setCameraSession((session) => session + 1);
+          }} />
         </div>
 
-        <TrackingHud statusMessage={statusMessage} fitChips={fit?.criteria ?? null} />
-
-        {tryingOn && <SizePicker sizes={offeredSizes} activeSize={activeSize} automatic={!manualSize}
-          onPick={(size) => { setDismissedWarning(null); setPickedSize(size === manualSize ? null : size); }} />}
-
-        {tryingOn && (
-          <CriterionSelect
-            selected={selectedCriterion}
-            onSelect={(criterion) => { setDismissedWarning(null); setSelectedCriterion(criterion); }}
-            options={criterionOptions}
-          />
-        )}
-
-        <FitToast
-          toast={fitToast}
-          onDismiss={() => setDismissedWarning(fitToast?.text ?? null)}
+        {/* Three.js canvas host; faded out while calibrating so the card and
+            guide stay unobstructed. Kept laid out so its size still maps. */}
+        <div
+          ref={threeContainerRef}
+          className={`absolute inset-0 transition-opacity duration-200 ${
+            tryingOn ? "opacity-100" : "invisible opacity-0"
+          }`}
         />
 
-        <div className="absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40">
-          <MeasurementCapture key={cameraSession} requestRef={frameRequest} accepted={accepted}
-            onMeasuringChange={setMeasuring}
-            onAccept={(capture, factor) => {
-              calibrationFactor.current = factor;
-              setPickedSize(null);
-              setDismissedWarning(null);
-              setAccepted(capture);
-            }} />
-        </div>
       </div>
-    </>
+
+      <TrackingHud statusMessage={statusMessage} fitChips={fit?.criteria ?? null} />
+
+      {tryingOn && <SizePicker sizes={offeredSizes} activeSize={activeSize} automatic={!manualSize}
+        onPick={(size) => { setDismissedWarning(null); setPickedSize(size === manualSize ? null : size); }} />}
+
+      {tryingOn && (
+        <CriterionSelect
+          selected={selectedCriterion}
+          onSelect={(criterion) => { setDismissedWarning(null); setSelectedCriterion(criterion); }}
+          options={criterionOptions}
+        />
+      )}
+
+      <FitToast
+        toast={fitToast}
+        onDismiss={() => setDismissedWarning(fitToast?.text ?? null)}
+      />
+
+      <div className="absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40">
+        <MeasurementCapture key={cameraSession} requestRef={frameRequest} accepted={accepted}
+          onMeasuringChange={setMeasuring}
+          onAccept={(capture, factor) => {
+            calibrationFactor.current = factor;
+            setPickedSize(null);
+            setDismissedWarning(null);
+            setAccepted(capture);
+          }} />
+      </div>
+    </div>
   );
 }

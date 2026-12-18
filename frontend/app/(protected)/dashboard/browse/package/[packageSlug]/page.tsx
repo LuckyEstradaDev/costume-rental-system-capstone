@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import Link from "next/link";
+import {BackLink} from "@/components/ui/back-navigation";
 import {useParams} from "next/navigation";
 import {useState} from "react";
 import {AnimatePresence, motion} from "framer-motion";
@@ -12,7 +12,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import {ChevronLeft, Package} from "lucide-react";
+import {Package} from "lucide-react";
 
 import {ProductPricePanel} from "@/features/user-dashboard/browse-tab/components/ProductPricePanel";
 import {BrowsePriceModeSlider, type BrowsePriceMode} from "@/features/user-dashboard/browse-tab/components/BrowsePriceModeSlider";
@@ -186,12 +186,7 @@ function BrowsePackageContent({
 
   return (
     <div className="space-y-8 pb-36 md:space-y-12">
-      <Link
-        href="/dashboard/browse"
-        className="inline-flex cursor-pointer items-center gap-1 text-base text-muted-foreground hover:text-primary"
-      >
-        <ChevronLeft className="size-4 text-primary" /> Back to browse
-      </Link>
+      <BackLink href="/dashboard/browse">Back to browse</BackLink>
 
       <section className="grid gap-8 md:gap-12 xl:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)]">
         <PackageGallery

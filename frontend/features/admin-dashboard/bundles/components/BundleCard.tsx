@@ -1,6 +1,7 @@
 "use client";
 
 import {useState} from "react";
+import Image from "next/image";
 import {
   MoreHorizontal,
   PackageCheck,
@@ -104,9 +105,11 @@ export function BundleCard({
 
       <div className="flex flex-col sm:flex-row">
         <div className="relative h-48 shrink-0 overflow-hidden sm:h-auto sm:w-44 sm:self-stretch">
-          <img
+          <Image
             src={imageUrl}
             alt={data.name}
+            fill
+            unoptimized
             className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
           <div className="absolute bottom-2 left-2">

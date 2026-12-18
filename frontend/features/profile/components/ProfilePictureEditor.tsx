@@ -3,7 +3,7 @@ import {FileUpload} from "@/components/FileUpload";
 
 import {useEffect, useState} from "react";
 import Cropper, {type Area, type Point} from "react-easy-crop";
-import {Trash2, ZoomIn, ZoomOut} from "lucide-react";
+import {Pencil, ZoomIn, ZoomOut} from "lucide-react";
 import "react-easy-crop/react-easy-crop.css";
 
 import {Button} from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import {UserAvatar} from "@/components/UserAvatar";
 import {getCroppedImage} from "../utils/cropImage";
@@ -37,6 +38,7 @@ export function ProfilePictureEditor({
   canRemove,
   onChange,
 }: ProfilePictureEditorProps) {
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [crop, setCrop] = useState<Point>({x: 0, y: 0});
@@ -52,8 +54,9 @@ export function ProfilePictureEditor({
     return () => URL.revokeObjectURL(sourceUrl);
   }, [sourceUrl]);
 
-  const closeCropDialog = () => {
+  const resetCrop = () => {
     setSourceUrl(null);
+    setError("");
     setCrop({x: 0, y: 0});
     setZoom(1);
     setCroppedAreaPixels(null);
@@ -83,7 +86,8 @@ export function ProfilePictureEditor({
     try {
       const file = await getCroppedImage(sourceUrl, croppedAreaPixels);
       onChange({file, removed: false});
-      closeCropDialog();
+      resetCrop();
+      setOpen(false);
     } catch {
       setError("Failed to crop the image. Please try again.");
     } finally {
@@ -92,47 +96,35 @@ export function ProfilePictureEditor({
   };
 
   return (
-    <>
-      <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:text-left">
-        <UserAvatar
-          size="lg"
-          src={src}
-          firstName={firstName}
-          lastName={lastName}
-        />
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (isProcessing) return;
+        if (!nextOpen) resetCrop();
+        setOpen(nextOpen);
+      }}
+    >
+      <DialogTrigger asChild>
+        <button type="button" aria-label="Edit profile picture" disabled={disabled}
+          className="group relative inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring enabled:cursor-pointer disabled:opacity-50">
+          <UserAvatar size="lg" src={src} firstName={firstName} lastName={lastName} alt="" />
+          <span aria-hidden="true" className="absolute inset-0 grid place-items-center rounded-full bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            <Pencil className="size-5" />
+          </span>
+        </button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-lg" showCloseButton={!isProcessing}>
+        <DialogHeader>
+          <DialogTitle>{sourceUrl ? "Adjust your profile picture" : "Edit profile picture"}</DialogTitle>
+          <DialogDescription>
+            {sourceUrl
+              ? "Drag to reposition the image and use the slider to zoom."
+              : "Choose a photo, then save your profile to apply the change."}
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="w-full min-w-0 flex-1 space-y-2">
-          <FileUpload label="Profile photo" disabled={disabled} files={file ? [file] : []}
-            onChange={([next]) => handleFileChange(next)}
-            onRemove={() => onChange({file: null, removed: false})} />
-          {canRemove && !file && (
-            <Button type="button" variant="ghost" size="sm" disabled={disabled}
-              onClick={() => onChange({file: null, removed: true})}>
-              <Trash2 className="size-3.5" />
-              Remove
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <Dialog
-        open={Boolean(sourceUrl)}
-        onOpenChange={(open) => {
-          if (!open && !isProcessing) {
-            closeCropDialog();
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Adjust your profile picture</DialogTitle>
-            <DialogDescription>
-              Drag to reposition the image and use the slider to zoom.
-            </DialogDescription>
-          </DialogHeader>
-
+        {sourceUrl ? <>
           <div className="relative h-64 overflow-hidden rounded-lg bg-muted sm:h-80">
-            {sourceUrl ? (
               <Cropper
                 image={sourceUrl}
                 crop={crop}
@@ -146,7 +138,6 @@ export function ProfilePictureEditor({
                   setCroppedAreaPixels(croppedArea)
                 }
               />
-            ) : null}
           </div>
 
           <div className="flex items-center gap-3">
@@ -169,7 +160,7 @@ export function ProfilePictureEditor({
             <Button
               type="button"
               variant="outline"
-              onClick={closeCropDialog}
+              onClick={resetCrop}
               disabled={isProcessing}
             >
               Cancel
@@ -183,8 +174,23 @@ export function ProfilePictureEditor({
               Apply
             </Button>
           </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+        </> : (
+          <div className="space-y-2">
+            <FileUpload label="Profile photo" disabled={disabled} files={file ? [file] : []}
+              onChange={([next]) => handleFileChange(next)}
+              onRemove={() => onChange({file: null, removed: false})} />
+            {canRemove && !file && (
+              <Button type="button" variant="ghost" size="sm" disabled={disabled}
+                onClick={() => {
+                  onChange({file: null, removed: true});
+                  setOpen(false);
+                }}>
+                Remove
+              </Button>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

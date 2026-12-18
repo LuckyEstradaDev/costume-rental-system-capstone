@@ -25,7 +25,6 @@ import {useState} from "react";
 import {
   AlertCircle,
   Package,
-  Plus,
   SlidersHorizontal,
 } from "lucide-react";
 import {useQuery} from "@tanstack/react-query";
@@ -273,6 +272,7 @@ function InventoryPageContent({
           <PackageModal
             open
             packageItem={editingPackage}
+            onBack={editingPackage ? undefined : () => setInventoryTypeModalOpen(true)}
             onOpenChange={(open) => {
               setPackageModalOpen(open);
               if (!open) setEditingPackage(null);
@@ -313,7 +313,7 @@ function InventoryPageContent({
                         <TableHead>Stock</TableHead>
                         <TableHead className="text-right">Purchase price</TableHead>
                         <TableHead className="text-right">Rental price</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="w-px text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -357,7 +357,7 @@ function InventoryPageContent({
                         <TableHead>Outfits</TableHead>
                         <TableHead className="text-right">Purchase price</TableHead>
                         <TableHead className="text-right">Rental price</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="w-px text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -384,7 +384,7 @@ function InventoryPageContent({
         </div>
       </section>
 
-      <OutfitModal />
+      <OutfitModal onBack={() => setInventoryTypeModalOpen(true)} />
       {showDamagedOutfits && damageReportOpen && <InventoryDamageDialog outfits={outfits} open={damageReportOpen}
         onOpenChange={setDamageReportOpen} />}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/50 bg-background/95 backdrop-blur md:left-72">
@@ -393,7 +393,7 @@ function InventoryPageContent({
             <Button type="button" size="lg" className="w-full sm:w-auto"
               loading={isOutfitsLoading || (isOutfitsError && isOutfitsRetrying)}
               onClick={isOutfitsError ? onRetryOutfits : () => setDamageReportOpen(true)}>
-              <Plus /> {isOutfitsError ? "Retry loading outfits" : "Report damage"}
+               {isOutfitsError ? "Retry loading outfits" : "Report damage"}
             </Button>
           ) : <AlertDialogComponent
             action={openNewInventoryItem}
@@ -402,7 +402,6 @@ function InventoryPageContent({
             actionLabel="Continue"
           >
             <Button type="button" size="lg" className="w-full sm:w-auto">
-              <Plus />
               Add to inventory
             </Button>
           </AlertDialogComponent>}

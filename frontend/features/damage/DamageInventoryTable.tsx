@@ -1,18 +1,23 @@
 "use client";
 
-import {useState} from "react";
-import {MoreHorizontal, Shirt} from "lucide-react";
+import {useId, useRef, useState} from "react";
+import {Eye, Shirt} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {dialogFullscreenContent} from "@/components/ui/dialog-styles";
+import {DropdownMenuItem} from "@/components/ui/dropdown-menu";
 import {EmptyState} from "@/components/ui/empty-state";
 import {Skeleton} from "@/components/ui/skeleton";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {formatReadableDateTime} from "@/lib/formatters";
+import {CardDropdownMenu} from "@/features/admin-dashboard/inventory-tab/components/CardDropdownMenu";
 import {DamageCaseDetails} from "./DamageCases";
 import {damageSourceLabels, DamageConditionBadge, DamagePaymentBadge} from "./DamageStatusBadges";
 import {useDamageInventory, type DamageInventoryFilters} from "./damageApi";
 
 export function DamageInventoryTable({search, filters}: {search: string; filters: DamageInventoryFilters}) {
+  const tableId = useId();
+  const caseTriggerId = useRef<string | null>(null);
   const [page, goToPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const query = useDamageInventory(search, filters, page);
@@ -32,18 +37,18 @@ export function DamageInventoryTable({search, filters}: {search: string; filters
         <Table gridlines>
           <TableHeader>
             <TableRow>
-              <TableHead>Case reference</TableHead>
+              <TableHead className="w-px px-2">Case reference</TableHead>
               <TableHead>Outfit</TableHead>
               <TableHead>Source</TableHead>
               <TableHead>Garment status</TableHead>
               <TableHead>Payment status</TableHead>
               <TableHead>Date reported</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="w-px text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {result.cases.map((entry) => <TableRow key={entry.id}>
-              <TableCell className="font-medium">{entry.referenceID}</TableCell>
+              <TableCell className="px-2 font-medium whitespace-nowrap">{entry.referenceID}</TableCell>
               <TableCell>
                 <p className="font-medium text-primary">{entry.outfitName}</p>
                 <p className="text-sm text-muted-foreground">{entry.color} / {entry.size}</p>
@@ -53,10 +58,18 @@ export function DamageInventoryTable({search, filters}: {search: string; filters
               <TableCell><DamagePaymentBadge entry={entry} /></TableCell>
               <TableCell>{formatReadableDateTime(entry.createdAt)}</TableCell>
               <TableCell className="text-right">
-                <Button type="button" size="icon" variant="ghost" aria-label={`View case ${entry.referenceID}`}
-                  onClick={() => setSelectedId(entry.id)}>
-                  <MoreHorizontal className="size-4" />
-                </Button>
+                <CardDropdownMenu label={`Actions for case ${entry.referenceID}`}
+                  triggerId={`${tableId}-${entry.id}`} modal={false}
+                  onCloseAutoFocus={(event) => {
+                    if (caseTriggerId.current) event.preventDefault();
+                  }}>
+                  <DropdownMenuItem onSelect={() => {
+                    caseTriggerId.current = `${tableId}-${entry.id}`;
+                    setSelectedId(entry.id);
+                  }}>
+                    <Eye aria-hidden /> View case
+                  </DropdownMenuItem>
+                </CardDropdownMenu>
               </TableCell>
             </TableRow>)}
           </TableBody>
@@ -71,7 +84,13 @@ export function DamageInventoryTable({search, filters}: {search: string; filters
       </>}
 
     <Dialog open={Boolean(selected)} onOpenChange={(open) => {if (!open) setSelectedId(null);}}>
-      {selected && <DialogContent className="@container/damage-case max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+      {selected && <DialogContent placement="fullscreen" className={`@container/damage-case ${dialogFullscreenContent}`}
+        onCloseAutoFocus={(event) => {
+          if (!caseTriggerId.current) return;
+          event.preventDefault();
+          document.getElementById(caseTriggerId.current)?.focus();
+          caseTriggerId.current = null;
+        }}>
         <DialogHeader>
           <DialogTitle>Damage case</DialogTitle>
           <DialogDescription>{damageSourceLabels[selected.source]}</DialogDescription>

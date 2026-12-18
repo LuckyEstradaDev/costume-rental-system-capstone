@@ -1,19 +1,20 @@
 "use client";
 import {FileUpload} from "@/components/FileUpload";
 
-import {useState, type FormEvent} from "react";
+import {useId, useState, type FormEvent} from "react";
 import Image from "next/image";
 import {ArrowDownUp} from "lucide-react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
-import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {dialogFullscreenContent} from "@/components/ui/dialog-styles";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {api} from "@/lib/axios";
-import {AdminSelectionCards, type AdminSelectionOption} from "@/features/admin-dashboard/components/AdminSelectionCards";
+import {OutfitSizeButton} from "@/features/user-dashboard/browse-tab/components/OutfitSizeButton";
 import type {IOutfit} from "@/features/admin-dashboard/inventory-tab/types/IOutfit";
-import {getOutfitBranchLabel} from "@/features/admin-dashboard/inventory-tab/constants/constants";
+import {getColorValue, getOutfitBranchLabel} from "@/features/admin-dashboard/inventory-tab/constants/constants";
 import {emptyOutfitFilters, matchesOutfitFilters, outfitFilterGroups} from "@/features/admin-dashboard/inventory-tab/components/InventoryFilters";
 import {OutfitFilterBar} from "@/features/reusable/OutfitFilterBar";
 import {DamageCaseDetails} from "./DamageCases";
@@ -30,26 +31,6 @@ function availableStock(outfit: IOutfit) {
   return outfit.variants.flatMap(({sizes}) => sizes).reduce((total, size) => total + size.stock, 0);
 }
 
-function ReportSelection({label, value, options, onChange, placeholder}: {
-  label: string;
-  value: string;
-  options: AdminSelectionOption[];
-  onChange: (value: string) => void;
-  placeholder: string;
-}) {
-  if (!options.length) return <p className="text-sm text-muted-foreground">{placeholder}</p>;
-  if (options.length <= 4) {
-    return <AdminSelectionCards required label={label} value={value} options={options} onChange={onChange} />;
-  }
-  return <label className="grid gap-1">{label}
-    <select required className="h-10 w-full rounded-md border border-input bg-background px-3"
-      value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="">{placeholder}</option>
-      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  </label>;
-}
-
 export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open, onOpenChange}: {
   outfit?: IOutfit;
   outfits?: IOutfit[];
@@ -57,6 +38,7 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
   onOpenChange: (open: boolean) => void;
 }) {
   const client = useQueryClient();
+  const colorGroupName = useId();
   const [outfitId, setOutfitId] = useState("");
   const [outfitSearch, setOutfitSearch] = useState("");
   const [outfitSort, setOutfitSort] = useState<(typeof outfitSortOptions)[number]["value"]>("name-asc");
@@ -80,14 +62,13 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
   const [requestId, setRequestId] = useState("");
   const [variantId, setVariantId] = useState("");
   const [size, setSize] = useState("");
-  const [copySource, setCopySource] = useState("available");
-  const [reservation, setReservation] = useState("");
   const [area, setArea] = useState("");
   const [description, setDescription] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const variant = outfit?.variants.find((entry) => entry._id === variantId);
   const colors = outfit?.variants.flatMap(({_id, color}) => _id ? [{value: _id, label: color}] : []) ?? [];
-  const sizes = variant?.sizes.map(({size, stock}) => ({value: size, label: `${size} (${stock} available)`})) ?? [];
+  const sizes = variant?.sizes ?? [];
+  const hasSelectedSize = sizes.some((entry) => entry.size === size && entry.stock > 0);
   const cases = useQuery({
     queryKey: ["damage", "inventory", initialOutfit?._id],
     queryFn: async () => (await api.get<{cases: DamageCase[]}>(`/api/damage/outfits/${initialOutfit?._id}/cases`)).data.cases,
@@ -98,7 +79,7 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
       if (!outfit?._id) throw new Error("Choose an outfit.");
       const photos = await uploadDamagePhotos(files);
       await api.post("/api/damage/inventory", {
-        requestId, outfitId: outfit._id, variantId, size, copySource, reservation, area, description, photos,
+        requestId, outfitId: outfit._id, variantId, size, copySource: "available", area, description, photos,
       });
     },
     onSuccess: () => {
@@ -106,8 +87,6 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
       setReporting(false);
       setVariantId("");
       setSize("");
-      setCopySource("available");
-      setReservation("");
       setArea("");
       setDescription("");
       setFiles([]);
@@ -116,14 +95,12 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (files.length && !save.isPending && variant && sizes.some((entry) => entry.value === size)) save.mutate();
+    if (files.length && !save.isPending && hasSelectedSize) save.mutate();
   };
   const selectOutfit = (id: string) => {
     setOutfitId(id);
     setVariantId("");
     setSize("");
-    setCopySource("available");
-    setReservation("");
     setArea("");
     setDescription("");
     setFiles([]);
@@ -132,19 +109,14 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
   };
 
   return <Dialog open={open} onOpenChange={(value) => {if (!save.isPending) onOpenChange(value);}}>
-    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+    <DialogContent placement="fullscreen" className={dialogFullscreenContent} showCloseButton={!save.isPending}>
       <DialogHeader>
         <DialogTitle>{initialOutfit ? `Damage reports for ${initialOutfit.name}` : "Report outfit damage"}</DialogTitle>
         <DialogDescription>Inventory inspection reports carry no customer penalty.</DialogDescription>
       </DialogHeader>
-      {reportOnly && (outfit ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
-        <div>
-          <p className="font-semibold">{outfit.name}</p>
-          {outfit.referenceID && <p className="text-sm text-muted-foreground">{outfit.referenceID}</p>}
-        </div>
-        <Button type="button" variant="outline" disabled={save.isPending} onClick={() => selectOutfit("")}>
-          Change outfit
-        </Button>
+      {reportOnly && (outfit ? <div>
+        <p className="font-semibold">{outfit.name}</p>
+        {outfit.referenceID && <p className="text-sm text-muted-foreground">{outfit.referenceID}</p>}
       </div> : <div className="space-y-3">
         <OutfitFilterBar search={outfitSearch} onSearchChange={setOutfitSearch}
           groups={outfitFilterGroups(outfits, outfitFilters, (update) => setOutfitFilters((current) => ({...current, ...update})))}
@@ -172,7 +144,7 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
             const sizeNames = [...new Set(sizes.map(({size}) => size))];
             const stock = sizes.reduce((total, size) => total + size.stock, 0);
             return <li key={_id} className="min-w-0">
-            <Button type="button" variant="outline" onClick={() => selectOutfit(_id)}
+            <Button type="button" variant="outline" shape="standard" onClick={() => selectOutfit(_id)}
               className="h-full w-full flex-col items-stretch justify-start gap-0 overflow-hidden whitespace-normal p-0 text-left">
               <span className="relative block aspect-[4/3] bg-muted">
                 <Image src={typeof imageURL === "string" && imageURL ? imageURL : "/assets/images/landing-page/suit.jpg"}
@@ -191,17 +163,37 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
           })}
         </ul>}
       </div>)}
-      {outfit && (reporting || reportOnly) && <form onSubmit={submit} className="space-y-3">
+      {outfit && (reporting || reportOnly) && <form onSubmit={submit} className="flex flex-1 flex-col gap-3">
         <fieldset disabled={save.isPending} className="space-y-3">
-          <ReportSelection label="Color" value={variantId} options={colors} placeholder="Choose a color"
-            onChange={(value) => {setVariantId(value); setSize("");}} />
-          <ReportSelection label="Size" value={size} options={sizes} placeholder={variant ? "No sizes for this color." : "Choose a color to see its sizes."}
-            onChange={setSize} />
-          <AdminSelectionCards label="Copy inspected" value={copySource} onChange={setCopySource}
-            options={[{value: "available", label: "Available copy"}, {value: "reserved", label: "Reserved copy"}]} />
-          {copySource === "reserved" && <label className="grid gap-1">Reservation or order reference
-            <Input required value={reservation} onChange={(event) => setReservation(event.target.value)} />
-          </label>}
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">Color</legend>
+            {colors.length ? <div className="flex flex-wrap gap-2">
+              {colors.map(({value, label}) => (
+                <label key={value} className="relative" title={label}>
+                  <input type="radio" name={colorGroupName} value={value} aria-label={label} required
+                    checked={variantId === value} className="peer sr-only" onChange={() => {
+                      setVariantId(value);
+                      setSize("");
+                    }} />
+                  <span className="grid size-11 cursor-pointer place-items-center rounded-full border border-border bg-background transition-colors hover:bg-muted peer-checked:border-primary peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-50">
+                    <span aria-hidden className="size-7 rounded-full border border-foreground/20"
+                      style={{backgroundColor: getColorValue(label)}} />
+                  </span>
+                </label>
+              ))}
+            </div> : <p className="text-sm text-muted-foreground">No color variants available.</p>}
+          </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">Size</legend>
+            {sizes.length ? <div className="flex flex-wrap gap-2">
+              {sizes.map((entry) => (
+                <OutfitSizeButton key={entry.size} size={entry.size} selected={size === entry.size}
+                  available={entry.stock > 0} onSelect={() => setSize(entry.size)} />
+              ))}
+            </div> : <p className="text-sm text-muted-foreground">
+              {variant ? "No available sizes for this color." : "Choose a color to see its sizes."}
+            </p>}
+          </fieldset>
           <label className="grid gap-1">Affected area
             <Input required maxLength={160} value={area} onChange={(event) => setArea(event.target.value)} />
           </label>
@@ -215,11 +207,11 @@ export function InventoryDamageDialog({outfit: initialOutfit, outfits = [], open
           </div>
         </fieldset>
         {save.isError && <p role="alert" className="text-destructive">{damageError(save.error)}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
+        <DialogFooter>
           <Button type="button" variant="outline" disabled={save.isPending}
-            onClick={() => reportOnly ? onOpenChange(false) : setReporting(false)}>Cancel</Button>
-          <Button type="submit" disabled={save.isPending || !variant || !size || !files.length}>{save.isPending ? "Filing report…" : "File damage report"}</Button>
-        </div>
+            onClick={() => reportOnly ? onOpenChange(false) : setReporting(false)}>{reportOnly ? "Cancel" : "Back"}</Button>
+          <Button type="submit" disabled={save.isPending || !hasSelectedSize || !files.length}>{save.isPending ? "Filing report…" : "File damage report"}</Button>
+        </DialogFooter>
       </form>}
       {!reportOnly && !reporting && <div>
         <Button type="button" onClick={() => {

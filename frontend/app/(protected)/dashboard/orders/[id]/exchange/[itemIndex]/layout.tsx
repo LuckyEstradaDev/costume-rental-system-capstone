@@ -1,9 +1,9 @@
 "use client";
 
+import {BackLink} from "@/components/ui/back-navigation";
 import {useParams} from "next/navigation";
-import {ChevronLeft} from "lucide-react";
+
 import {availableExchangeCopies, canExchangeUnit, ExchangeContext, exchangePath, useExchangeDraft} from "@/features/user-dashboard/orders/exchangePicker";
-import Link from "next/link";
 
 export default function ExchangeItemLayout({children}: {children: React.ReactNode}) {
   const {itemIndex} = useParams<{itemIndex: string}>();
@@ -14,10 +14,7 @@ export default function ExchangeItemLayout({children}: {children: React.ReactNod
   const index = Number(itemIndex);
   const item = order.items[index];
   const backLink = (
-    <Link href={exchangePath(orderId)}
-      className="inline-flex min-h-9 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="size-4" aria-hidden /> Back to exchange selection
-    </Link>
+    <BackLink href={exchangePath(orderId)}>Back to exchange selection</BackLink>
   );
   if (!/^\d+$/.test(itemIndex) || !item || !canExchangeUnit(order, index) || activeCopy?.itemIndex !== index ||
       !availableExchangeCopies(order, index).includes(activeCopy.copy) ||

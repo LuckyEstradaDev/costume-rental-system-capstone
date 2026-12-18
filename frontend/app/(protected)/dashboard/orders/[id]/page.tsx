@@ -1,10 +1,11 @@
 "use client";
 
+import {BackLink} from "@/components/ui/back-navigation";
 import Link from "next/link";
 import {useParams, useRouter} from "next/navigation";
 import {motion} from "framer-motion";
 import {isAxiosError} from "axios";
-import {ArrowLeft, ChevronLeft, CreditCard, Info, SearchX, XCircle} from "lucide-react";
+import {Info, SearchX} from "lucide-react";
 import {fadeInUp} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -142,12 +143,7 @@ export default function OrderDetailsPage() {
   const {data: packages = []} = usePackages();
 
   const backToOrdersAction = (
-    <Button asChild variant="outline">
-      <Link href="/dashboard/orders">
-        <ArrowLeft className="size-4" aria-hidden />
-        Back to orders
-      </Link>
-    </Button>
+    <BackLink href="/dashboard/orders">Back to orders</BackLink>
   );
 
   if (!isValidOrderReference) {
@@ -310,7 +306,6 @@ export default function OrderDetailsPage() {
                   variant="destructive"
                   className="h-11 flex-1 gap-2 px-3 text-[0.95rem] sm:flex-none sm:px-5"
                 >
-                  <XCircle className="size-[1.125rem]" />
                   Cancel order
                 </Button>
               </AlertDialogComponent>
@@ -322,7 +317,6 @@ export default function OrderDetailsPage() {
                 className="h-11 flex-1 gap-2 px-3 text-[0.95rem] sm:flex-none sm:px-5"
                 onClick={() => router.push(`/dashboard/payment/status?order_id=${encodeURIComponent(order.referenceID ?? orderId)}`)}
               >
-                <CreditCard className="size-4" />
                 Pay now
               </Button>
             )}
@@ -335,12 +329,7 @@ export default function OrderDetailsPage() {
 
 function BackToOrdersButton() {
   return (
-    <Link
-      href="/dashboard/orders"
-      className="inline-flex cursor-pointer items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-    >
-      <ChevronLeft className="size-4" /> Back to orders
-    </Link>
+    <BackLink href="/dashboard/orders">Back to orders</BackLink>
   );
 }
 

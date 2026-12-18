@@ -1,7 +1,9 @@
 import {api} from "@/lib/axios";
+import {refreshOverdueRentals} from "@/features/user-dashboard/rent/services/rentService";
 import type {AdminOrderItem, AdminOrderStatus} from "../types/IAdminOrder";
 
 export const fetchAdminOrdersService = async (): Promise<AdminOrderItem[]> => {
+  await refreshOverdueRentals();
   const {data} = await api.get<{
     data: {
       orders: AdminOrderItem[];

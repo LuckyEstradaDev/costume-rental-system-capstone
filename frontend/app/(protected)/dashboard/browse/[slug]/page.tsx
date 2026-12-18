@@ -1,15 +1,15 @@
 "use client";
 
+import {BackLink} from "@/components/ui/back-navigation";
 import {Palette as EmptyIcon} from "lucide-react";
 import {EmptyState} from "@/components/ui/empty-state";
 import Image from "next/image";
-import Link from "next/link";
 import {useState} from "react";
 import {useExchangePicker, matchesExchange, exchangePath, exchangeDifferenceCents} from "@/features/user-dashboard/orders/exchangePicker";
 import {useRouter, useParams} from "next/navigation";
 import {motion} from "framer-motion";
 import {Portal} from "radix-ui";
-import {ChevronLeft, MapPin, MessageSquare, Palette, Ruler, ScanFace, Star} from "lucide-react";
+import {MapPin, MessageSquare, Palette, Ruler, Star} from "lucide-react";
 
 import {Reveal, staggerContainer, staggerItem} from "@/components/motion";
 
@@ -18,6 +18,7 @@ import {Button} from "@/components/ui/button";
 import {Label} from "@/components/ui/label";
 import {QuantityStepper} from "@/components/ui/quantity-stepper";
 import {OutfitSizeChartSidebar} from "@/features/user-dashboard/browse-tab/components/OutfitSizeChartSidebar";
+import {OutfitSizeButton} from "@/features/user-dashboard/browse-tab/components/OutfitSizeButton";
 import {OutfitCard} from "@/features/user-dashboard/browse-tab/components/OutfitCard";
 import {ProductPricePanel} from "@/features/user-dashboard/browse-tab/components/ProductPricePanel";
 import {useNotification} from "@/components/ui/alert";
@@ -27,7 +28,7 @@ import {
   getOutfitBranchLabel,
   normalizeOutfitBranch,
 } from "@/features/admin-dashboard/inventory-tab/constants/constants";
-import {compareSizes, formatSizeLabel} from "@/lib/size";
+import {compareSizes} from "@/lib/size";
 import {
   fetchOutfitById,
   fetchOutfitsService,
@@ -567,34 +568,15 @@ export default function BrowseOutfitPage() {
         <p className="pt-2 text-base text-muted-foreground">Not available.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {activeVariantSizes.map((sizeOption) => {
-            const size = sizeOption.size || "No size";
-            const sizeLabel = formatSizeLabel(size);
-            const isSelected = activeSize === sizeOption.size;
-            const isAvailable = sizeOption.stock > 0;
-            return (
-              <button
-                key={`${activeVariant?._id ?? activeVariant?.color ?? "variant"}-${size}-${sizeOption.stock}`}
-                onClick={() => isAvailable && handleSizeSelect(sizeOption.size)}
-                disabled={!isAvailable}
-                aria-label={`Size ${sizeLabel}${isAvailable ? "" : ", sold out"}`}
-                aria-pressed={isSelected && isAvailable}
-                className={`size-12 rounded-xl border text-sm font-semibold transition-all duration-200 ${
-                  isAvailable ? "cursor-pointer border-primary hover:bg-primary-hover hover:text-primary-foreground" : "cursor-not-allowed border-border"
-                } ${
-                  isSelected && isAvailable
-                    ? "bg-primary text-primary-foreground"
-                    : ""
-                } ${
-                  !isSelected && isAvailable
-                      ? "bg-background text-primary"
-                    : ""
-                } ${!isAvailable ? "bg-muted/50 text-muted-foreground" : ""}`}
-              >
-                {sizeLabel}
-              </button>
-            );
-          })}
+          {activeVariantSizes.map((sizeOption) => (
+            <OutfitSizeButton
+              key={`${activeVariant?._id ?? activeVariant?.color ?? "variant"}-${sizeOption.size}-${sizeOption.stock}`}
+              size={sizeOption.size}
+              selected={activeSize === sizeOption.size}
+              available={sizeOption.stock > 0}
+              onSelect={() => handleSizeSelect(sizeOption.size)}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -656,12 +638,7 @@ export default function BrowseOutfitPage() {
 
   return (
     <div className="space-y-8 pb-28 md:space-y-12">
-      <Link
-        href={exchange ? exchangePath(exchange.orderId, exchange.itemIndex) : "/dashboard/browse"}
-        className="inline-flex cursor-pointer items-center gap-1 text-base text-muted-foreground hover:text-primary"
-      >
-        <ChevronLeft className="size-4 text-primary" /> Back to browse
-      </Link>
+      <BackLink href={exchange ? exchangePath(exchange.orderId, exchange.itemIndex) : "/dashboard/browse"}>Back to browse</BackLink>
 
       {/* Section 1: image + product information */}
       <Reveal className="flex flex-col gap-8 xl:flex-row xl:items-start xl:gap-12">
@@ -711,7 +688,6 @@ export default function BrowseOutfitPage() {
                 className="min-w-0 flex-1 cursor-pointer whitespace-nowrap sm:flex-none sm:px-6"
                 onClick={() => setARDisplay(true)}
               >
-                <ScanFace aria-hidden className="size-5 text-primary" />
                 Try in AR
               </Button>
             )}

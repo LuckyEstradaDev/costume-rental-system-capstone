@@ -1,7 +1,6 @@
 "use client";
 
-import {Dialog, DialogContent, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
-import {Ruler} from "lucide-react";
+import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
 import type {Variant} from "@/features/admin-dashboard/inventory-tab/types/IOutfit";
 import {MEASUREMENT_LABELS} from "@/lib/measurements";
 import {compareSizes, formatSizeLabel} from "@/lib/size";
@@ -42,12 +41,11 @@ export function OutfitSizeChartSidebar({variants, activeSize}: OutfitSizeChartSi
     <Dialog>
       <DialogTrigger asChild>
         <button type="button" className="inline-flex cursor-pointer items-center gap-2 text-base text-primary underline underline-offset-4 hover:text-primary-hover">
-          <Ruler aria-hidden className="size-4 text-muted-foreground" />
           Size chart
         </button>
       </DialogTrigger>
-      <DialogContent placement="right" className="space-y-5 p-5 sm:p-6" aria-describedby={undefined}>
-        <DialogTitle className="pr-10 text-xl font-semibold text-primary">Size chart</DialogTitle>
+      <DialogContent className="sm:max-w-3xl" aria-describedby={undefined}>
+        <DialogHeader><DialogTitle>Size chart</DialogTitle></DialogHeader>
         <div className="overflow-x-auto" role="region" aria-label="Garment measurements in inches" tabIndex={0}>
           <table className="w-full border-collapse border border-border text-left">
             <thead>

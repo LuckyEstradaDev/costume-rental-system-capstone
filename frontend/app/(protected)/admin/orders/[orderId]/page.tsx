@@ -1,10 +1,10 @@
 "use client";
 
+import {BackButton} from "@/components/ui/back-navigation";
 import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import {useState} from "react";
 import {useParams, useRouter} from "next/navigation";
 import {
-  ArrowLeft,
   Banknote,
   CalendarClock,
   CalendarDays,
@@ -19,7 +19,6 @@ import {
   SearchX,
   CheckCircle2,
   Package,
-  Pencil,
   Plus,
   XCircle,
 } from "lucide-react";
@@ -441,14 +440,7 @@ export default function AdminOrderDetailsPage() {
   };
 
   const backToOrdersAction = (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={() => router.push("/admin/orders")}
-    >
-      <ArrowLeft className="size-4" />
-      Back to orders
-    </Button>
+    <BackButton onClick={() => router.push("/admin/orders")}>Back to orders</BackButton>
   );
 
   if (!isValidOrderReference) {
@@ -589,6 +581,7 @@ export default function AdminOrderDetailsPage() {
   const canManageDeposits = isRent && inspection.data && !inspection.data.returnPending &&
     !inspection.data.depositSettlement && (order.status === "ready" ||
       (hasSecurityDeposit && (order.status === "active" || order.status === "overdue")));
+  const canEditRecordedDeposits = canManageDeposits && !isPaymentPaid;
   const actions: OrderAction[] = [
     ...(damage.data?.penalty?.paidAt && !damage.data.penalty.handedOverAt &&
       damage.data.cases.some((entry) => entry.condition === "purchased") ? [{
@@ -653,15 +646,7 @@ export default function AdminOrderDetailsPage() {
       />
 
       <div className="space-y-5">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => router.push("/admin/orders")}
-        >
-          <ArrowLeft />
-          Back to orders
-        </Button>
+        <BackButton onClick={() => router.push("/admin/orders")}>Back to orders</BackButton>
         <div>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <h1 className="break-all text-2xl font-semibold text-primary sm:text-3xl">
@@ -839,9 +824,9 @@ export default function AdminOrderDetailsPage() {
 
         {isRent && (
           <OrderDetailPanel title="Security deposit" customContent className="col-span-full"
-            action={canManageDeposits && order.securityDeposit && canEditDeposit(order.securityDeposit) && (
+            action={canEditRecordedDeposits && order.securityDeposit && canEditDeposit(order.securityDeposit) && (
                 <Button variant="outline" onClick={() => setDepositTarget("primary")}>
-                  <Pencil aria-hidden /> Edit deposit
+                   Edit deposit
                 </Button>
             )}>
             <div>
@@ -851,9 +836,9 @@ export default function AdminOrderDetailsPage() {
                     {deposits.map(({id, deposit}) => (
                       <div key={id} className="space-y-2 border-b border-border/50 pb-3 last:border-0">
                         <DepositSummary deposit={deposit} />
-                        {id !== "primary" && canManageDeposits && canEditDeposit(deposit) && (
+                        {id !== "primary" && canEditRecordedDeposits && canEditDeposit(deposit) && (
                           <Button variant="outline" size="sm" onClick={() => setDepositTarget(id)}>
-                            <Pencil aria-hidden /> Edit deposit
+                             Edit deposit
                           </Button>
                         )}
                       </div>
@@ -896,7 +881,7 @@ export default function AdminOrderDetailsPage() {
         isUpdating={isUpdating}
       />
 
-      {isRent && depositTarget && (
+      {canManageDeposits && depositTarget && (!hasSecurityDeposit || canEditRecordedDeposits) && (
         <SecurityDepositModal
           key={depositTarget}
           deposit={deposits.find(({id}) => id === depositTarget)?.deposit}

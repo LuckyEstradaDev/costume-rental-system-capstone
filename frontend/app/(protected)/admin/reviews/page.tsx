@@ -321,7 +321,7 @@ export default function AdminReviewsPage() {
                 <TableHead className="w-[17%]">
                   Reviewer
                 </TableHead>
-                <TableHead className="w-[10%] text-center">
+                <TableHead className="w-20 text-center">
                   Rating
                 </TableHead>
                 <TableHead>
@@ -428,7 +428,6 @@ export default function AdminReviewsPage() {
           replyTrigger.current = null;
         }}>
           <AdminDialogHeader
-            icon={Reply}
             title={replyReview?.reply ? "Edit reply" : "Reply to review"}
             description="Write a public response to the customer’s review."
           />

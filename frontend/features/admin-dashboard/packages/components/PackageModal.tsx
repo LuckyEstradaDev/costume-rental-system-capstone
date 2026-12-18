@@ -1,4 +1,5 @@
 "use client";
+
 import {FileUpload} from "@/components/FileUpload";
 import {UploadError} from "@/services/fileUpload";
 
@@ -13,7 +14,6 @@ import {
   Building2,
   CalendarDays,
   PackageCheck,
-  PackagePlus,
   ShoppingBag,
   Tent,
   Trash2,
@@ -52,6 +52,7 @@ type PackageModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   packageItem?: IPackage | null;
+  onBack?: () => void;
 };
 
 type ImageDraft = {
@@ -111,7 +112,9 @@ export function PackageModal({
   open,
   onOpenChange,
   packageItem,
+  onBack,
 }: PackageModalProps) {
+  const backAfterDiscard = useRef(false);
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [branch, setBranch] = useState<OutfitBranch | "">("");
@@ -457,27 +460,30 @@ export function PackageModal({
     onOpenChange(false);
   };
 
-  const handleCancel = () => {
+  const requestClose = (back: boolean) => {
     if (isSubmitting || submittingRef.current) return;
     if (isDirty) {
+      backAfterDiscard.current = back;
       setIsDiscardPromptOpen(true);
       return;
     }
     closeNow();
+    if (back) onBack?.();
   };
+  const handleCancel = () => requestClose(false);
 
   const handleDiscardChanges = () => {
     setIsDiscardPromptOpen(false);
     closeNow();
+    if (backAfterDiscard.current) onBack?.();
   };
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => {
       if (!nextOpen && !isDiscardPromptOpen) handleCancel();
     }}>
-      <AdminDialogContent width="3xl">
+      <AdminDialogContent fullscreen showCloseButton={!isSubmitting}>
         <AdminDialogHeader
-          icon={PackagePlus}
           title={packageItem ? "Edit package" : "Add package"}
           description="Create a package by combining existing outfits and package images."
         />
@@ -827,16 +833,11 @@ export function PackageModal({
           </AdminDialogBody>
 
           <AdminDialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleCancel}
-              disabled={isSubmitting}
-            >
-              Cancel
+            <Button type="button" variant="outline" disabled={isSubmitting}
+              onClick={() => requestClose(Boolean(onBack))}>
+              {onBack ? "Back" : "Cancel"}
             </Button>
-            <Button type="submit" className="gap-2" loading={isSubmitting}>
-              {!isSubmitting && <PackagePlus className="size-4" />}
+            <Button type="submit" loading={isSubmitting}>
               {isSubmitting
                 ? "SavingΓÇª"
                 : packageItem

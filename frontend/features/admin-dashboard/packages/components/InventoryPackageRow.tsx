@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import {InventoryItemActions} from "../../inventory-tab/components/InventoryItemActions";
-import {Badge} from "@/components/ui/badge";
 import {TableCell, TableRow} from "@/components/ui/table";
 import {formatCurrency} from "@/lib/formatters";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
@@ -20,12 +19,6 @@ export function InventoryPackageRow({
   const client = useQueryClient();
   const {notify} = useNotification();
   const imageUrl = data.imageURL?.[0] || "/assets/images/landing-page/suit.jpg";
-  const modeLabel =
-    data.mode === "rental"
-      ? "Rental"
-      : data.mode === "purchase"
-        ? "Purchase"
-        : "Rental + purchase";
 
   const deleteMutation = useMutation({
     mutationFn: deletePackageService,

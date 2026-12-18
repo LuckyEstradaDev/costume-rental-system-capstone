@@ -1,5 +1,6 @@
 "use client";
 
+import {BackLink} from "@/components/ui/back-navigation";
 import {useState} from "react";
 import {useParams} from "next/navigation";
 import {useQuery} from "@tanstack/react-query";
@@ -8,8 +9,6 @@ import {fetchOrderByIdService} from "@/features/user-dashboard/orders/services/o
 import {canExchangeUnit, ExchangeDraftContext, type ExchangeDraftPick} from "@/features/user-dashboard/orders/exchangePicker";
 import {BrowseGridSkeleton} from "@/features/user-dashboard/browse-tab/components/Skeleton";
 import {NotFoundView} from "@/features/reusable/NotFoundView";
-import {Button} from "@/components/ui/button";
-import Link from "next/link";
 
 export default function ExchangeLayout({children}: {children: React.ReactNode}) {
   const {id} = useParams<{id: string}>();
@@ -37,7 +36,7 @@ export default function ExchangeLayout({children}: {children: React.ReactNode}) 
         code=""
         title="Exchange unavailable"
         description="This purchase has no items available for exchange."
-        actions={<Button asChild variant="outline"><Link href="/dashboard/orders">Back to orders</Link></Button>}
+        actions={<BackLink href="/dashboard/orders">Back to orders</BackLink>}
       />
     );
   }

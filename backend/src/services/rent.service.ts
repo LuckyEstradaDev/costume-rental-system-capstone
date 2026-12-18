@@ -4,6 +4,7 @@ import type {IPayment} from "../interfaces/IPayment.js";
 import type {IRent} from "../interfaces/IRent.js";
 import type {IUserAddressInterface} from "../interfaces/IUser.js";
 import {RentRepository} from "../repositories/RentRepository.js";
+import {PaymentRepository} from "../repositories/PaymentRepository.js";
 import {NotificationRepository} from "../repositories/NotificationRepository.js";
 import {notificationBuilder} from "../utils/notificationBuilder.js";
 import {HTTPError} from "../utils/HttpError.js";
@@ -13,6 +14,7 @@ import {normalizeNotes} from "../utils/notes.js";
 import {validateCheckoutPackages, validateRentalOutfits} from "./checkoutAvailability.service.js";
 
 let rentRepo = new RentRepository();
+const paymentRepo = new PaymentRepository();
 const notifRepo = new NotificationRepository();
 
 // Customers pick an event date; the outfit is due back this many days after it.
@@ -125,6 +127,12 @@ export async function saveRentalDeposit(
   const primary = !rent.securityDeposit || existing?.id === "primary";
   const additional = rent.additionalSecurityDeposits ?? [];
   if (!primary && existing) deposit.depositId = existing.id;
+  if (existing) {
+    const payment = await paymentRepo.findByOrderId(String(rent._id), rent.paymentID?.toString());
+    if (payment?.status === "paid" || payment?.paidAt) {
+      throw new HTTPError("A recorded deposit cannot be edited once the rental is paid in full.", 409);
+    }
+  }
   const updated = await rentRepo.findByIdAndUpdate(String(rent._id), {
     depositRevision: new Types.ObjectId().toHexString(),
     ...(primary ? {securityDeposit: deposit} : {

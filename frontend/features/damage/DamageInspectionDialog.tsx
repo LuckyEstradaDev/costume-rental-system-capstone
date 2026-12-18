@@ -6,7 +6,8 @@ import {ChevronDown, CircleCheck, Clock, TriangleAlert} from "lucide-react";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
-import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
+import {Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
+import {dialogFullscreenContent} from "@/components/ui/dialog-styles";
 import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {AdminSelectionCards, type AdminSelectionOption} from "@/features/admin-dashboard/components/AdminSelectionCards";
@@ -40,7 +41,7 @@ const emptyRow: Row = {
 
 const cents = (value: string) => Math.round(Number(value || 0) * 100);
 
-export function DamageInspectionDialog({orderId, items, mode, context, exchange, trigger, completeHandover}: {
+export function DamageInspectionDialog({orderId, items, mode, context, exchange, trigger, completeHandover, backLabel}: {
   orderId: string;
   items: Item[];
   mode: "handover" | "return" | "exchange" | "replacement";
@@ -48,6 +49,7 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
   exchange?: Exchange;
   trigger?: ReactElement;
   completeHandover?: () => Promise<unknown>;
+  backLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [expandedItem, setExpandedItem] = useState<string | null>();
@@ -219,6 +221,7 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
     if ("outcome" in patch || "fee" in patch) setConfirmedDeposits({});
   };
   const accordion = units.length > 1;
+  const fullscreen = mode === "return" || (mode === "exchange" && !exchange?.noReturn) || accordion;
   const activeItem = expandedItem === undefined ? units[0]?.key : expandedItem;
 
   return <Dialog open={open} onOpenChange={(value) => {
@@ -237,7 +240,8 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
     setOpen(value);
   }}>
     <DialogTrigger asChild>{trigger ?? <Button type="button" variant="outline">{title}</Button>}</DialogTrigger>
-    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+    <DialogContent placement={fullscreen ? "fullscreen" : "center"} showCloseButton={!save.isPending}
+      className={fullscreen ? `${dialogFullscreenContent} overflow-hidden` : "sm:max-w-xl"}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
@@ -259,7 +263,8 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
           <OrderGarmentCardContent item={replacement} />
         </div>
       )}
-      <form onSubmit={submit} className="space-y-4">
+      <form id={`${cashId}-form`} onSubmit={submit}
+        className={fullscreen ? "min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain" : "space-y-4"}>
         {choosingCopies && (
           <GarmentSelectionCards cards={availableUnits} selected={chosenCopies}
             onToggle={(key) => setChosenCopies((copies) => copies.includes(key)
@@ -442,20 +447,21 @@ export function DamageInspectionDialog({orderId, items, mode, context, exchange,
           )}
         </div>}
         {save.isError && <p role="alert" className="text-destructive">{damageError(save.error)}</p>}
-        <div className="flex justify-end gap-2">
-          {chooseCopies && copiesConfirmed && !reviewingInspection && (
-            <Button type="button" variant="outline" disabled={save.isPending}
-              onClick={() => setCopiesConfirmed(false)}>Back</Button>
-          )}
-          {reviewingInspection && <Button type="button" variant="outline" disabled={save.isPending}
-            onClick={() => setReviewingInspection(false)}>Back</Button>}
-          <Button type="submit" disabled={(choosingCopies ? !canConfirmCopies : !canSubmit) ||
-            save.isPending || (reviewingInspection && !confirmationsComplete)}>
-            {choosingCopies ? "Inspect selected garments" : save.isPending ? "Saving…" : canReview && !reviewingInspection
-              ? (mode === "return" ? "Review return" : "Review exchange") : actionLabel}
-          </Button>
-        </div>
       </form>
+      <DialogFooter>
+        {backLabel && !reviewingInspection && (!chooseCopies || !copiesConfirmed) && (
+          <DialogClose asChild><Button type="button" variant="outline" disabled={save.isPending}>{backLabel}</Button></DialogClose>
+        )}
+        {chooseCopies && copiesConfirmed && !reviewingInspection && (
+          <Button type="button" variant="outline" disabled={save.isPending} onClick={() => setCopiesConfirmed(false)}>Back</Button>
+        )}
+        {reviewingInspection && <Button type="button" variant="outline" disabled={save.isPending} onClick={() => setReviewingInspection(false)}>Back</Button>}
+        <Button type="submit" form={`${cashId}-form`} disabled={(choosingCopies ? !canConfirmCopies : !canSubmit) ||
+          save.isPending || (reviewingInspection && !confirmationsComplete)}>
+          {choosingCopies ? "Inspect selected garments" : save.isPending ? "Saving…" : canReview && !reviewingInspection
+            ? (mode === "return" ? "Review return" : "Review exchange") : actionLabel}
+        </Button>
+      </DialogFooter>
     </DialogContent>
   </Dialog>;
 }

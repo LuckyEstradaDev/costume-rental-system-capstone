@@ -22,6 +22,8 @@ export function AlertDialogComponent({
   actionLabel = "Continue",
   content,
   confirmationLabel,
+  cancelLabel = "Cancel",
+  fullscreen = false,
   actionDisabled = false,
 }: {
   children: React.ReactNode;
@@ -32,6 +34,8 @@ export function AlertDialogComponent({
   actionLabel?: string;
   content?: React.ReactNode;
   confirmationLabel?: string;
+  cancelLabel?: string;
+  fullscreen?: boolean;
   actionDisabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -73,12 +77,15 @@ export function AlertDialogComponent({
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
-      <AlertDialogContent className={content ? "data-[size=default]:max-w-3xl" : undefined}>
+      <AlertDialogContent fullscreen={fullscreen} showCloseButton={!busy}
+        className={fullscreen ? "overflow-hidden" : content ? "sm:max-w-3xl" : undefined}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {content}
+        {fullscreen && content ? (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{content}</div>
+        ) : content}
         <AlertDialogFooter className={confirmationLabel ? "items-center border-t border-border pt-4" : undefined}>
           {confirmationLabel && (
             <div className="flex min-w-0 basis-full items-start gap-3 pb-2 sm:basis-0 sm:flex-1 sm:pb-0 sm:pr-3">
@@ -94,7 +101,7 @@ export function AlertDialogComponent({
               </label>
             </div>
           )}
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction onClick={handleAction} disabled={cannotConfirm}>
             {busy ? (
               <>

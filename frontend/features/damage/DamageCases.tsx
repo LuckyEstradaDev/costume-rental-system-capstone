@@ -30,18 +30,11 @@ export function OrderDamageCases({orderId, staff = false}: {orderId: string; sta
   if (query.isError) return <p role="alert" className="text-destructive">Unable to load damage cases.</p>;
   const {total, deposit, returned, due} = damageTotals(entries);
   const paid = total - deposit - due;
-  const compact = staff && entries.length > 1;
-  return <>
-    {entries.length === 0 && handover && (handover.original.length > 0 || handover.replacements.length > 0) &&
-      <section className="space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
-        <h2 className="text-xl font-semibold text-primary md:text-2xl">Handover photos</h2>
-        {handover.original.length > 0 && <DamagePhotoList photos={handover.original} label="Original outfit handover" />}
-        {handover.replacements.length > 0 && <DamagePhotoList photos={handover.replacements} label="Replacement outfit handover" />}
-      </section>}
-    {loaded && <section className="space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
-    <h2 className="text-xl font-semibold text-primary md:text-2xl">{penalty ? "Rental return penalties" : "Garment damage"}</h2>
+  const compact = staff ? entries.length > 1 : Boolean(penalty);
+  const content = <>
     <div className="divide-y divide-border [&>article]:py-4 [&>article:first-child]:pt-0 [&>article:last-child]:pb-0">
-      {entries.map((entry) => <DamageCaseDetails key={entry.id} entry={entry} staff={staff} comparePhotos grouped compact={compact} />)}
+      {entries.map((entry) => <DamageCaseDetails key={entry.id} entry={entry} staff={staff}
+        comparePhotos grouped compact={compact} showFeeReason={!penalty} />)}
     </div>
     {penalty && <RentalPenaltyDetails penalty={penalty} entries={entries} />}
     {!penalty && (total > 0 || returned > 0) && <dl id="damage-payment" className="scroll-mt-24 space-y-2 border-t border-border pt-4 text-sm tabular-nums">
@@ -59,7 +52,22 @@ export function OrderDamageCases({orderId, staff = false}: {orderId: string; sta
     </dl>}
     {!staff && (penalty?.dueCents ?? due) > 0 && <p className="text-sm">Pay the full balance at the counter by cash or PayMongo.</p>}
     {staff && <ManageDamageCases entries={entries} penalty={penalty} />}
-    </section>}
+  </>;
+  const sectionClass = "rounded-lg border border-border/50 bg-background p-5 md:p-6";
+  const titleClass = "text-xl font-semibold text-primary md:text-2xl";
+  return <>
+    {entries.length === 0 && handover && (handover.original.length > 0 || handover.replacements.length > 0) &&
+      <section className={`space-y-4 ${sectionClass}`}>
+        <h2 className={titleClass}>Handover photos</h2>
+        {handover.original.length > 0 && <DamagePhotoList photos={handover.original} label="Original outfit handover" />}
+        {handover.replacements.length > 0 && <DamagePhotoList photos={handover.replacements} label="Replacement outfit handover" />}
+      </section>}
+    {loaded && (
+      <section className={`space-y-4 ${sectionClass}`}>
+        <h2 className={titleClass}>{penalty ? "Rental return penalties" : "Garment damage"}</h2>
+        {content}
+      </section>
+    )}
   </>;
 }
 
@@ -121,8 +129,8 @@ function DamagePaymentLink({transactionId}: {transactionId: string}) {
   return <div><Link href={`${path}#damage-payment`} className="underline">View damage payment breakdown</Link></div>;
 }
 
-export function DamageCaseDetails({entry, staff, comparePhotos = false, grouped = false, compact = false}: {
-  entry: DamageCase; staff: boolean; comparePhotos?: boolean; grouped?: boolean; compact?: boolean;
+export function DamageCaseDetails({entry, staff, comparePhotos = false, grouped = false, compact = false, showFeeReason = true}: {
+  entry: DamageCase; staff: boolean; comparePhotos?: boolean; grouped?: boolean; compact?: boolean; showFeeReason?: boolean;
 }) {
   const bothPhotoSets = entry.beforePhotos.length > 0 && entry.afterPhotos.length > 0;
   const heading = (
@@ -139,14 +147,23 @@ export function DamageCaseDetails({entry, staff, comparePhotos = false, grouped 
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {(staff || entry.condition === "purchased") && <DamageConditionBadge condition={entry.condition} />}
+        {(staff || compact || entry.condition === "purchased") && <DamageConditionBadge condition={entry.condition} />}
         {grouped && entry.waived && <DamagePaymentBadge entry={entry} />}
         {!grouped && <DamagePaymentBadge entry={entry} />}
       </div>
     </div>
   );
   const content = <div className="space-y-3">
-    <p><strong>{entry.area}</strong> {entry.description}</p>
+    <dl className="space-y-3">
+      <div className="min-w-0 rounded-lg bg-muted px-3 py-2 text-sm">
+        <dt className="font-semibold text-primary">Affected area</dt>
+        <dd className="mt-1 whitespace-pre-wrap wrap-break-word">{entry.area}</dd>
+      </div>
+      <div className="min-w-0 rounded-lg bg-muted px-3 py-2 text-sm">
+        <dt className="font-semibold text-primary">Damage description</dt>
+        <dd className="mt-1 whitespace-pre-wrap wrap-break-word">{entry.description}</dd>
+      </div>
+    </dl>
     {(entry.beforePhotos.length > 0 || entry.afterPhotos.length > 0) && (
       <div className={comparePhotos && bothPhotoSets ? "grid gap-4 lg:grid-cols-2" : "space-y-3"}>
         {entry.beforePhotos.length > 0 && <section className="space-y-2">
@@ -168,8 +185,8 @@ export function DamageCaseDetails({entry, staff, comparePhotos = false, grouped 
       {(!grouped || entry.purchasePriceCents == null) &&
         <div><dt className="inline font-medium">{entry.purchasePriceCents != null ? "Purchase balance before deposit " : "Damage penalty "}</dt>
           <dd className="inline">{entry.waived ? "Waived" : money(entry.feeCents)}</dd></div>}
-      {entry.feeReason && <div className="my-2 min-w-0 rounded-lg bg-muted px-3 py-2 text-sm">
-        <dt className="font-semibold text-primary">Reason</dt>
+      {showFeeReason && entry.feeReason && <div className="my-2 min-w-0 rounded-lg bg-muted px-3 py-2 text-sm">
+        <dt className="font-semibold text-primary">Damage penalty reason</dt>
         <dd className="mt-1 whitespace-pre-wrap break-words text-foreground">{entry.feeReason}</dd>
       </div>}
       {!grouped && entry.transactionId && <DamagePaymentLink transactionId={entry.transactionId} />}

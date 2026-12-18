@@ -48,6 +48,7 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  shape = "pill",
   asChild = false,
   loading = false,
   disabled,
@@ -56,10 +57,12 @@ function Button({
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
+    shape?: "pill" | "standard";
     /** Disables the button and displays its processing state. */
     loading?: boolean;
   }) {
   const Comp = asChild ? Slot.Root : "button";
+  const usePillShape = shape === "pill" && !size?.startsWith("icon") && variant !== "field" && variant !== "filter";
 
   // The spinner is skipped for `asChild` so Slot still receives exactly one child.
   const content =
@@ -79,7 +82,11 @@ function Button({
       data-size={size}
       data-loading={loading || undefined}
       aria-busy={loading || undefined}
-      className={cn(buttonVariants({variant, size, className}))}
+      className={cn(
+        buttonVariants({variant, size}),
+        usePillShape && "[&:not([data-slot$=menu-trigger],[data-slot=popover-trigger],[aria-pressed],[aria-expanded]:not([data-slot$=dialog-trigger]))]:rounded-full",
+        className,
+      )}
       disabled={loading || disabled}
       {...props}
     >

@@ -17,7 +17,6 @@ import {IOutfit} from "../types/IOutfit";
 import {getColorValue} from "../constants/constants";
 import {InventoryItemActions} from "./InventoryItemActions";
 import {InventoryDamageDialog} from "@/features/damage/InventoryDamageDialog";
-import {OutfitBranchBadge} from "@/features/reusable/OutfitBranchBadge";
 
 export default function InventoryOutfitRow({data}: {data: IOutfit}) {
   const client = useQueryClient();
@@ -71,14 +70,6 @@ export default function InventoryOutfitRow({data}: {data: IOutfit}) {
       : isLowStock
         ? `Low stock: ${totalStock}`
         : totalStock;
-  // Solid fills so the badge stays legible over any photo: destructive when
-  // out, gold accent when low, secondary (navy) when healthy.
-  const stockBadgeClass =
-    totalStock === 0
-      ? "border-0 bg-destructive text-white"
-      : isLowStock
-        ? "border-0 bg-accent text-accent-foreground"
-        : "border-0 bg-secondary text-secondary-foreground";
   const hasArModel =
     typeof data.modelURL === "string" && Boolean(data.modelURL);
 

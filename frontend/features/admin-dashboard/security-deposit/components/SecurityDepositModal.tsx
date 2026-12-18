@@ -8,7 +8,7 @@ import {
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
-import {Lock, type LucideIcon} from "lucide-react";
+import type {LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import type {DepositInput, ISecurityDeposit} from "../types/ISecurityDeposit";
 import {useState} from "react";
@@ -46,7 +46,6 @@ export default function SecurityDepositModal({
     >
       <AdminDialogContent width="md">
         <AdminDialogHeader
-          icon={Lock}
           title="Security deposit"
           description="Record the security deposit for this rental."
         />

@@ -197,7 +197,7 @@ export function UserHeader() {
           <Button
             type="button"
             size="default"
-            className="ml-1 h-9 gap-2 px-6"
+            className="ml-1 h-9 gap-2 px-6 rounded-full"
             onClick={() => router.replace("/login")}
           >
             Sign In

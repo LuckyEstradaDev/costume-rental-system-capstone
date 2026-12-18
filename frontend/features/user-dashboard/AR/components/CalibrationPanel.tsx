@@ -1,4 +1,4 @@
-import {Ruler, X} from "lucide-react";
+import {X} from "lucide-react";
 import {ID_CARD_ASPECT} from "../config";
 import type {CalibrationResult} from "../lib/calibration";
 import type {VideoFitRect} from "../lib/objectFit";
@@ -45,10 +45,7 @@ export function CalibrationButton({
         </>
       ) : (
         <button onClick={onCalibrate} className={actionButtonClass("primary")}>
-          <span className="flex items-center gap-1.5">
-            <Ruler className="size-3.5" />
-            Calibrate
-          </span>
+          Calibrate
         </button>
       )}
     </div>

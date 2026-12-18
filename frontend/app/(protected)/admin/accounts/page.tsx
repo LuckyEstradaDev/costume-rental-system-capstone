@@ -367,7 +367,7 @@ export default function AccountsPage() {
                   <TableHead>Address</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="w-px text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="[&_tr]:border-0">
@@ -456,7 +456,6 @@ export default function AccountsPage() {
               actionLabel="Continue"
             >
               <Button type="button" size="lg" className="w-full sm:w-auto">
-                <UserPlus aria-hidden="true" />
                 Add Staff
               </Button>
             </AlertDialogComponent>
@@ -745,7 +744,7 @@ export default function AccountsPage() {
       <AlertDialog open={isStaffView && staffAction?.kind === "delete"} onOpenChange={(open) => {
         if (!open) setStaffAction(null);
       }}>
-        <AlertDialogContent onCloseAutoFocus={restoreStaffActionFocus}>
+        <AlertDialogContent showCloseButton={!isLoading} onCloseAutoFocus={restoreStaffActionFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {staffAction?.kind === "delete" && staffAction.staff.deactivated

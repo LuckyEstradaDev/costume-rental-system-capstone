@@ -28,8 +28,8 @@ export function AdminSelectionCards<T extends string>({label, options, value, on
         <span className={cn(
           "flex cursor-pointer items-center justify-center border bg-background text-center leading-snug text-foreground transition-colors hover:border-primary/60 hover:bg-muted peer-checked:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring/60 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
           Icon
-            ? "h-full min-h-32 flex-col gap-3 rounded-xl border-border/70 p-3 text-xs font-semibold peer-checked:bg-primary peer-checked:text-primary-foreground peer-checked:hover:bg-primary sm:p-5 sm:text-sm"
-            : "min-h-12 rounded-lg border-border px-2 py-2 text-sm peer-checked:bg-primary peer-checked:text-primary-foreground",
+            ? "h-full min-h-32 flex-col gap-3 rounded-xl border-border/70 p-3 text-xs font-semibold peer-checked:bg-primary peer-checked:text-primary-foreground peer-checked:hover:bg-primary-hover sm:p-5 sm:text-sm"
+            : "min-h-12 rounded-lg border-border px-2 py-2 text-sm peer-checked:bg-primary peer-checked:text-primary-foreground peer-checked:hover:bg-primary-hover",
         )}>
           {Icon && <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center bg-transparent sm:size-16">
             <Icon className="size-6 sm:size-8" />

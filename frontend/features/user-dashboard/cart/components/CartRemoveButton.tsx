@@ -7,7 +7,7 @@ export function CartRemoveButton(props: ComponentProps<"button">) {
     <Button
       type="button"
       variant="ghost"
-      size="sm"
+      size="icon-sm"
       className="ml-1 size-8 shrink-0 cursor-pointer rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-destructive"
       {...props}
     >

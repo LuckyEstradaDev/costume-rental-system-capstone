@@ -1,5 +1,6 @@
+import {BackLink} from "@/components/ui/back-navigation";
 import Link from "next/link";
-import {Compass, SearchX} from "lucide-react";
+import {SearchX} from "lucide-react";
 
 import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
@@ -54,12 +55,7 @@ export function NotFoundView({
       <div className="flex flex-wrap items-center justify-center gap-3">
         {actions ?? (
           <>
-            <Button asChild>
-              <Link href="/">
-                <Compass className="size-4" />
-                Back to home
-              </Link>
-            </Button>
+            <BackLink href="/">Back to home</BackLink>
             {showBrowseAction ? (
               <Button asChild variant="outline">
                 <Link href="/dashboard/browse">Browse collection</Link>

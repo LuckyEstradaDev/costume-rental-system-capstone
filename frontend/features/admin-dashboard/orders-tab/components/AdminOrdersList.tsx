@@ -158,14 +158,14 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
     <Table gridlines>
       <TableHeader className="[&_tr]:border-0">
         <TableRow className="border-0 hover:bg-transparent">
-          <TableHead className="w-px">Items</TableHead>
-          <TableHead>Reference ID</TableHead>
+          <TableHead className="w-px px-2">Items</TableHead>
+          <TableHead className="w-px px-2">Reference ID</TableHead>
           <TableHead>Customer name</TableHead>
           <TableHead>Type</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Payment method</TableHead>
           {activeTab === "rents" && (
-            <TableHead className="min-w-44">Event date</TableHead>
+            <TableHead>Event date</TableHead>
           )}
           <TableHead className="text-right">Total</TableHead>
         </TableRow>
@@ -305,9 +305,9 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
         }
       }}
     >
-      <TableCell>
-        <div className="flex w-max items-center gap-3">
-          <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-background">
+      <TableCell className="px-2">
+        <div className="flex w-max items-center gap-2">
+          <div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-background">
             <OrderImage
               src={identity.imageURL}
               alt=""
@@ -316,9 +316,12 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
             />
           </div>
           <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
-              <p className="max-w-40 truncate font-semibold text-foreground" title={identity.name}>
-                {identity.name || "Order"}
+            <p className="max-w-32 truncate font-semibold text-foreground" title={identity.name}>
+              {identity.name || "Order"}
+            </p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-xs whitespace-nowrap text-muted-foreground">
+                {itemCount} item{itemCount === 1 ? "" : "s"}
               </p>
               {identity.isPackage && (
                 <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
@@ -326,14 +329,11 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
                 </span>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
-              {itemCount} item{itemCount === 1 ? "" : "s"}
-            </p>
           </div>
         </div>
       </TableCell>
-      <TableCell className="font-medium whitespace-nowrap">
-        {order.referenceID || order._id}
+      <TableCell className="px-2 font-medium">
+        <span className="block w-max max-w-32 wrap-anywhere">{order.referenceID || order._id}</span>
       </TableCell>
       <TableCell className="whitespace-nowrap">{getCustomerName(order)}</TableCell>
       <TableCell className="font-medium capitalize">{order.type}</TableCell>

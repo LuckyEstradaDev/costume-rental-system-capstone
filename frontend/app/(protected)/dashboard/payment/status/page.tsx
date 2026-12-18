@@ -1,5 +1,6 @@
 "use client";
 
+import {BackLink} from "@/components/ui/back-navigation";
 import Link from "next/link";
 import {Suspense, useEffect, useRef, useState} from "react";
 import {useRouter, useSearchParams} from "next/navigation";
@@ -9,10 +10,6 @@ import {isAxiosError} from "axios";
 import {
   CheckCircle2,
   Clock,
-  CreditCard,
-  ExternalLink,
-  RotateCcw,
-  QrCode,
   TriangleAlert,
   Undo2,
   XCircle,
@@ -201,9 +198,7 @@ function PaymentStatusContent() {
           title="Order not found"
           description="This payment page needs a valid order reference. Return to your orders to continue."
           actions={
-            <Button asChild>
-              <Link href="/dashboard/orders">Back to orders</Link>
-            </Button>
+            <BackLink href="/dashboard/orders">Back to orders</BackLink>
           }
         />
       </Shell>
@@ -224,9 +219,7 @@ function PaymentStatusContent() {
           title="Order not found"
           description="This order may have been removed, or the payment link is out of date."
           actions={
-            <Button asChild>
-              <Link href="/dashboard/orders">Back to orders</Link>
-            </Button>
+            <BackLink href="/dashboard/orders">Back to orders</BackLink>
           }
         />
       </Shell>
@@ -242,7 +235,6 @@ function PaymentStatusContent() {
           description="Something went wrong while retrieving this order. Please try again."
           action={
             <Button type="button" onClick={() => void refetch()}>
-              <RotateCcw className="size-4" />
               Try again
             </Button>
           }
@@ -353,9 +345,7 @@ function PaymentStatusContent() {
                     Pay now
                   </Button>
                 )}
-                <Button variant={payAtPickup ? "default" : "outline"} asChild>
-                  <Link href="/dashboard/browse">Back to browse</Link>
-                </Button>
+                <BackLink href="/dashboard/browse">Back to browse</BackLink>
               </div>
             }
           />
@@ -685,12 +675,7 @@ function PendingPaymentPanel({
             </p>
           )}
           <Button type="button" className="h-10 w-full" loading={isProcessing} onClick={() => void handlePayment()}>
-            {isProcessing ? "Opening sandbox…" : (
-              <>
-                Continue to PayMongo sandbox
-                <ExternalLink aria-hidden="true" />
-              </>
-            )}
+            Continue to PayMongo sandbox
           </Button>
         </div>
       </section>
@@ -720,7 +705,6 @@ function PendingPaymentPanel({
           </>
         ) : (
           <Button type="button" size="lg" loading={isProcessing} onClick={() => void handlePayment()}>
-            <QrCode aria-hidden="true" />
             Generate QR code
           </Button>
         )}
@@ -769,7 +753,6 @@ function PendingPaymentPanel({
 
       <div className="flex justify-end">
         <Button onClick={() => void handlePayment()} type="button" loading={isProcessing}>
-          <CreditCard className="size-4" />
           {isBalancePayment ? "Pay remaining balance" : isReservation ? "Pay reservation" : "Pay now"}
         </Button>
       </div>
@@ -794,7 +777,6 @@ function StatusActions({
     <div className="flex justify-end">
       <Button asChild>
         <Link href={orderHref}>
-          <RotateCcw className="size-4" />
           Try again
         </Link>
       </Button>

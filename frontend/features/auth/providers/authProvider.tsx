@@ -3,15 +3,13 @@ import {useEffect, useState} from "react";
 import {AuthContext} from "../hooks/useAuth";
 import type {IUser} from "../types/IUser";
 import {sessionAuthenticationService} from "../services/authService";
-import {usePathname} from "next/navigation";
 
 export const AuthProvider = ({children}: {children: React.ReactNode}) => {
   const [user, setUser] = useState<IUser | null>(null);
   const [isAuthenticated, setAuthenticated] = useState<boolean>(false);
-  const [isAuthorized, setIsAuthorized] = useState<boolean>(false);
+  const isAuthorized = false;
   const [isLoading, setLoading] = useState<boolean>(true);
   const [isAuthModalOpen, openAuthModal] = useState<boolean>(false);
-  const pathname = usePathname();
 
   useEffect(() => {
     let isActive = true;

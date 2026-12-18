@@ -1,6 +1,7 @@
 import {api} from "@/lib/axios";
 import {IRent} from "../../rent/types/IRent";
 import {IOrder} from "../../buy/types/IOrder";
+import {refreshOverdueRentals} from "../../rent/services/rentService";
 
 export interface UserOrdersResponse {
   orders: IOrder[];
@@ -8,6 +9,7 @@ export interface UserOrdersResponse {
 }
 
 export const fetchOrdersByUserIdService = async (userId: string): Promise<UserOrdersResponse> => {
+  await refreshOverdueRentals();
   const {data} = await api.get<{data: UserOrdersResponse}>(`/api/users/orders/${userId}`);
   return data.data;
 };

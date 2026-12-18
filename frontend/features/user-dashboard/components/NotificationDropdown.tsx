@@ -7,7 +7,7 @@ import {Bell} from "lucide-react";
 import type {LucideIcon} from "lucide-react";
 
 import {Button} from "@/components/ui/button";
-import {Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
+import {Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -130,12 +130,12 @@ export function NotificationDropdown({admin = false}: {admin?: boolean}) {
       <Dialog>
         <DialogTrigger asChild>{trigger}</DialogTrigger>
         <DialogContent
-          placement="right"
-          className="flex max-w-none flex-col gap-3 overflow-hidden rounded-none pb-[max(1rem,env(safe-area-inset-bottom))]"
+          placement="fullscreen"
+          className="gap-3 p-5 pb-[max(1rem,env(safe-area-inset-bottom))]"
           aria-describedby={undefined}
         >
-          <div className="space-y-1 pr-10">
-            <DialogTitle className="text-lg font-semibold">Notifications</DialogTitle>
+          <DialogHeader className="items-start">
+            <DialogTitle>Notifications</DialogTitle>
             <button
               type="button"
               disabled={!canMarkAllAsRead}
@@ -144,7 +144,7 @@ export function NotificationDropdown({admin = false}: {admin?: boolean}) {
             >
               {markAllLabel}
             </button>
-          </div>
+          </DialogHeader>
           {markAllError}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{rows}</div>
         </DialogContent>

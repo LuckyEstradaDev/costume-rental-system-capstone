@@ -45,7 +45,7 @@ export function DamageCaseActions({payer, retry, busy, onAction}: {
     setError(undefined);
   }}>
     <DialogTrigger asChild><Button type="button">Manage case</Button></DialogTrigger>
-    <AdminDialogContent width="md">
+    <AdminDialogContent width="md" showCloseButton={!busy}>
       <AdminDialogHeader title={cash ? "Record cash payment" : "Manage damage case"}
         description={cash ? staleCash ? "The balance changed. Go back and review the order."
           : `Confirm you received ${amount} in cash for the order’s outstanding penalties.` : undefined} />

@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Mail,
   MapPin,
-  PencilIcon,
   Phone,
   ShieldCheck,
   UserRound,
@@ -133,7 +132,7 @@ export function ProfileView({
             {editHref && (
               <Button asChild>
                 <Link href={editHref}>
-                  <PencilIcon aria-hidden="true" /> Edit profile
+                   Edit profile
                 </Link>
               </Button>
             )}
@@ -233,7 +232,6 @@ export function ProfileView({
               <CardAction>
                 <Button asChild variant="outline" size="sm" className="gap-1.5">
                   <Link href={editHref}>
-                    <PencilIcon className="size-3.5" />
                     Edit
                   </Link>
                 </Button>

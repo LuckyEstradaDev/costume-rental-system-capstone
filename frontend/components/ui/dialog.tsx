@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { activateDialogPrimaryAction } from "./dialog-keyboard"
 import { spring } from "@/components/motion/variants"
 import { XIcon } from "lucide-react"
+import * as styles from "./dialog-styles"
 
 function Dialog({
   ...props
@@ -48,7 +49,7 @@ function DialogOverlay({
       <motion.div
         data-slot="dialog-overlay"
         className={cn(
-          "fixed inset-0 isolate z-50 bg-black/10 duration-200 supports-backdrop-filter:backdrop-blur-xs data-closed:animate-out data-closed:fade-out-0",
+          styles.dialogOverlay,
           sidebar && cn(sidebarAnimation, "bg-black/50 data-open:fade-in-0 supports-backdrop-filter:backdrop-blur-none"),
           className
         )}
@@ -91,12 +92,12 @@ function DialogContent({
         <motion.div
           data-slot="dialog-content"
           className={cn(
-            "fixed z-50 w-full bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-200 outline-none data-closed:animate-out",
+            styles.dialogSurface,
             isRight
-              ? cn(sidebarAnimation, "inset-y-0 right-0 max-w-[40rem] overflow-y-auto rounded-l-xl overscroll-contain motion-safe:data-open:slide-in-from-right motion-safe:data-closed:slide-out-to-right motion-reduce:data-open:fade-in-0 motion-reduce:data-closed:fade-out-0")
+              ? cn(sidebarAnimation, "inset-y-0 right-0 max-w-[40rem] overflow-y-auto rounded-l-xl border-l border-border p-5 shadow-lg overscroll-contain sm:p-6 motion-safe:data-open:slide-in-from-right motion-safe:data-closed:slide-out-to-right motion-reduce:data-open:fade-in-0 motion-reduce:data-closed:fade-out-0")
               : fullscreen
-                ? "inset-0 flex h-dvh max-w-none flex-col overflow-hidden overscroll-none p-0 ring-0"
-                : "top-1/2 left-1/2 grid max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl sm:max-w-sm data-closed:fade-out-0 data-closed:zoom-out-95",
+                ? styles.dialogLarge
+                : styles.dialogCentered,
             className
           )}
           initial={isRight || fullscreen ? false : reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
@@ -108,10 +109,7 @@ function DialogContent({
             <DialogPrimitive.Close data-slot="dialog-close" asChild>
               <Button
                 variant="ghost"
-                className={cn(
-                  "absolute top-2 right-2",
-                  fullscreen && "top-[max(0.5rem,env(safe-area-inset-top))] right-[max(0.5rem,env(safe-area-inset-right))] z-10",
-                )}
+                className={styles.dialogClose}
                 size="icon-sm"
               >
                 <XIcon
@@ -130,7 +128,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn(styles.dialogHeader, className)}
       {...props}
     />
   )
@@ -148,7 +146,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        styles.dialogFooter,
         className
       )}
       {...props}
@@ -171,7 +169,7 @@ function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        styles.dialogTitle,
         className
       )}
       {...props}
@@ -187,7 +185,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-base leading-relaxed text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        styles.dialogDescription,
         className
       )}
       {...props}

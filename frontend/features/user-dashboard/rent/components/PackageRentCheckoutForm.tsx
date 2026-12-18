@@ -4,7 +4,6 @@ import {buildOrderPath} from "@/lib/reference-path";
 import {useState, type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {useQueryClient} from "@tanstack/react-query";
-import {CalendarClock, CreditCard} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {useNotification} from "@/components/ui/alert";
 import {CheckoutPoliciesDialog} from "@/features/user-dashboard/cart/components/CheckoutPoliciesDialog";
@@ -214,11 +213,6 @@ export function PackageRentCheckoutForm({
           }
         >
           <Button type="button" size="lg" loading={isSubmitting} disabled={!formState.eventDate}>
-            {continueToPayment ? (
-              <CreditCard className="size-4" />
-            ) : (
-              <CalendarClock className="size-4" />
-            )}
             {continueToPayment
                 ? "Continue to payment"
                 : "Place Package Rental"}

@@ -107,7 +107,7 @@ export function PurchaseExchanges({order, staff = false}: Props) {
             {inspection.isError ? "Unable to load garment inspection." : "Loading garment inspection…"}
           </p>}
           {entry.status === "requested" && canInspect && order._id && inspection.data && (
-            <DamageInspectionDialog orderId={order._id} items={order.items} context={inspection.data} mode="exchange" exchange={{
+            <DamageInspectionDialog orderId={order._id} items={order.items} context={inspection.data} mode="exchange" backLabel="Back to case" exchange={{
               id: entry._id, itemIndex: entry.itemIndex, quantity, noReturn: neverLeftShop,
               claimed: Boolean(entry.inspectionId), originalUnits,
             }} trigger={<ExchangeActionCard icon={ClipboardCheck}>
@@ -116,7 +116,7 @@ export function PurchaseExchanges({order, staff = false}: Props) {
           )}
           {entry.status === "held" && !photosRecorded && order._id && inspection.data && (
             <DamageInspectionDialog orderId={order._id} items={[entry.replacement]} context={{...inspection.data, evidence: []}}
-              mode="replacement" exchange={{
+              mode="replacement" backLabel="Back to case" exchange={{
                 id: entry._id, itemIndex: 0, quantity, noReturn: false, claimed: false,
               }} trigger={<ExchangeActionCard icon={Camera}>Photograph replacement</ExchangeActionCard>} />
           )}
@@ -237,6 +237,7 @@ function ExchangeReviewActions({
             ? `Confirm that you collected ${formatCurrency(differenceCents / 100)} and handed over the replacement outfit.`
             : "Confirm that the customer received the replacement outfit."}
           actionLabel={differenceCents > 0 ? "Confirm payment and release" : "Release replacement"}
+          cancelLabel="Back to case"
           actionDisabled={busy || !canConfirm}
           content={
             <>
@@ -253,6 +254,7 @@ function ExchangeReviewActions({
           title="Decline garments in this exchange"
           description="Choose the garments to decline and give the customer a reason."
           actionLabel="Decline selected garments"
+          cancelLabel="Back to case"
           actionDisabled={busy || !selectedUnits.length || !reason.trim()}
           action={() => submitDecision({decision: "decline", reason: reason.trim(), units: selectedUnits})}
           content={

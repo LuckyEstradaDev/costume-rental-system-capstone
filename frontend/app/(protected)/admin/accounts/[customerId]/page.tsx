@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import {BackLink} from "@/components/ui/back-navigation";
 import {useParams} from "next/navigation";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
-import {ArrowLeft, CalendarDays, Cake, Mail, MapPin, Phone, UserRound} from "lucide-react";
+import {CalendarDays, Cake, Mail, MapPin, Phone, UserRound} from "lucide-react";
 import {AlertDialogComponent} from "@/components/AlertDialog";
 import {UserAvatar} from "@/components/UserAvatar";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -39,9 +39,7 @@ export default function CustomerAccountPage() {
   return (
     <div className="-m-6 min-h-[calc(100vh-4.5rem)] min-w-0 space-y-6 bg-muted p-6">
       <AdminPageHeader title={<AdminPageTitle icon={UserRound}>Customer account</AdminPageTitle>} />
-      <Button asChild variant="outline" size="sm">
-        <Link href="/admin/accounts"><ArrowLeft aria-hidden /> Back to accounts</Link>
-      </Button>
+      <BackLink href="/admin/accounts">Back to accounts</BackLink>
 
       {isPending && (
         <div role="status" aria-label="Loading customer account" className="space-y-5">

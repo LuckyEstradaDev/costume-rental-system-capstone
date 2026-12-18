@@ -1,7 +1,7 @@
 "use client";
 
 import type {ReactNode} from "react";
-import {CalendarRange, ChevronDown, RotateCcw} from "lucide-react";
+import {CalendarRange, ChevronDown} from "lucide-react";
 
 import {Button} from "@/components/ui/button";
 import {
@@ -126,7 +126,6 @@ export function DateRangeSlicer({
           disabled={isDefault}
           className="w-full gap-2 rounded-full"
         >
-          <RotateCcw className="size-4" />
           Reset to {presetLabel(defaultPreset).toLowerCase()}
         </Button>
       </PopoverContent>

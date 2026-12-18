@@ -31,6 +31,7 @@ export default function AdminOrdersPage() {
   } = useQuery({
     queryKey: ["admin-orders"],
     queryFn: fetchAdminOrdersService,
+    refetchOnMount: "always",
   });
 
   const dateWindow = useDateWindow();

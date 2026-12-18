@@ -13,7 +13,7 @@ export const damageConditionPresentation = {
   repairing: {status: "in progress", label: "Restoring stock"},
   repaired: {status: "success", label: "Repaired"},
   retired: {status: "retired", label: "Retired"},
-  purchased: {status: "paid", label: "Purchased by customer as damage penalty"},
+  purchased: {status: "paid", label: "Purchased by customer"},
 } satisfies Record<DamageCase["condition"], {status: string; label: string}>;
 
 export function DamageConditionBadge({condition}: {condition: DamageCase["condition"]}) {

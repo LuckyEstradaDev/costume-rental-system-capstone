@@ -2,7 +2,11 @@
 
 import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import type {ReactNode} from "react";
-import {ReceiptText, SlidersHorizontal, WalletCards} from "lucide-react";
+import Link from "next/link";
+import {Eye, ReceiptText, SlidersHorizontal, WalletCards} from "lucide-react";
+import {DropdownMenuItem} from "@/components/ui/dropdown-menu";
+import {CardDropdownMenu} from "@/features/admin-dashboard/inventory-tab/components/CardDropdownMenu";
+import {buildAdminOrderPath} from "@/lib/reference-path";
 import {Bank, Hourglass} from "@/components/ui/stat-icons";
 import {StatusBadge} from "@/components/ui/status-badge";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -34,6 +38,7 @@ import {DateRangeSlicer} from "@/features/admin-dashboard/dashboard/components/s
 import {isWithinRange} from "@/features/admin-dashboard/dashboard/utils/dateRange";
 import {
   fetchPaymentsService,
+  type PaymentItem,
   type PaymentPayer,
   type PaymentStatus,
 } from "@/features/admin-dashboard/payments-tab/services/paymentService";
@@ -50,6 +55,10 @@ const paymentRecordLabels = {
   "damage-purchase": "Damage purchase",
   "late-fee": "Late return fee",
 };
+
+function paymentTypeLabel(kind: PaymentItem["kind"]) {
+  return kind ? paymentRecordLabels[kind] : "Full Payment";
+}
 
 const PAYMENT_STATUS_OPTIONS = [
   {value: "all", label: "All"},
@@ -105,7 +114,7 @@ export default function PaymentsPage() {
           payment.referenceID.toLowerCase().includes(normalizedSearch) ||
           payment.orderID?.toLowerCase().includes(normalizedSearch) ||
           payment.orderReferenceID?.toLowerCase().includes(normalizedSearch) ||
-          (payment.kind && paymentRecordLabels[payment.kind].toLowerCase().includes(normalizedSearch)) ||
+          paymentTypeLabel(payment.kind).toLowerCase().includes(normalizedSearch) ||
           payment.method?.toLowerCase().includes(normalizedSearch) ||
           payment.status.toLowerCase().includes(normalizedSearch) ||
           payerName(payment.user).toLowerCase().includes(normalizedSearch)
@@ -267,65 +276,73 @@ export default function PaymentsPage() {
           <Table gridlines>
             <TableHeader className="[&_tr]:border-0">
               <TableRow className="border-0 hover:bg-transparent">
-                <TableHead>Reference</TableHead>
+                <TableHead className="w-px">Reference</TableHead>
                 <TableHead>Paid by</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Payment type</TableHead>
                 <TableHead>Method</TableHead>
                 <TableHead>Date</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
+                <TableHead className="w-px text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody className="[&_tr]:border-0">
-              {filteredPayments.map((payment) => (
-                <TableRow
-                  key={payment._id}
-                  className="border-0 text-primary transition-colors hover:bg-muted/40"
-                >
-                  <TableCell className="font-medium whitespace-nowrap text-foreground">
-                    {payment.referenceID}
-                    {payment.orderReferenceID && (
-                      <span className="block text-sm font-normal text-muted-foreground">{payment.orderReferenceID}</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {payerName(payment.user) || (
-                      <span className="italic text-muted-foreground">
-                        Unlinked
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {payment.kind ? (
-                      <>
-                        {paymentRecordLabels[payment.kind]}
-                        {payment.kind !== "exchange-collection" && payment.kind !== "exchange-return" && (
-                          <div className="text-sm text-muted-foreground">
-                            <PaymentMethodDisplay method={payment.method} />
-                          </div>
+              {filteredPayments.map((payment) => {
+                const orderHref = buildAdminOrderPath(payment.orderReferenceID);
+                return (
+                  <TableRow
+                    key={payment._id}
+                    className="border-0 text-primary transition-colors hover:bg-muted/40"
+                  >
+                    <TableCell className="font-medium whitespace-nowrap text-foreground">
+                      {payment.referenceID}
+                      {payment.orderReferenceID && (
+                        <span className="block text-sm font-normal text-muted-foreground">{payment.orderReferenceID}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {payerName(payment.user) || (
+                        <span className="italic text-muted-foreground">
+                          Unlinked
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right font-medium whitespace-nowrap text-foreground">
+                      {formatCurrency(payment.totalAmount ?? payment.cash ?? 0)}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={payment.kind === "exchange-return" ? "returned" : payment.status === "refunded" ? "reversed" : payment.status} />
+                    </TableCell>
+                    <TableCell>
+                      {paymentTypeLabel(payment.kind)}
+                      {payment.quantity !== undefined && (
+                        <span className="block text-sm text-muted-foreground">
+                          {payment.quantity} {payment.quantity === 1 ? "unit" : "units"}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {payment.method?.trim() ? <PaymentMethodDisplay method={payment.method} /> : "—"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatReadableDate(
+                        payment.paidAt || payment.createdAt,
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <CardDropdownMenu label={`Actions for payment ${payment.referenceID}`}>
+                        {orderHref ? (
+                          <DropdownMenuItem asChild>
+                            <Link href={orderHref}><Eye aria-hidden /> View order</Link>
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem disabled><Eye aria-hidden /> Order unavailable</DropdownMenuItem>
                         )}
-                        {payment.quantity !== undefined && (
-                          <span className="block text-sm text-muted-foreground">
-                            {payment.quantity} {payment.quantity === 1 ? "unit" : "units"}
-                          </span>
-                        )}
-                      </>
-                    ) : <PaymentMethodDisplay method={payment.method} />}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {formatReadableDate(
-                      payment.paidAt || payment.createdAt,
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={payment.kind === "exchange-return" ? "returned" : payment.status === "refunded" ? "reversed" : payment.status} />
-                  </TableCell>
-                  <TableCell className="text-right font-medium text-foreground">
-                    {formatCurrency(
-                      payment.totalAmount ?? payment.cash ?? 0,
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
+                      </CardDropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}

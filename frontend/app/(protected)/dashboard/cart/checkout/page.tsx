@@ -1,9 +1,9 @@
 "use client";
 
+import {BackLink} from "@/components/ui/back-navigation";
 import {useState} from "react";
-import Link from "next/link";
 import {useRouter} from "next/navigation";
-import {ChevronLeft, Package} from "lucide-react";
+import {Package} from "lucide-react";
 import {motion} from "framer-motion";
 import {scaleIn} from "@/components/motion";
 import {Button} from "@/components/ui/button";
@@ -112,12 +112,7 @@ export default function CheckoutPage() {
     <div className="min-w-0 space-y-8 md:space-y-12">
       <div className="flex flex-col gap-4">
         <div>
-          <Link
-            href="/dashboard/cart"
-            className="inline-flex cursor-pointer items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ChevronLeft className="size-4" /> Back to cart
-          </Link>
+          <BackLink href="/dashboard/cart">Back to cart</BackLink>
         </div>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-primary">

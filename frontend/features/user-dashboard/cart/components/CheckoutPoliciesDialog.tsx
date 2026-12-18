@@ -15,6 +15,7 @@ export function CheckoutPoliciesDialog({
   return (
     <AlertDialogComponent
       {...props}
+      fullscreen
       confirmationLabel={isRental
         ? "I understand the reservation, cancellation, and rental charges that may apply."
         : "I understand and agree to the reservation and cancellation policies."}
