@@ -1,4 +1,5 @@
 import {Dialog} from "@/components/ui/dialog";
+import ComboboxComponent from "@/components/Combobox";
 import {
   AdminDialogBody,
   AdminDialogContent,
@@ -8,7 +9,6 @@ import {
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
 import type {LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import type {DepositInput, ISecurityDeposit} from "../types/ISecurityDeposit";
@@ -100,19 +100,13 @@ export default function SecurityDepositModal({
           ) : (
             <div className="space-y-2">
               <Label htmlFor="id-type">ID type</Label>
-              <Select
+              <ComboboxComponent
+                id="id-type"
+                items={GOVERNMENT_ID_TYPES}
                 value={securityDepositData.IDType}
-                onValueChange={(IDType) => setSecurityDepositData({type: "Government ID", IDType})}
-              >
-                <SelectTrigger id="id-type" className="w-full">
-                  <SelectValue placeholder="Select a government ID" />
-                </SelectTrigger>
-                <SelectContent>
-                  {GOVERNMENT_ID_TYPES.map((idType) => (
-                    <SelectItem key={idType} value={idType}>{idType}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="Select a government ID"
+                onChange={(IDType) => setSecurityDepositData({type: "Government ID", IDType})}
+              />
             </div>
           )}
 
