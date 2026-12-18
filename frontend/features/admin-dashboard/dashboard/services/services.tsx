@@ -36,6 +36,7 @@ export interface PaymentItem {
   reservation?: {status?: string; paidAt?: string; amount?: number};
   totalAmount: string | number;
   status: string;
+  kind?: string;
   method?: string;
   referenceID?: string;
   orderID?: string;

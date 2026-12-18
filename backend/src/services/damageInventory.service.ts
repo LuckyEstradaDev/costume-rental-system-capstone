@@ -20,7 +20,7 @@ export async function reportInventoryDamage(staff: string, raw: unknown) {
   const variantId = requiredText(input.variantId, "a color", 24);
   const size = requiredText(input.size, "a size", 80);
   const variant = isObjectIdOrHexString(variantId) ? outfit?.variants.id(variantId) : null;
-  if (!outfit?.referenceID || !variant?.sizes.some((entry) => entry.size === size)) {
+  if (!outfit || !variant?.sizes.some((entry) => entry.size === size)) {
     throw new HTTPError("Select a valid outfit, color, and size.", 400);
   }
 
@@ -130,35 +130,4 @@ export async function retryInventoryDamage(id: string) {
   const damageCase = await repo.getDamageCase(id);
   if (!damageCase || damageCase.source !== "inventory") throw new HTTPError("Inventory damage case not found.", 404);
   return applyInventoryDamage(damageCase);
-}
-
-export async function resolveDamage(id: string, staff: string, raw: unknown) {
-  const {condition} = inputObject(raw);
-  if (condition !== "repaired" && condition !== "retired") throw new HTTPError("Select a valid garment outcome.", 400);
-  const damageCase = await repo.getDamageCase(id);
-  if (!damageCase) throw new HTTPError("Damage case not found.", 404);
-  if (damageCase.condition === condition) return damageCase;
-  const {_id} = damageCase;
-  if (condition === "retired") {
-    const retired = await repo.changeDamageCase({_id, condition: "held"}, {
-      $set: {condition, resolvedBy: staff, resolvedAt: new Date()},
-    });
-    if (!retired) throw new HTTPError("Only a garment on hold can be retired.", 409);
-    return retired;
-  }
-
-  const claimed = await repo.changeDamageCase({_id, condition: "held"}, {
-    $set: {condition: "repairing", resolvedBy: staff},
-  });
-  if (!claimed && damageCase.condition !== "repairing") {
-    throw new HTTPError("Only a garment on hold can be cleared after repair.", 409);
-  }
-  const result = await repo.updateDamageStock({
-    outfitId: String(damageCase.outfitId), variantId: String(damageCase.variantId),
-    size: damageCase.size, delta: 1,
-  }, `repair:${_id}`);
-  if (result !== "moved") throw new HTTPError("Restore the original inventory variant and retry.", 409);
-  return (await repo.changeDamageCase({_id, condition: "repairing"}, {
-    $set: {condition, resolvedAt: new Date()},
-  })) ?? repo.getDamageCase(String(_id));
 }

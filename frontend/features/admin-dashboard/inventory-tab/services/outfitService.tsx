@@ -4,6 +4,7 @@ import {api} from "@/lib/axios";
 export interface OutfitStats {
   totalOutfits: string;
   rentedOutfits: string;
+  damagedOutfits: number;
   lowStockOutfits?: {count: string}[];
 }
 

@@ -22,6 +22,7 @@ export interface IRent {
 
   // match Order.items structure for consistency
   items: Snapshot[];
+  rentalPenaltyPolicy?: boolean;
 
   rentalDays: number;
   eventDate?: Date;
@@ -48,6 +49,8 @@ export interface IRent {
   paymentID?: Types.ObjectId;
 
   securityDeposit?: ISecurityDeposit;
+  additionalSecurityDeposits?: ISecurityDeposit[];
+  depositRevision?: string;
 
   isPackage: boolean;
 

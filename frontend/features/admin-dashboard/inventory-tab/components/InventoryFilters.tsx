@@ -1,20 +1,18 @@
 "use client";
 
-import {useId} from "react";
-import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
-import {AdminSelectionCards, type AdminSelectionOption} from "@/features/admin-dashboard/components/AdminSelectionCards";
+import {SingleFilterGroup} from "@/features/reusable/FilterCheckboxGroup";
 import type {IPackage} from "@/features/admin-dashboard/packages/types/IPackage";
 import {getOutfitBranchLabel} from "../constants/constants";
 import type {IOutfit} from "../types/IOutfit";
 import type {DamageInventoryFilters} from "@/features/damage/damageApi";
 import {damageConditionPresentation, damageSourceLabels} from "@/features/damage/DamageStatusBadges";
+import type {OutfitFilterGroup} from "@/features/reusable/OutfitFilterBar";
 
 const emptyPrices = {purchaseMin: "", purchaseMax: "", rentalMin: "", rentalMax: ""};
 type PriceFilters = typeof emptyPrices;
 
-export const emptyOutfitFilters = {...emptyPrices, category: "", color: "", branch: ""};
+export const emptyOutfitFilters = {...emptyPrices, category: "", color: "", size: "", branch: ""};
 type OutfitFilters = typeof emptyOutfitFilters;
 export const emptyPackageFilters = {...emptyPrices, mode: ""};
 type PackageFilters = typeof emptyPackageFilters;
@@ -29,7 +27,8 @@ function matchesPrice(price: string | number | undefined, min: string, max: stri
 
 export function matchesOutfitFilters(outfit: IOutfit, filters: OutfitFilters) {
   return (!filters.category || outfit.category === filters.category) &&
-    (!filters.color || outfit.variants?.some(({color}) => color === filters.color)) &&
+    ((!filters.color && !filters.size) || outfit.variants.some(({color, sizes}) =>
+      (!filters.color || color === filters.color) && (!filters.size || sizes.some(({size}) => size === filters.size)))) &&
     (!filters.branch || outfit.branch === filters.branch) &&
     matchesPrice(outfit.price, filters.purchaseMin, filters.purchaseMax) &&
     matchesPrice(outfit.rentalPrice, filters.rentalMin, filters.rentalMax);
@@ -46,32 +45,31 @@ function listOptions(values: string[]) {
     .map((value) => ({value, label: value}));
 }
 
+export function outfitFilterGroups(outfits: IOutfit[], filters: OutfitFilters,
+  onChange: (update: Partial<OutfitFilters>) => void,
+): OutfitFilterGroup[] {
+  const groups = [
+    {key: "category", label: "Category", options: listOptions(outfits.map(({category}) => category))},
+    {key: "color", label: "Color", options: listOptions(outfits.flatMap(({variants}) => variants.map(({color}) => color)))},
+    {key: "size", label: "Size", options: listOptions(outfits.flatMap(({variants}) =>
+      variants.flatMap(({sizes}) => sizes.map(({size}) => size))))},
+    {key: "branch", label: "Branch", options: listOptions(outfits.map(({branch}) => branch ?? ""))
+      .map(({value}) => ({value, label: getOutfitBranchLabel(value === "main" || value === "stadium" ? value : null) ?? value}))},
+  ] as const;
+  return groups.map(({key, label, options}) => ({
+    label, options, selected: filters[key] ? [filters[key]] : [],
+    onChange: ([value]) => onChange({[key]: value ?? ""}),
+  }));
+}
+
 function FilterField<T extends string>({label, options, value, onChange}: {
   label: string;
-  options: readonly AdminSelectionOption<T>[];
+  options: readonly {value: T; label: string}[];
   value: T | "";
   onChange: (value: T | "") => void;
 }) {
-  const id = useId();
   if (!options.length && !value) return null;
-
-  return <div className="relative min-w-0 space-y-2">
-    {value && <Button type="button" variant="ghost" size="sm" aria-label={`Clear ${label.toLowerCase()} filter`}
-      className="absolute right-0 top-0 h-5 px-1 text-xs" onClick={() => onChange("")}>Clear</Button>}
-    {options.length <= 4 ? <AdminSelectionCards label={label} options={options} value={value} onChange={onChange} />
-      : <>
-        <label htmlFor={id} className="block text-sm font-medium">{label}</label>
-        <Select value={value} onValueChange={(next) => {
-          const option = options.find(({value}) => value === next);
-          if (option) onChange(option.value);
-        }}>
-          <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Any" /></SelectTrigger>
-          <SelectContent>
-            {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </>}
-  </div>;
+  return <SingleFilterGroup label={label} options={options} value={value} emptyValue="" onValueChange={onChange} />;
 }
 
 function PriceRange({label, min, max, onMinChange, onMaxChange}: {
@@ -96,7 +94,7 @@ function PriceRange({label, min, max, onMinChange, onMaxChange}: {
   </fieldset>;
 }
 
-function PriceFiltersFields({filters, onChange}: {
+export function PriceFiltersFields({filters, onChange}: {
   filters: PriceFilters;
   onChange: (update: Partial<PriceFilters>) => void;
 }) {
@@ -105,24 +103,6 @@ function PriceFiltersFields({filters, onChange}: {
       onMinChange={(purchaseMin) => onChange({purchaseMin})} onMaxChange={(purchaseMax) => onChange({purchaseMax})} />
     <PriceRange label="Rental price" min={filters.rentalMin} max={filters.rentalMax}
       onMinChange={(rentalMin) => onChange({rentalMin})} onMaxChange={(rentalMax) => onChange({rentalMax})} />
-  </>;
-}
-
-export function OutfitFilterFields({outfits, filters, onChange}: {
-  outfits: IOutfit[];
-  filters: OutfitFilters;
-  onChange: (update: Partial<OutfitFilters>) => void;
-}) {
-  const branches = [...new Set(outfits.flatMap(({branch}) => branch ? [branch] : []))]
-    .map((value) => ({value, label: getOutfitBranchLabel(value) ?? value}));
-
-  return <>
-    <FilterField label="Category" options={listOptions(outfits.map(({category}) => category))}
-      value={filters.category} onChange={(category) => onChange({category})} />
-    <FilterField label="Color" options={listOptions(outfits.flatMap(({variants}) => (variants ?? []).map(({color}) => color)))}
-      value={filters.color} onChange={(color) => onChange({color})} />
-    <FilterField label="Branch" options={branches} value={filters.branch} onChange={(branch) => onChange({branch})} />
-    <PriceFiltersFields filters={filters} onChange={onChange} />
   </>;
 }
 

@@ -7,16 +7,15 @@ import type {WebcamHandle} from "../components/WebCam";
 import {useGarmentModel} from "./useGarmentModel";
 import {usePoseTracking} from "./usePoseTracking";
 import {useRenderer} from "./useRenderer";
-import type {MeasurementRequest} from "../lib/measurementCapture";
+import type {FrameRequest} from "../lib/measurementFrame";
 
 type Options = {
-  measurementRequest: RefObject<MeasurementRequest | null>;
+  frameRequest: RefObject<FrameRequest | null>;
   modelUrl: string;
   containerRef: RefObject<HTMLDivElement | null>;
   webcamRef: RefObject<WebcamHandle | null>;
   poseDebugRef: RefObject<HTMLCanvasElement | null>;
   calibrationFactor: {current: number};
-  cardShoulderRef: RefObject<number | null>;
   calibrationSample: {current: CalibrationSample};
   setStatus: (message: string) => void;
 };
@@ -47,5 +46,5 @@ export function useARTracking(options: Options): void {
 
   useRenderer(runtime, containerRef, webcamRef);
   useGarmentModel(runtime, modelUrl, setStatus);
-  usePoseTracking(runtime, webcamRef, poseDebugRef, setStatus, options.measurementRequest, options.cardShoulderRef);
+  usePoseTracking(runtime, webcamRef, poseDebugRef, setStatus, options.frameRequest);
 }

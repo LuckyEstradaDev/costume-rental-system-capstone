@@ -18,8 +18,12 @@ const paymentRepo = new PaymentRepository();
 export class RentRepository {
   async createRent(data: IRent, paymentData: IPayment) {
     const reservation = buildReservation(paymentData, data.totalAmount);
+    const checkout = {...data};
+    delete checkout.securityDeposit;
+    delete checkout.additionalSecurityDeposits;
+    delete checkout.depositRevision;
     const rent = await RentModel.create({
-      ...data,
+      ...checkout,
       ...(reservation ? {status: "pending" as const} : {}),
     });
 
@@ -58,7 +62,7 @@ export class RentRepository {
   }
 
   async getAllRents() {
-    const rents = await RentModel.find().lean().sort({createdAt: -1});
+    const rents = await RentModel.find().select("-additionalSecurityDeposits -depositRevision").lean().sort({createdAt: -1});
     return this.attachPayments(rents);
   }
 

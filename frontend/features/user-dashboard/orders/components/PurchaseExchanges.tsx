@@ -1,24 +1,27 @@
-import {useId, useState} from "react";
+import {useId, useState, type ComponentProps} from "react";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {isAxiosError} from "axios";
 import {AlertDialogComponent} from "@/components/AlertDialog";
 import {Button} from "@/components/ui/button";
+import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
 import {Input} from "@/components/ui/input";
 import {StatusBadge} from "@/components/ui/status-badge";
 import {api} from "@/lib/axios";
-import {formatReadableDateTime} from "@/lib/formatters";
-import Image from "next/image";
-import {ArrowRight} from "lucide-react";
-import {getColorValue} from "@/features/admin-dashboard/inventory-tab/constants/constants";
-import {countPickedUnits} from "../exchangePicker";
-import {getSafeOrderImageSrc} from "../utils/image";
+import {formatCurrency, formatReadableDateTime} from "@/lib/formatters";
+import {cn} from "@/lib/utils";
+import {ArrowRight, Camera, ChevronDown, CircleX, ClipboardCheck, PackageCheck, type LucideIcon} from "lucide-react";
+import {OrderDetailField, OrderDetailPanel} from "@/features/reusable/OrderDetailPanel";
+import {exchangeDifferenceCents} from "../exchangePicker";
+import {GarmentSelectionCards} from "./GarmentSelectionCards";
+import {OrderGarmentCardContent} from "./OrderGarmentCardContent";
 import {DamageInspectionDialog} from "@/features/damage/DamageInspectionDialog";
+import {DamagePhotoList} from "@/features/damage/DamagePhotoList";
 import {useInspectionContext, useOrderDamage} from "@/features/damage/damageApi";
 import type {Snapshot} from "../../cart/types/ISnapshot";
 
 type ExchangeDecision =
-  | {decision: "complete"}
-  | {decision: "decline"; reason: string};
+  | {decision: "complete"; collectedDifferenceCents: number}
+  | {decision: "decline"; reason: string; units: number[]};
 
 export interface PurchaseExchange {
   _id: string;
@@ -32,6 +35,8 @@ export interface PurchaseExchange {
   reason?: string;
   restocked?: boolean;
   settlementCents?: number;
+  damagedQuantity?: number;
+  damagePhotos?: string[];
 }
 
 type Props = {
@@ -43,6 +48,8 @@ type Props = {
 
 export function PurchaseExchanges({order, staff = false}: Props) {
   const client = useQueryClient();
+  const accordionName = useId();
+  const [activeCaseId, setActiveCaseId] = useState<string>();
   const exchanges = order.exchanges ?? [];
   const inspection = useInspectionContext(staff ? order._id : undefined);
   const cases = useOrderDamage(staff ? order._id ?? "" : "");
@@ -59,89 +66,153 @@ export function PurchaseExchanges({order, staff = false}: Props) {
     onError: () => client.invalidateQueries({queryKey: ["outfits"]}),
   });
   if (!exchanges.length) return null;
-  const grouped = new Map<string, PurchaseExchange[]>();
-  for (const entry of exchanges) {
-    const {outfitId, variantId, size, price} = entry.replacement;
-    const key = JSON.stringify([entry.itemIndex, outfitId, variantId, size, price, entry.status, entry.reason, entry.status === "requested" || entry.status === "held" ? entry._id : undefined]);
-    const group = grouped.get(key);
-    if (group) group.push(entry);
-    else grouped.set(key, [entry]);
-  }
-  return <section className="min-w-0 space-y-4 rounded-lg border border-border/50 bg-background p-5 md:p-6">
-    <h2 className="text-xl font-semibold text-primary md:text-2xl">Outfit exchanges</h2>
-    {[...grouped.entries()].map(([key, entries]) => {
-      const entry = entries[0];
-      const original = order.items[entry.itemIndex];
-      const quantity = entries.reduce((total, exchange) => total + exchange.replacement.quantity, 0);
-      const target = {...entry.replacement, quantity};
-      const picked = countPickedUnits(order, entry.itemIndex);
-      const ids = entries.map(({_id}) => _id);
-      const unavailableTags = exchanges.filter((other) => other._id !== entry._id && other.itemIndex === entry.itemIndex && other.status !== "declined")
-        .flatMap((other) => other.originalUnits ?? []);
-      const photosRecorded = inspection.data?.photographedReplacements.includes(entry._id) ?? false;
-      const anyUnpaid = cases.data?.some((damage) => damage.exchangeId && ids.includes(damage.exchangeId) &&
-        (damage.balanceCents > 0 || damage.condition === "processing"));
-      return <section key={key} className="space-y-2">
-        <div className="grid items-center gap-4 py-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-6">
-          <ExchangeOutfit label="Original outfit" item={original} />
-          <ArrowRight aria-label="Exchanges to" className="ml-10 size-6 rotate-90 text-primary md:ml-0 md:rotate-0" />
-          <ExchangeOutfit label="Replacement outfit" item={target} />
-        </div>
-        <p className="text-base text-foreground">Quantity: {quantity}</p>
-        {original && original.quantity > 1 && (
-          <p className="text-base text-foreground">
-            Replacements selected for {picked} of {original.quantity} outfits.
-          </p>
-        )}
-        <p className="text-muted-foreground">{formatReadableDateTime(entry.reviewedAt ?? entry.requestedAt)}</p>
-        {entry.reason && <p>Reason for decline: {entry.reason}</p>}
-        {entry.status === "requested" && original && (
-          <p className="text-muted-foreground">Exchanges are allowed only for replacements with the same price as the original outfit.</p>
-        )}
-        <StatusBadge status={entry.status} label={entry.status === "held" ? "Replacement on hold" : undefined} />
-        {staff && order._id && entry.status === "requested" && inspection.data && (
-          <DamageInspectionDialog orderId={order._id} items={order.items} context={inspection.data} mode="exchange" exchange={{
-            id: entry._id, itemIndex: entry.itemIndex, quantity, noReturn: neverLeftShop,
-            claimed: Boolean(entry.inspectionId), unavailableTags,
-          }} />
-        )}
-        {staff && order._id && entry.status === "held" && inspection.data && !photosRecorded && (
-          <DamageInspectionDialog orderId={order._id} items={[entry.replacement]} context={{...inspection.data, evidence: []}}
-            mode="replacement" exchange={{
-              id: entry._id, itemIndex: 0, quantity, noReturn: false, claimed: false, unavailableTags: [],
-            }} />
-        )}
-        {staff && ((entry.status === "requested" && !entry.inspectionId) || entry.status === "held") && (
-          <ExchangeReviewActions
-            held={entry.status === "held"}
-            canConfirm={cases.isSuccess && !anyUnpaid && photosRecorded}
-            handoverHint={anyUnpaid ? "Confirm the full damage payment before handing over the replacement."
-              : !photosRecorded ? "Record the replacement photos before handing it over." : undefined}
-            busy={mutation.isPending}
-            submit={async (body) => {await mutation.mutateAsync({ids, body});}}
-          />
-        )}
-      </section>;
-    })}
-  </section>;
+  const rows = exchanges.map((entry) => {
+    const key = entry._id;
+    const original = order.items[entry.itemIndex];
+    const target = entry.replacement;
+    const quantity = target.quantity;
+    const differenceCents = original ? exchangeDifferenceCents(target.price, original.price, quantity) : 0;
+    const originalUnits = entry.originalUnits?.length ? entry.originalUnits : inspection.data?.exchangeUnits?.[entry._id] ?? [];
+    const canInspect = neverLeftShop || Boolean(entry.inspectionId) || originalUnits.length === quantity;
+    const photosRecorded = inspection.data?.photographedReplacements.includes(entry._id) ?? false;
+    const anyUnpaid = cases.data?.some((damage) => damage.exchangeId === entry._id &&
+      (damage.balanceCents > 0 || damage.condition === "processing"));
+    const damagedQuantity = entry.damagedQuantity ?? 0;
+    const damagePhotos = entry.damagePhotos ?? [];
+    const copyCount = Math.max(originalUnits.length, quantity + (entry.status === "declined" ? 0 : damagedQuantity));
+    const status = <StatusBadge status={entry.status} label={entry.status === "held" ? "Replacement on hold" : undefined} />;
+    const outfitLabel = `${original?.name ?? "Original outfit"} → ${target.name}`;
+    const content = (
+      <div className="space-y-4 pt-4">
+        <ExchangeOutfitCards original={original} replacement={target} />
+        <dl className="space-y-3">
+          <OrderDetailField label="Requested on" value={formatReadableDateTime(entry.requestedAt)} />
+          {entry.reviewedAt && <OrderDetailField label="Reviewed on" value={formatReadableDateTime(entry.reviewedAt)} />}
+          {damagedQuantity > 0 && <OrderDetailField label="Damaged copies declined" value={damagedQuantity} />}
+          {entry.reason && <OrderDetailField label={damagedQuantity ? "Damage decline reason" : "Decline reason"}
+            value={<span className="whitespace-pre-line">{entry.reason}</span>} />}
+          {damagePhotos.length > 0 && <OrderDetailField label="Damage photos"
+            value={<DamagePhotoList photos={damagePhotos} label="Exchange damage photo" />} />}
+          {(entry.status === "requested" || entry.status === "held") && differenceCents > 0 && (
+            <OrderDetailField label={copyCount > 1 ? "Exchange total due at handover" : "Due at handover"}
+              value={formatCurrency(differenceCents / 100)} />
+          )}
+        </dl>
+      </div>
+    );
+    const manageable = staff && (entry.status === "requested" || entry.status === "held");
+    const management = manageable && (
+      <div key={key} className="grid grid-cols-2 gap-3">
+          {!inspection.data && <p className="col-span-full text-sm text-muted-foreground">
+            {inspection.isError ? "Unable to load garment inspection." : "Loading garment inspection…"}
+          </p>}
+          {entry.status === "requested" && canInspect && order._id && inspection.data && (
+            <DamageInspectionDialog orderId={order._id} items={order.items} context={inspection.data} mode="exchange" backLabel="Back to case" exchange={{
+              id: entry._id, itemIndex: entry.itemIndex, quantity, noReturn: neverLeftShop,
+              claimed: Boolean(entry.inspectionId), originalUnits,
+            }} trigger={<ExchangeActionCard icon={ClipboardCheck}>
+              {entry.inspectionId ? "Resume inspection" : neverLeftShop ? "Reserve replacement" : "Inspect returned garments"}
+            </ExchangeActionCard>} />
+          )}
+          {entry.status === "held" && !photosRecorded && order._id && inspection.data && (
+            <DamageInspectionDialog orderId={order._id} items={[entry.replacement]} context={{...inspection.data, evidence: []}}
+              mode="replacement" backLabel="Back to case" exchange={{
+                id: entry._id, itemIndex: 0, quantity, noReturn: false, claimed: false,
+              }} trigger={<ExchangeActionCard icon={Camera}>Photograph replacement</ExchangeActionCard>} />
+          )}
+          {(entry.status === "held" || (entry.status === "requested" && !entry.inspectionId &&
+              original && originalUnits.length === quantity)) && (
+            <ExchangeReviewActions
+              held={entry.status === "held"}
+              original={original}
+              replacement={target}
+              originalUnits={originalUnits}
+              canConfirm={cases.isSuccess && !anyUnpaid && photosRecorded}
+              handoverHint={anyUnpaid ? "Confirm the full damage payment before handing over the replacement."
+                : !photosRecorded ? "Record the replacement photos before handing it over." : undefined}
+              busy={mutation.isPending}
+              differenceCents={differenceCents}
+              submit={async (body) => {await mutation.mutateAsync({ids: [entry._id], body});}}
+            />
+          )}
+      </div>
+    );
+
+    const details = Array.from({length: copyCount}, (_, index) => {
+      const unit = originalUnits[index];
+      const copyLabel = unit !== undefined && (copyCount > 1 || (original?.quantity ?? 0) > 1)
+        ? `Item #${unit}`
+        : copyCount > 1 ? `Item ${index + 1} of ${copyCount}` : undefined;
+      return <article key={`${key}:${index}`} className="py-4 first:pt-0 last:pb-0">
+      <details name={accordionName} className="group">
+        <summary onClick={staff ? () => setActiveCaseId(entry._id) : undefined}
+          className="flex cursor-pointer list-none items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0">
+              <span className="block break-words font-semibold text-primary">{outfitLabel}</span>
+              {copyLabel && <span className="block text-sm text-muted-foreground">{copyLabel}</span>}
+            </span>
+            {status}
+          </div>
+          <ChevronDown aria-hidden className="size-5 shrink-0 text-primary motion-safe:transition-transform group-open:rotate-180" />
+        </summary>
+        {content}
+      </details>
+      </article>;
+    });
+    return {details, management, id: entry._id};
+  });
+  const manageableCases = rows.filter(({management}) => management);
+  const activeCase = activeCaseId
+    ? manageableCases.find(({id}) => id === activeCaseId)
+    : manageableCases[0];
+
+  return <OrderDetailPanel title="Outfit exchanges" customContent action={activeCase && (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button">Manage Case</Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Manage exchange case</DialogTitle>
+          <DialogDescription className="sr-only">Choose an exchange action.</DialogDescription>
+        </DialogHeader>
+        {activeCase.management}
+      </DialogContent>
+    </Dialog>
+  )}>
+    <div className="divide-y divide-border/50">
+      {rows.flatMap(({details}) => details)}
+    </div>
+  </OrderDetailPanel>;
 }
 
 function ExchangeReviewActions({
   held,
+  original,
+  replacement,
+  originalUnits,
   canConfirm,
   handoverHint,
   busy,
+  differenceCents,
   submit,
 }: {
   held: boolean;
+  original?: Snapshot;
+  replacement: Snapshot;
+  originalUnits: number[];
   canConfirm: boolean;
   handoverHint?: string;
   busy: boolean;
+  differenceCents: number;
   submit: (decision: ExchangeDecision) => Promise<void>;
 }) {
   const reasonId = useId();
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [chosenUnits, setChosenUnits] = useState<number[]>([]);
+  const selectedUnits = originalUnits.filter((unit) => chosenUnits.includes(unit));
 
   const errorMessage = error && <p role="alert" className="text-destructive">{error}</p>;
 
@@ -159,71 +230,97 @@ function ExchangeReviewActions({
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
+    <>
         {held ? <AlertDialogComponent
           title="Release the replacement outfit?"
-          description="Confirm that the customer received the replacement outfit."
-          actionLabel="Release replacement"
+          description={differenceCents > 0
+            ? `Confirm that you collected ${formatCurrency(differenceCents / 100)} and handed over the replacement outfit.`
+            : "Confirm that the customer received the replacement outfit."}
+          actionLabel={differenceCents > 0 ? "Confirm payment and release" : "Release replacement"}
+          cancelLabel="Back to case"
           actionDisabled={busy || !canConfirm}
-          content={errorMessage}
-          action={() => submitDecision({decision: "complete"})}
+          content={
+            <>
+              <ExchangeOutfitCards original={original} replacement={replacement} />
+              {errorMessage}
+            </>
+          }
+          action={() => submitDecision({decision: "complete", collectedDifferenceCents: differenceCents})}
         >
-          <Button type="button" disabled={busy || !canConfirm} onClick={() => setError("")}>Release replacement</Button>
+          <ExchangeActionCard icon={PackageCheck} disabled={busy || !canConfirm} onClick={() => setError("")}>
+            Release replacement
+          </ExchangeActionCard>
         </AlertDialogComponent> : <AlertDialogComponent
-          title="Decline this exchange?"
-          description="Tell the customer why their exchange was declined."
-          actionLabel="Decline exchange"
-          actionDisabled={busy || !reason.trim()}
-          action={() => submitDecision({decision: "decline", reason: reason.trim()})}
+          title="Decline garments in this exchange"
+          description="Choose the garments to decline and give the customer a reason."
+          actionLabel="Decline selected garments"
+          cancelLabel="Back to case"
+          actionDisabled={busy || !selectedUnits.length || !reason.trim()}
+          action={() => submitDecision({decision: "decline", reason: reason.trim(), units: selectedUnits})}
           content={
             <div className="space-y-2">
-              <label htmlFor={reasonId}>Reason for declining</label>
-              <Input id={reasonId} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} disabled={busy} required />
+              {original && (
+                <GarmentSelectionCards cards={originalUnits.map((unit) => ({key: unit, unit, item: original}))}
+                  selected={selectedUnits} disabled={busy}
+                  onToggle={(unit) => setChosenUnits((units) => units.includes(unit)
+                    ? units.filter((selected) => selected !== unit) : [...units, unit])} />
+              )}
+              {selectedUnits.length > 0 && (
+                <div className="space-y-2">
+                  <label htmlFor={reasonId}>Reason for declining</label>
+                  <Input id={reasonId} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} disabled={busy} required />
+                </div>
+              )}
               {errorMessage}
             </div>
           }
         >
-          <Button type="button" variant="outline" disabled={busy} onClick={() => setError("")}>Decline exchange</Button>
+          <ExchangeActionCard icon={CircleX} disabled={busy} onClick={() => {
+            setError("");
+            setReason("");
+            setChosenUnits([]);
+          }}>
+            Decline for another reason
+          </ExchangeActionCard>
         </AlertDialogComponent>}
-      </div>
-      {held && handoverHint && <p className="text-sm text-muted-foreground">{handoverHint}</p>}
-    </div>
+      {held && handoverHint && <p className="col-span-full text-sm text-muted-foreground">{handoverHint}</p>}
+    </>
   );
 }
 
-function ExchangeOutfit({label, item}: {label: string; item?: Snapshot}) {
+function ExchangeActionCard({icon: Icon, children, className, ...props}: ComponentProps<"button"> & {icon: LucideIcon}) {
   return (
-    <div className="flex min-w-0 items-start gap-4">
-      <div className="relative size-24 shrink-0 overflow-hidden rounded-lg bg-muted sm:size-28">
-        <Image
-          src={getSafeOrderImageSrc(item?.imageURL)}
-          alt={item?.imageURL ? item.name : ""}
-          fill
-          sizes="(min-width: 640px) 112px, 96px"
-          className="object-cover"
-        />
-      </div>
-      <div className="min-w-0 space-y-1">
-        <p className="text-base text-muted-foreground">{label}</p>
-        <h3 className="break-words text-lg font-semibold text-primary">
-          {item?.name || "Outfit unavailable"}
-        </h3>
-        {item && (
-          <div className="flex items-center gap-2 text-base text-foreground">
-            {item.color && (
-              <span
-                role="img"
-                aria-label={`Color: ${item.color}`}
-                title={item.color}
-                className="size-5 shrink-0 rounded-full border border-border"
-                style={{backgroundColor: getColorValue(item.color)}}
-              />
-            )}
-            {item.size && <span>{item.size}</span>}
+    <button
+      type="button"
+      className={cn(
+        "flex min-w-0 flex-col items-center gap-1.5 rounded-xl border border-border bg-background p-3 text-center transition-colors outline-none",
+        "enabled:hover:border-primary/40 enabled:hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+        "data-[state=open]:border-primary data-[state=open]:bg-muted data-[state=open]:ring-1 data-[state=open]:ring-primary/40",
+        "disabled:cursor-not-allowed disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    >
+      <span className="grid size-9 place-items-center rounded-full bg-muted">
+        <Icon aria-hidden className="size-4.5 text-primary" />
+      </span>
+      <span className="text-xs font-semibold leading-tight text-foreground">{children}</span>
+    </button>
+  );
+}
+
+function ExchangeOutfitCards({original, replacement}: {original?: Snapshot; replacement: Snapshot}) {
+  return (
+    <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 sm:gap-4">
+      {[{label: "Original outfit", item: original}, {label: "Replacement outfit", item: replacement}].map(({label, item}, index) => (
+        <div key={label} className={cn("row-start-1 flex min-w-0 flex-col gap-1", index === 0 ? "col-start-1" : "col-start-3")}>
+          <p className="text-sm font-medium">{label}</p>
+          <div className="flex-1 overflow-hidden rounded-lg border border-border bg-background">
+            {item ? <OrderGarmentCardContent item={item} /> : <p className="p-3 text-sm">Outfit unavailable</p>}
           </div>
-        )}
-      </div>
+        </div>
+      ))}
+      <ArrowRight aria-hidden="true" className="col-start-2 row-start-1 size-4 self-center text-muted-foreground sm:size-5" />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+
 import {FileUpload} from "@/components/FileUpload";
 import {UploadError} from "@/services/fileUpload";
 
@@ -29,11 +30,9 @@ import {modelUploadService} from "@/services/modelUploadService";
 import {useOutfit} from "../hooks/useOutfit";
 import ComboboxComponent from "@/components/Combobox";
 import {
-  Plus,
   Trash2,
   Palette,
   Ruler,
-  PackagePlus,
   X,
   ChevronDown,
   ChevronUp,
@@ -126,7 +125,8 @@ const MEASUREMENT_FIELDS: MeasurementField[] = [
   {key: "outfitLength", label: "Outfit length (in)", placeholder: "e.g. 47"},
 ];
 
-export function OutfitModal() {
+export function OutfitModal({onBack}: {onBack?: () => void}) {
+  const backAfterDiscard = useRef(false);
   const client = useQueryClient();
 
   const addOutfitMutation = useMutation({
@@ -174,18 +174,22 @@ export function OutfitModal() {
     setModalOpen(false);
   };
 
-  const handleCancel = () => {
+  const requestClose = (back: boolean) => {
     if (isBusy) return;
     if (isDirty) {
+      backAfterDiscard.current = back;
       setIsDiscardPromptOpen(true);
       return;
     }
     closeModal();
+    if (back) onBack?.();
   };
+  const handleCancel = () => requestClose(false);
 
   const handleDiscardChanges = () => {
     setIsDiscardPromptOpen(false);
     closeModal();
+    if (backAfterDiscard.current) onBack?.();
   };
 
   useEffect(() => {
@@ -401,10 +405,9 @@ export function OutfitModal() {
         if (!open && !isDiscardPromptOpen) handleCancel();
       }}
     >
-      <AdminDialogContent width="3xl">
+      <AdminDialogContent fullscreen showCloseButton={!isBusy}>
         {/* ── Header ── */}
         <AdminDialogHeader
-          icon={PackagePlus}
           title={isEdit ? "Edit outfit" : "Add new outfit"}
           description={
             isEdit
@@ -796,7 +799,6 @@ export function OutfitModal() {
                             onClick={() => handleAddSize(variant.rowKey)}
                             className="h-8 gap-1.5 text-xs"
                           >
-                            <Plus className="size-3" />
                             Add size
                           </Button>
                         )}
@@ -811,7 +813,6 @@ export function OutfitModal() {
                   className="w-full gap-2 text-sm font-medium"
                   onClick={addVariant}
                 >
-                  <Plus className="size-4" />
                   Add variant
                 </Button>
               </div>
@@ -820,16 +821,11 @@ export function OutfitModal() {
 
           {/* ── Footer ── */}
           <AdminDialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleCancel}
-              disabled={isBusy}
-            >
-              Cancel
+            <Button type="button" variant="outline" disabled={isBusy}
+              onClick={() => requestClose(!isEdit && Boolean(onBack))}>
+              {!isEdit && onBack ? "Back" : "Cancel"}
             </Button>
-            <Button type="submit" className="gap-2" loading={isBusy}>
-              {!isBusy && <PackagePlus className="size-4" />}
+            <Button type="submit" loading={isBusy}>
               {isBusy
                 ? isEdit
                   ? "Saving changes…"

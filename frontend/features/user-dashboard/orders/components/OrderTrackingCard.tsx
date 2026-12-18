@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import {useMemo} from "react";
 import {CalendarClock, ShoppingBag} from "lucide-react";
@@ -10,7 +9,7 @@ import {
   resolveOrderPackages,
   type PackageSource,
 } from "@/lib/package-identity";
-import {getSafeOrderImageSrc} from "../utils/image";
+import {OrderImage} from "./OrderImage";
 import {IRent} from "../../rent/types/IRent";
 import {IOrder} from "../../buy/types/IOrder";
 
@@ -36,8 +35,8 @@ export function OrderTrackingCard({
   const content = (
     <>
       <div className="relative row-span-2 size-20 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border/50 sm:row-span-1 sm:size-24">
-        <Image
-          src={getSafeOrderImageSrc(identity.imageURL)}
+        <OrderImage
+          src={identity.imageURL}
           alt={identity.name || "Costume"}
           fill
           className="object-cover transition-transform duration-300 group-hover:scale-105"

@@ -1,7 +1,6 @@
 "use client";
 
 import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
-import Image from "next/image";
 import Link from "next/link";
 import {type ReactNode, useMemo} from "react";
 import {Banknote, CalendarClock, CalendarDays, CircleCheck, Clock3, CreditCard, MapPin, MessageSquare, Pencil, UserRound} from "lucide-react";
@@ -17,7 +16,7 @@ import {
 import {formatAddress} from "@/features/address/utils/formatAddress";
 import type {UserAddress} from "@/features/address/types";
 import {buildOutfitPath} from "@/lib/reference-path";
-import {getSafeOrderImageSrc} from "../utils/image";
+import {OrderImage} from "./OrderImage";
 import {
   groupItemsByPackage,
   resolveOrderPackages,
@@ -125,7 +124,7 @@ export function OrderDetails({
                     <th scope="rowgroup" colSpan={3} className="py-2 text-sm font-semibold text-primary">
                       <span className="flex items-center gap-3">
                         <span className="relative size-12 shrink-0 overflow-hidden rounded-md bg-muted ring-1 ring-border/50">
-                          <Image src={getSafeOrderImageSrc(group.identity.imageURL?.[0])} alt={group.identity.name || "Package"} fill className="object-cover" />
+                          <OrderImage src={group.identity.imageURL?.[0]} alt={group.identity.name || "Package"} fill className="object-cover" />
                         </span>
                         {group.identity.name}
                       </span>
@@ -176,6 +175,14 @@ export function OrderDetails({
                 </div>
               </>
             )}
+            {item.type === "purchase" && item.damagePenaltyRentId && <>
+              <div className="flex items-center justify-between gap-4"><dt>Rental credit</dt>
+                <dd>−{formatCurrency((item.damageRentalCreditCents ?? 0) / 100)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4"><dt>Damage purchase settlement</dt>
+                <dd>{formatCurrency(item.totalAmount - (item.damageRentalCreditCents ?? 0) / 100)}</dd>
+              </div>
+            </>}
           </dl>
         </section>
 
@@ -228,8 +235,8 @@ function ReceiptItemRow({orderItem, order, href, reviews, canLeaveReview, onRevi
   const quantity = orderItem.quantity || 1;
   const review = reviews.find((entry) => entry.outfitID === orderItem.outfitId);
   const thumbnail = (
-    <Image
-      src={getSafeOrderImageSrc(orderItem.imageURL)}
+    <OrderImage
+      src={orderItem.imageURL}
       alt={orderItem.name || "Costume"}
       fill
       className="object-cover transition-transform duration-300 group-hover:scale-105"

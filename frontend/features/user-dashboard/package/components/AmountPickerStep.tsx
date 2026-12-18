@@ -1,6 +1,7 @@
 "use client";
 
-import {ArrowLeft, Minus, Plus, Package, Hash, AlertTriangle} from "lucide-react";
+import {BackButton} from "@/components/ui/back-navigation";
+import {Minus, Plus, Package, Hash, AlertTriangle} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {usePackage} from "../hooks/usePackage";
@@ -15,16 +16,17 @@ export function AmountPickerStep() {
     setSelectedAmount,
     commitSelection,
     goBack,
+    getAvailableStock,
     getMaxAmount,
     getOutfitRemaining,
   } = usePackage();
 
-  if (!activeOutfit || !selectedVariant || !selectedSize) return null;
+  const outfitId = activeOutfit?._id;
+  if (!outfitId || !selectedVariant || !selectedSize) return null;
 
   const maxAmount = Math.floor(getMaxAmount());
-  const remaining = getOutfitRemaining(activeOutfit._id!);
-  const sizeData = selectedVariant.sizes.find((s) => s.size === selectedSize);
-  const stock = sizeData?.stock ?? 0;
+  const remaining = getOutfitRemaining(outfitId);
+  const stock = getAvailableStock(selectedSize);
 
   const canAdd = selectedAmount > 0 && selectedAmount <= maxAmount;
 
@@ -39,13 +41,7 @@ export function AmountPickerStep() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-4">
-        <button
-          type="button"
-          onClick={goBack}
-          className="mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border bg-background transition-colors hover:bg-muted"
-        >
-          <ArrowLeft className="size-4 text-primary" />
-        </button>
+        <BackButton onClick={goBack}>Back</BackButton>
         <div className="min-w-0 space-y-1">
           <h3 className="flex items-center gap-2 text-lg font-semibold text-primary">
             <Hash className="size-4 text-primary" />
@@ -127,7 +123,6 @@ export function AmountPickerStep() {
           className="cursor-pointer gap-2 text-base"
           size="lg"
           >
-          <Package className="size-4 text-white" />
           Add to Package
         </Button>
         </div>

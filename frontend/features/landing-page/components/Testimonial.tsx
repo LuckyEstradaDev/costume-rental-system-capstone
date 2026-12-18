@@ -8,10 +8,9 @@ import {useQuery} from "@tanstack/react-query";
 
 import {Button} from "@/components/ui/button";
 import {getAllReviewsService} from "@/features/admin-dashboard/reviews-tab/services/reviewService";
-import Reveal from "@/features/landing-page/components/Reveal";
 
 const CAROUSEL_TRACK =
-  "flex snap-x snap-mandatory items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:w-3/4";
+  "flex snap-x snap-mandatory items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:w-3/4";
 const CAROUSEL_SLIDE =
   "w-full shrink-0 snap-start border-border md:w-1/3 md:border-l";
 
@@ -94,13 +93,11 @@ export default function Testimonial() {
 
   const trackRef = useRef<HTMLDivElement>(null);
   const isPaused = useRef(false);
-  const [canGoBack, setCanGoBack] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
 
   const updateScrollState = useCallback(() => {
     const track = trackRef.current;
     if (!track) return;
-    setCanGoBack(track.scrollLeft > 1);
     setIsOverflowing(track.scrollWidth > track.clientWidth + 2);
   }, []);
 
@@ -213,9 +210,8 @@ export default function Testimonial() {
                     );
 
                     return (
-                      <Reveal
+                      <div
                         key={review._id ?? `${name}-${review.createdAt}`}
-                        delay={index * 80}
                         role="group"
                         aria-roledescription="slide"
                         aria-label={`Review ${index + 1} of ${featuredReviews.length}`}
@@ -254,7 +250,7 @@ export default function Testimonial() {
                             </div>
                           </div>
                         </article>
-                      </Reveal>
+                      </div>
                     );
                   })}
                 </div>
@@ -291,7 +287,6 @@ export default function Testimonial() {
                 <Button asChild size="lg" className="h-11 gap-2 px-6 text-sm">
                   <Link href="/dashboard/browse">
                     Browse outfits
-                    <ArrowRight className="size-5" />
                   </Link>
                 </Button>
               </div>

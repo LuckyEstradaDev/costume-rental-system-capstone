@@ -31,6 +31,7 @@ export default function AdminOrdersPage() {
   } = useQuery({
     queryKey: ["admin-orders"],
     queryFn: fetchAdminOrdersService,
+    refetchOnMount: "always",
   });
 
   const dateWindow = useDateWindow();
@@ -47,7 +48,7 @@ export default function AdminOrdersPage() {
   );
 
   return (
-    <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-muted p-6">
+    <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-[#fafafa] p-6 dark:bg-muted">
       {/* Page Header */}
       <AdminPageHeader
         title={<AdminPageTitle icon={PackageCheck}>Orders</AdminPageTitle>}

@@ -60,6 +60,7 @@ export const paymentSchema = new mongoose.Schema(
       // it is orderID but it can also be rents
       type: Schema.Types.ObjectId,
     },
+    kind: {type: String, enum: ["damage-purchase", "late-fee"]},
     method: {
       type: String,
     },
@@ -100,11 +101,18 @@ export const paymentSchema = new mongoose.Schema(
   },
 );
 
+paymentSchema.index({orderID: 1, kind: 1}, {
+  unique: true,
+  partialFilterExpression: {kind: {$in: ["damage-purchase", "late-fee"]}},
+});
+
+export function newPaymentReference() {
+  return `PAY-${new Date().getFullYear()}-${nanoid(6).toUpperCase()}`;
+}
+
 paymentSchema.pre("validate", function () {
   if (!this.referenceID) {
-    const year = new Date().getFullYear();
-
-    this.referenceID = `PAY-${year}-${nanoid(6).toUpperCase()}`;
+    this.referenceID = newPaymentReference();
   }
 });
 

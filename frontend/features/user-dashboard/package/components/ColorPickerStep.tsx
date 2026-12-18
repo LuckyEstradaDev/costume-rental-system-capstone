@@ -1,8 +1,9 @@
 "use client";
 
+import {BackButton} from "@/components/ui/back-navigation";
 import {Palette as EmptyIcon} from "lucide-react";
 import {EmptyState} from "@/components/ui/empty-state";
-import {ArrowLeft, Palette} from "lucide-react";
+import {Palette} from "lucide-react";
 import {getColorValue} from "@/features/admin-dashboard/inventory-tab/constants/constants";
 import {cn} from "@/lib/utils";
 import {usePackage} from "../hooks/usePackage";
@@ -15,13 +16,7 @@ export function ColorPickerStep() {
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={goBack}
-          className="mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border bg-background transition-colors hover:bg-muted"
-        >
-          <ArrowLeft className="size-4 text-primary" />
-        </button>
+        <BackButton onClick={goBack}>Back</BackButton>
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2">
             <h3 className="flex items-center gap-2 text-lg font-semibold text-primary">

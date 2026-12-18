@@ -10,6 +10,7 @@ import {OutfitModel} from "../models/OutfitModel.js";
 import {PackageCartModel} from "../models/PackageCartModel.js";
 import {PaymentModel} from "../models/PaymentModel.js";
 import {entityIdentifierFilter} from "../utils/entityIdentifier.js";
+import {assignExchangeUnits} from "../utils/exchangeUnits.js";
 import {buildReservation} from "../utils/reservation.js";
 
 import {PaymentRepository} from "./PaymentRepository.js";
@@ -42,6 +43,10 @@ export class OrderRepository {
 
   async getById(id: string) {
     const order = await OrderModel.findOne(entityIdentifierFilter(id)).lean();
+    if (order?.exchanges?.length) {
+      const units = assignExchangeUnits(order.items, order.exchanges);
+      order.exchanges.forEach((entry, index) => { entry.originalUnits = units[index] ?? []; });
+    }
     return order;
   }
 

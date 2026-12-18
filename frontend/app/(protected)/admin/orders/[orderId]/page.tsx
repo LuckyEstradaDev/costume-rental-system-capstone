@@ -1,11 +1,10 @@
 "use client";
 
+import {BackButton} from "@/components/ui/back-navigation";
 import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import {useState} from "react";
-import Image from "next/image";
 import {useParams, useRouter} from "next/navigation";
 import {
-  ArrowLeft,
   Banknote,
   CalendarClock,
   CalendarDays,
@@ -20,11 +19,11 @@ import {
   SearchX,
   CheckCircle2,
   Package,
-  Pencil,
   Plus,
   XCircle,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
+import {api} from "@/lib/axios";
 import {StatusBadge} from "@/components/ui/status-badge";
 import {Button} from "@/components/ui/button";
 import {
@@ -49,7 +48,7 @@ import {AdminOrderStatusBadge} from "@/features/admin-dashboard/orders-tab/compo
 import {DamageInspectionDialog} from "@/features/damage/DamageInspectionDialog";
 import {OrderDamageCases} from "@/features/damage/DamageCases";
 import {CancelDamagedReservation} from "@/features/damage/CancelDamagedReservation";
-import {useInspectionContext} from "@/features/damage/damageApi";
+import {damageError, damageOrderPath, refreshDamage, useInspectionContext, useOrderDamageDetails} from "@/features/damage/damageApi";
 import {PurchaseExchanges} from "@/features/user-dashboard/orders/components/PurchaseExchanges";
 import {
   fetchAdminOrderByIdService,
@@ -60,7 +59,7 @@ import type {
   AdminOrderItem,
   AdminOrderStatus,
 } from "@/features/admin-dashboard/orders-tab/types/IAdminOrder";
-import {getSafeAdminOrderImageSrc} from "@/features/admin-dashboard/orders-tab/utils/image";
+import {OrderImage} from "@/features/user-dashboard/orders/components/OrderImage";
 import {
   groupItemsByPackage,
   resolveOrderPackages,
@@ -69,7 +68,7 @@ import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import PaymentModal from "@/features/admin-dashboard/orders-tab/components/PaymentModal";
 import SecurityDepositModal from "@/features/admin-dashboard/security-deposit/components/SecurityDepositModal";
-import {ISecurityDeposit} from "@/features/admin-dashboard/security-deposit/types/ISecurityDeposit";
+import {canEditDeposit, type DepositInput, type ISecurityDeposit} from "@/features/admin-dashboard/security-deposit/types/ISecurityDeposit";
 import {TYPE_OPTIONS} from "@/features/admin-dashboard/security-deposit/constants";
 import {updateRentSecurityDepositService} from "@/features/admin-dashboard/security-deposit/services/securityDepositService";
 import {useNotification} from "@/components/ui/alert";
@@ -80,6 +79,7 @@ const getStatuses = (
   isPaymentPaid: boolean,
   hasSecurityDeposit: boolean,
 ) => {
+  if (order.damagePenaltyRentId) return [];
   const isRent = order.type === "rent";
   const isCash = order.payment?.method === "cash";
   const reservation = order.payment?.reservation;
@@ -254,6 +254,16 @@ export default function AdminOrderDetailsPage() {
   // resolved from the package list.
   const {data: packages = []} = usePackages();
   const inspection = useInspectionContext(order?._id);
+  const depositSettlement = inspection.data?.depositSettlement;
+  const depositAppliedCents = depositSettlement
+    ? depositSettlement.cashDepositCents - depositSettlement.returnedCents
+    : 0;
+  const damage = useOrderDamageDetails(order?._id ?? "");
+  const handout = useMutation({
+    mutationFn: (id: string) => api.post(`${damageOrderPath(id)}/penalty/handover`),
+    onSuccess: () => refreshDamage(client),
+    onError: (error) => notify({title: "Could not record handout", description: damageError(error), variant: "error"}),
+  });
 
   const updateAdminOrderStatusMutation = useMutation({
     mutationFn: updateAdminOrderStatusService,
@@ -284,11 +294,17 @@ export default function AdminOrderDetailsPage() {
     mutationFn: updateRentSecurityDepositService,
     onSuccess: () => {
       client.invalidateQueries({queryKey: ["admin-order"]});
+      client.invalidateQueries({queryKey: ["damage", "inspection"]});
       notify({
         title: "Security deposit updated",
         description: "The security deposit has been successfully updated.",
         variant: "success",
       });
+    },
+    onError: (error) => {
+      notify({title: "Deposit could not be saved", description: damageError(error), variant: "error"});
+      client.invalidateQueries({queryKey: ["admin-order"]});
+      client.invalidateQueries({queryKey: ["damage", "inspection"]});
     },
   });
 
@@ -308,11 +324,10 @@ export default function AdminOrderDetailsPage() {
   const [isCashDialogOpen, setIsCashDialogOpen] = useState(false);
   const [cashAmount, setCashAmount] = useState("");
   const [cashError, setCashError] = useState("");
-  const [isSecurityDepositDialogOpen, setIsSecurityDepositDialogOpen] =
-    useState(false);
+  const [depositTarget, setDepositTarget] = useState<string | null>(null);
 
   const handleSecurityDepositSubmit = async (
-    securityDepositData: ISecurityDeposit,
+    securityDepositData: DepositInput,
   ) => {
     if (!order) {
       return;
@@ -320,7 +335,8 @@ export default function AdminOrderDetailsPage() {
 
     if (securityDepositData.type === "Cash") {
       const amount = Number(securityDepositData.amount);
-      if (!Number.isFinite(amount) || amount < 0) {
+      if (String(securityDepositData.amount).trim() === "" || amount < 0 ||
+          !Number.isSafeInteger(Math.round(amount * 100)) || Math.round(amount * 100) / 100 !== amount) {
         notify({
           title: "Invalid deposit amount",
           description: "Deposit amount must be a non-negative number.",
@@ -332,12 +348,11 @@ export default function AdminOrderDetailsPage() {
       securityDepositData = {...securityDepositData, amount: amount};
     }
 
-    await updateRentSecurityDepositMutation.mutateAsync({
+    updateRentSecurityDepositMutation.mutate({
       id: order._id,
+      depositId: depositTarget ?? undefined,
       securityDepositData,
-    });
-
-    setIsSecurityDepositDialogOpen(false);
+    }, {onSuccess: () => setDepositTarget(null)});
   };
 
   const handleStatusChange = async (status: AdminOrderStatus) => {
@@ -425,14 +440,7 @@ export default function AdminOrderDetailsPage() {
   };
 
   const backToOrdersAction = (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={() => router.push("/admin/orders")}
-    >
-      <ArrowLeft className="size-4" />
-      Back to orders
-    </Button>
+    <BackButton onClick={() => router.push("/admin/orders")}>Back to orders</BackButton>
   );
 
   if (!isValidOrderReference) {
@@ -467,7 +475,12 @@ export default function AdminOrderDetailsPage() {
     order.payment?.status || (order.payment?.paidAt ? "paid" : "pending");
   const isPaymentPaid = paymentStatus === "paid" || Boolean(order.payment?.paidAt);
   const isRent = order.type === "rent";
-  const hasSecurityDeposit = Boolean(order.securityDeposit);
+  const deposits = [
+    ...(order.securityDeposit ? [{id: "primary", deposit: order.securityDeposit}] : []),
+    ...(order.additionalSecurityDeposits ?? []).flatMap((deposit) =>
+      deposit.depositId ? [{id: deposit.depositId, deposit}] : []),
+  ];
+  const hasSecurityDeposit = deposits.length > 0;
   const reservation = order.payment?.reservation;
   const isReservation = Boolean(reservation?.requested);
   const reservationPaid = reservation?.status === "paid";
@@ -565,17 +578,23 @@ export default function AdminOrderDetailsPage() {
 
   // Keep action eligibility centralized, then place contextual controls in
   // their sections and the primary next step in the fixed bar.
+  const canManageDeposits = isRent && inspection.data && !inspection.data.returnPending &&
+    !inspection.data.depositSettlement && (order.status === "ready" ||
+      (hasSecurityDeposit && (order.status === "active" || order.status === "overdue")));
+  const canEditRecordedDeposits = canManageDeposits && !isPaymentPaid;
   const actions: OrderAction[] = [
-    ...(isRent && !inspection.data?.depositSettlement && !inspection.data?.returnPending && (hasSecurityDeposit || order.status === "ready")
-      ? [
-          {
-            key: "deposit",
-            icon: order.securityDeposit ? Pencil : Plus,
-            label: order.securityDeposit ? "Edit deposit" : "Set deposit",
-            onClick: () => setIsSecurityDepositDialogOpen(true),
-          },
-        ]
-      : []),
+    ...(damage.data?.penalty?.paidAt && !damage.data.penalty.handedOverAt &&
+      damage.data.cases.some((entry) => entry.condition === "purchased") ? [{
+        key: "damage-handout", icon: Package, label: "Handout to Customer", primary: true,
+        confirmationTitle: "Confirm outfit handout?",
+        confirmationDescription: "Confirm that the customer received the purchased outfits.",
+        disabled: handout.isPending,
+        onClick: async () => { await handout.mutateAsync(order._id); },
+      }] : []),
+    ...(canManageDeposits && !hasSecurityDeposit ? [{
+      key: "deposit", icon: Plus, label: "Set deposit",
+      onClick: () => setDepositTarget("primary"),
+    }] : []),
     ...(canMarkPaymentPaid && !reservationBlocked
       ? [
           {
@@ -600,14 +619,12 @@ export default function AdminOrderDetailsPage() {
       confirmationDescription: status === "reserved"
         ? `Confirm that you received the ${formatCurrency(reservationAmount)} cash reservation fee. The remaining ${formatCurrency(remainingBalance)} is due at pickup.`
         : undefined,
-      disabled: isUpdating || order.status === status || (status === "received" && !handoverRecorded) ||
-        ((status === "active" || status === "returned") && !inspection.data),
+      disabled: isUpdating || order.status === status ||
+        ((status === "received" || status === "active" || status === "returned") && !inspection.data),
       onClick: () => handleStatusChange(status),
     })),
   ];
 
-  const depositAction = actions.find((action) => action.key === "deposit");
-  const editDepositAction = hasSecurityDeposit ? depositAction : undefined;
   const cancelAction = actions.find(
     (action) => action.key === "status-cancelled",
   );
@@ -620,24 +637,16 @@ export default function AdminOrderDetailsPage() {
   return (
     <div
       className={cn(
-        "-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-muted p-6",
+        "order-detail-typography -m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-muted p-6",
         primaryActions.length > 0 && "pb-28",
       )}
     >
       <AdminPageHeader
-        title={<AdminPageTitle icon={Package}>Order details</AdminPageTitle>}
+        title={<AdminPageTitle icon={Package} className="order-detail-page-title">Order details</AdminPageTitle>}
       />
 
       <div className="space-y-5">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => router.push("/admin/orders")}
-        >
-          <ArrowLeft />
-          Back to orders
-        </Button>
+        <BackButton onClick={() => router.push("/admin/orders")}>Back to orders</BackButton>
         <div>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <h1 className="break-all text-2xl font-semibold text-primary sm:text-3xl">
@@ -685,9 +694,8 @@ export default function AdminOrderDetailsPage() {
           <p className="text-sm text-muted-foreground">A reserved garment is being inspected.</p>}
         {order.status === "cancelled" && order.cancellationReason &&
           <p>Cancellation reason: {order.cancellationReason}</p>}
-        {order.status === "ready" && !reservationBlocked && inspection.data && (
-          handoverRecorded ? <p className="text-sm text-muted-foreground">Handover photos recorded.</p>
-            : !isRent && <DamageInspectionDialog orderId={order._id} items={order.items} context={inspection.data} mode="handover" />
+        {order.status === "ready" && !reservationBlocked && handoverRecorded && (
+          <p className="text-sm text-muted-foreground">Handover photos recorded.</p>
         )}
         <OrderProgress
           type={order.type}
@@ -759,6 +767,14 @@ export default function AdminOrderDetailsPage() {
               <dt>{recordedReservationPayment ? "Total payment" : "Order total"}</dt>
               <dd className="tabular-nums">{formatCurrency(order.totalAmount)}</dd>
             </div>
+            {order.damagePenaltyRentId && <>
+              <div className="flex justify-between gap-4"><dt>Rental credit</dt>
+                <dd>−{formatCurrency((order.damageRentalCreditCents ?? 0) / 100)}</dd>
+              </div>
+              <div className="flex justify-between gap-4"><dt>Damage purchase settlement</dt>
+                <dd>{formatCurrency(order.totalAmount - (order.damageRentalCreditCents ?? 0) / 100)}</dd>
+              </div>
+            </>}
           </dl>
         </section>
 
@@ -807,28 +823,34 @@ export default function AdminOrderDetailsPage() {
         )}
 
         {isRent && (
-          <section className="col-span-full rounded-lg border border-border/50 bg-background p-5 md:p-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between xl:items-start">
-              <div className="flex items-center gap-3">
-                <h2 className="text-xl font-semibold text-primary md:text-2xl">
-                  Security deposit
-                </h2>
-              </div>
-              {editDepositAction && (
-                <OrderActionButton
-                  action={editDepositAction}
-                  isUpdating={isUpdating}
-                />
-              )}
-            </div>
-            <div className="mt-6">
-              {order.securityDeposit ? (
+          <OrderDetailPanel title="Security deposit" customContent className="col-span-full"
+            action={canEditRecordedDeposits && order.securityDeposit && canEditDeposit(order.securityDeposit) && (
+                <Button variant="outline" onClick={() => setDepositTarget("primary")}>
+                   Edit deposit
+                </Button>
+            )}>
+            <div>
+              {hasSecurityDeposit ? (
                 <>
-                  <DepositSummary deposit={order.securityDeposit} />
-                  {inspection.data?.depositSettlement && <div className="mt-3 space-y-1 text-sm">
-                    <p>Applied to damage fees: {formatCurrency((inspection.data.depositSettlement.cashDepositCents - inspection.data.depositSettlement.returnedCents) / 100)}</p>
-                    <p>Cash returned: {formatCurrency(inspection.data.depositSettlement.returnedCents / 100)}</p>
-                  </div>}
+                  <div className="space-y-4">
+                    {deposits.map(({id, deposit}) => (
+                      <div key={id} className="space-y-2 border-b border-border/50 pb-3 last:border-0">
+                        <DepositSummary deposit={deposit} />
+                        {id !== "primary" && canEditRecordedDeposits && canEditDeposit(deposit) && (
+                          <Button variant="outline" size="sm" onClick={() => setDepositTarget(id)}>
+                             Edit deposit
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {depositSettlement && <dl className="mt-4 grid gap-y-4">
+                    {depositAppliedCents > 0 && (
+                      <OrderDetailField icon={Coins} label={inspection.data?.rentalPenaltyPolicy ? "Applied to damage purchase" : "Applied to damage fees"}
+                        value={formatCurrency(depositAppliedCents / 100)} />
+                    )}
+                    <OrderDetailField icon={Banknote} label="Cash returned" value={formatCurrency(depositSettlement.returnedCents / 100)} />
+                  </dl>}
                 </>
               ) : (
                 <div>
@@ -842,7 +864,7 @@ export default function AdminOrderDetailsPage() {
                 </div>
               )}
             </div>
-          </section>
+          </OrderDetailPanel>
         )}
       </div>
 
@@ -859,12 +881,13 @@ export default function AdminOrderDetailsPage() {
         isUpdating={isUpdating}
       />
 
-      {isRent && (
+      {canManageDeposits && depositTarget && (!hasSecurityDeposit || canEditRecordedDeposits) && (
         <SecurityDepositModal
-          key={`${order._id}-${order.securityDeposit?._id ?? "new"}-${order.securityDeposit?.updatedAt ?? ""}`}
-          order={order}
-          isSecurityDepositDialogOpen={isSecurityDepositDialogOpen}
-          setIsSecurityDepositDialogOpen={setIsSecurityDepositDialogOpen}
+          key={depositTarget}
+          deposit={deposits.find(({id}) => id === depositTarget)?.deposit}
+          isSaving={updateRentSecurityDepositMutation.isPending}
+          isSecurityDepositDialogOpen
+          setIsSecurityDepositDialogOpen={(open) => { if (!open) setDepositTarget(null); }}
           handleSecurityDepositSubmit={handleSecurityDepositSubmit}
         />
       )}
@@ -876,13 +899,15 @@ export default function AdminOrderDetailsPage() {
               Next order action
             </p>
             {primaryActions.map((action) => {
-              const mode = action.key === "status-active" ? "handover" : action.key === "status-returned" ? "return" : undefined;
+              const handoverStatus = action.key === "status-active" ? "active"
+                : action.key === "status-received" ? "received" : undefined;
+              const mode = handoverStatus ? "handover" : action.key === "status-returned" ? "return" : undefined;
               const context = inspection.data;
               return <OrderActionButton key={action.key} action={action} isUpdating={isUpdating} primary
                 renderTrigger={mode && context ? (trigger) => <DamageInspectionDialog
                   orderId={order._id} items={order.items} context={context} mode={mode} trigger={trigger}
-                  activateRental={mode === "handover" ? () => updateAdminOrderStatusMutation.mutateAsync({
-                    orderId: order._id, status: "active",
+                  completeHandover={handoverStatus ? () => updateAdminOrderStatusMutation.mutateAsync({
+                    orderId: order._id, status: handoverStatus,
                   }) : undefined}
                 /> : undefined}
               />;
@@ -907,8 +932,8 @@ function AdminOrderItemRow({item}: AdminOrderItemRowProps) {
       <td className="py-2 pr-4">
         <div className="flex items-center gap-3">
           <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-muted">
-            <Image
-              src={getSafeAdminOrderImageSrc(item.imageURL)}
+            <OrderImage
+              src={item.imageURL}
               alt={item.name || "Order item"}
               fill
               className="object-cover"
@@ -938,17 +963,19 @@ function DepositSummary({deposit}: {deposit: ISecurityDeposit}) {
   const typeMeta = TYPE_OPTIONS.find((option) => option.value === deposit.type);
   const depositValue =
     deposit.type === "Cash"
-      ? formatCurrency(Number(deposit.amount))
+      ? formatCurrency(Number(deposit.status === "Returned" ? deposit.returnedAmount ?? deposit.amount : deposit.amount))
       : deposit.IDType;
 
   return (
-    <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
-      <OrderDetailField label="Type" value={typeMeta?.label ?? deposit.type} />
+    <dl className="grid gap-y-4">
+      <OrderDetailField icon={CreditCard} label="Type" value={typeMeta?.label ?? deposit.type} />
       <OrderDetailField
+        icon={deposit.type === "Cash" ? Banknote : ClipboardList}
         label={deposit.type === "Cash" ? "Amount" : "ID type"}
         value={depositValue}
       />
       <OrderDetailField
+        icon={CircleCheck}
         label="Status"
         value={<StatusBadge status={deposit.status} />}
       />
@@ -960,9 +987,10 @@ type OrderAction = {
   key: string;
   icon: React.ComponentType<{className?: string}>;
   label: string;
-  onClick: () => void;
+  onClick: () => void | Promise<void>;
   destructive?: boolean;
   confirmationDescription?: string;
+  confirmationTitle?: string;
   primary?: boolean;
   disabled?: boolean;
 };
@@ -992,7 +1020,7 @@ function OrderActionButton({
             ? "default"
             : "outline"
       }
-      className={cn(primary && "h-11 gap-2 px-5 text-[0.95rem]")}
+      className={cn(primary && "h-11 gap-2 px-5")}
       disabled={isUpdating || action.disabled}
       onClick={needsConfirmation || renderTrigger ? undefined : action.onClick}
     >
@@ -1008,7 +1036,7 @@ function OrderActionButton({
     <AlertDialogComponent
       action={action.onClick}
       isLoading={isUpdating}
-      title={action.confirmationDescription ? "Confirm receipt of the cash reservation fee?" : action.destructive ? "Cancel this order?" : `${action.label}?`}
+      title={action.confirmationTitle ?? (action.confirmationDescription ? "Confirm receipt of the cash reservation fee?" : action.destructive ? "Cancel this order?" : `${action.label}?`)}
       description={
         action.confirmationDescription ?? (action.destructive
             ? "This order will be marked as cancelled."

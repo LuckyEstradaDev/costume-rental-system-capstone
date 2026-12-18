@@ -70,7 +70,7 @@ export function SearchSelect({
         <Button
           id={id}
           type="button"
-          variant="outline"
+          variant="field"
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
@@ -117,7 +117,7 @@ export function SearchSelect({
                   setOpen(false);
                 }}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none",
+                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left border border-transparent text-sm hover:border-ring focus-visible:border-ring focus-visible:outline-none",
                   option.value === value && "bg-accent/60",
                 )}
               >

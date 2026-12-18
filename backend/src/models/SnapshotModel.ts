@@ -14,6 +14,8 @@ export const snapshotSchema = new mongoose.Schema(
     imageURL: {type: String, required: true},
     price: {type: Number, required: true},
     rentalPrice: {type: Number},
+    damagePurchasePriceCents: {type: Number},
+    damageRentalCreditCents: {type: Number},
   },
   {_id: false, timestamps: true},
 );

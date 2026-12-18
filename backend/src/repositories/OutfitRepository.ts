@@ -1,5 +1,6 @@
 import type {IOutfit} from "../interfaces/IOutfit.js";
 import type {Snapshot} from "../interfaces/ISnapshot.js";
+import {DamageModel} from "../models/DamageModel.js";
 import {OrderModel} from "../models/OrderModel.js";
 import {OutfitModel} from "../models/OutfitModel.js";
 import {RentModel} from "../models/RentModel.js";
@@ -93,10 +94,15 @@ export class OutfitRepository {
       },
     ]);
     const rentedOutfits = await RentModel.countDocuments({status: "active"});
+    const damagedOutfits = await DamageModel.countDocuments({
+      source: {$ne: "rental-penalty"},
+      condition: {$in: ["held", "repairing"]},
+    });
     return {
       totalOutfits,
       lowStockOutfits: lowStockOutfits,
       rentedOutfits,
+      damagedOutfits,
     };
   }
 

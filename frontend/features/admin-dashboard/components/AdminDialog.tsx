@@ -1,4 +1,4 @@
-import type {ComponentType, ReactNode} from "react";
+import type {ReactNode} from "react";
 import {
   DialogContent,
   DialogDescription,
@@ -23,6 +23,7 @@ export type AdminDialogWidth = keyof typeof ADMIN_DIALOG_WIDTHS;
 interface AdminDialogContentProps
   extends React.ComponentProps<typeof DialogContent> {
   width?: AdminDialogWidth;
+  fullscreen?: boolean;
 }
 
 /**
@@ -32,14 +33,18 @@ interface AdminDialogContentProps
  */
 export function AdminDialogContent({
   width = "md",
+  fullscreen = false,
   className,
   ...props
 }: AdminDialogContentProps) {
   return (
     <DialogContent
+      placement={fullscreen ? "fullscreen" : "center"}
       className={cn(
-        "flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-xl p-0",
-        ADMIN_DIALOG_WIDTHS[width],
+        "flex flex-col gap-0 overflow-hidden p-0 sm:p-0",
+        fullscreen
+          ? "[&_[data-slot=dialog-header]]:mx-auto [&_[data-slot=dialog-header]]:w-full [&_[data-slot=dialog-header]]:max-w-5xl [&_[data-slot=admin-dialog-body]]:mx-auto [&_[data-slot=admin-dialog-body]]:w-full [&_[data-slot=admin-dialog-body]]:max-w-5xl [&_[data-slot=dialog-footer]]:mx-auto [&_[data-slot=dialog-footer]]:w-full [&_[data-slot=dialog-footer]]:max-w-5xl"
+          : ADMIN_DIALOG_WIDTHS[width],
         className,
       )}
       {...props}
@@ -50,39 +55,25 @@ export function AdminDialogContent({
 interface AdminDialogHeaderProps {
   title: string;
   description?: string;
-  icon?: ComponentType<{className?: string}>;
   className?: string;
   children?: ReactNode;
 }
 
-/** Shared dialog header: icon tile, title, optional description, hairline rule. */
 export function AdminDialogHeader({
   title,
   description,
-  icon: Icon,
   className,
   children,
 }: AdminDialogHeaderProps) {
   return (
     <DialogHeader
       className={cn(
-        "shrink-0 flex-row items-start gap-3 border-b border-border/60 bg-background px-6 py-4 pr-14",
+        "shrink-0 px-5 pb-3 pt-5 pr-14 sm:px-6 sm:pt-6 sm:pr-14",
         className,
       )}
     >
-      {Icon ? (
-        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-primary">
-          <Icon className="size-5" />
-        </div>
-      ) : null}
-      <div className="min-w-0 flex-1">
-        <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
-        {description ? (
-          <DialogDescription className="mt-1 text-base leading-relaxed">
-            {description}
-          </DialogDescription>
-        ) : null}
-      </div>
+      <DialogTitle>{title}</DialogTitle>
+      {description && <DialogDescription>{description}</DialogDescription>}
       {children}
     </DialogHeader>
   );
@@ -94,7 +85,8 @@ type AdminDialogBodyProps = React.ComponentProps<"div">;
 export function AdminDialogBody({className, ...props}: AdminDialogBodyProps) {
   return (
     <div
-      className={cn("min-h-0 flex-1 overflow-y-auto px-6 py-5", className)}
+      data-slot="admin-dialog-body"
+      className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-3 sm:px-6", className)}
       {...props}
     />
   );
@@ -107,7 +99,7 @@ export function AdminDialogFooter({className, ...props}: AdminDialogFooterProps)
   return (
     <DialogFooter
       className={cn(
-        "mx-0 mb-0 shrink-0 gap-2 border-t border-border/60 bg-background px-6 py-4 sm:justify-end",
+        "shrink-0 px-5 pb-5 pt-3 sm:px-6 sm:pb-6",
         className,
       )}
       {...props}

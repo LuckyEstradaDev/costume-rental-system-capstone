@@ -13,6 +13,7 @@ export const damageConditionPresentation = {
   repairing: {status: "in progress", label: "Restoring stock"},
   repaired: {status: "success", label: "Repaired"},
   retired: {status: "retired", label: "Retired"},
+  purchased: {status: "paid", label: "Purchased by customer"},
 } satisfies Record<DamageCase["condition"], {status: string; label: string}>;
 
 export function DamageConditionBadge({condition}: {condition: DamageCase["condition"]}) {
@@ -20,6 +21,9 @@ export function DamageConditionBadge({condition}: {condition: DamageCase["condit
 }
 
 export function DamagePaymentBadge({entry}: {entry: DamageCase}) {
+  if (entry.waived) return <StatusBadge label="Purchase penalty waived" />;
+  if (entry.condition === "purchased") return <StatusBadge status="paid" label="Paid" />;
+  if (entry.purchasePriceCents != null) return <StatusBadge status="pending" label="Purchase settlement pending" />;
   if (!entry.feeCents) return <StatusBadge label="No penalty" />;
   if (entry.condition === "processing") return <StatusBadge status="pending" label="Penalty pending" />;
   if (entry.balanceCents > 0) return <StatusBadge status="pending" label="Payment due" />;

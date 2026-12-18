@@ -17,6 +17,7 @@ export const METHOD_LOGOS: Record<OnlinePaymentMethod, StaticImageData> = {
 
 export function PaymentMethodDisplay({method}: {method?: string | null}) {
   const normalized = method?.trim().toLowerCase();
+  if (normalized === "credits") return <>Rental credit or cash deposit</>;
 
   if (normalized === "cash" || normalized === "cash on hand") {
     return (

@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import {FileUpload} from "@/components/FileUpload";
 import {UploadError} from "@/services/fileUpload";
 
@@ -8,7 +9,6 @@ import {useEffect, useMemo, useRef, useState} from "react";
 import {
   ChevronDown,
   ChevronUp,
-  PackagePlus,
   Trash2,
 } from "lucide-react";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
@@ -128,7 +128,6 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
   useEffect(() => {
     if (!open) return;
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setName(bundle?.name ?? "");
     setMode(bundle?.mode ?? "both");
     setExistingImageUrls(bundle?.imageURL ?? []);
@@ -462,9 +461,8 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <AdminDialogContent width="3xl">
+      <AdminDialogContent fullscreen showCloseButton={!isSubmitting}>
         <AdminDialogHeader
-          icon={PackagePlus}
           title={bundle ? "Edit package" : "Add package"}
           description="Create a package by combining existing outfits and package images."
         />
@@ -594,9 +592,12 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
                     >
                       <div className="size-10 shrink-0 overflow-hidden rounded-lg bg-muted">
                         {typeof outfit.imageURL === "string" ? (
-                          <img
+                          <Image
                             src={outfit.imageURL}
                             alt=""
+                            width={40}
+                            height={40}
+                            unoptimized
                             className="size-full object-cover"
                           />
                         ) : null}
@@ -639,9 +640,12 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
                         <div className="flex items-center gap-3 p-2">
                           <div className="size-9 shrink-0 overflow-hidden rounded-lg bg-muted">
                             {typeof outfit.imageURL === "string" ? (
-                              <img
+                              <Image
                                 src={outfit.imageURL}
                                 alt=""
+                                width={36}
+                                height={36}
+                                unoptimized
                                 className="size-full object-cover"
                               />
                             ) : null}
@@ -813,8 +817,7 @@ export function BundleModal({open, onOpenChange, bundle}: BundleModalProps) {
             >
               Cancel
             </Button>
-            <Button type="submit" className="gap-2" loading={isSubmitting}>
-              {!isSubmitting && <PackagePlus className="size-4" />}
+            <Button type="submit" loading={isSubmitting}>
               {isSubmitting
                 ? "Saving…"
                 : bundle

@@ -43,6 +43,8 @@ export interface AdminOrderItem {
   isPackage?: boolean;
   address?: UserAddress;
   totalAmount: number;
+  damagePenaltyRentId?: string;
+  damageRentalCreditCents?: number;
   paymentID?: string;
   paymentMethod?: string;
   createdAt: string;
@@ -81,4 +83,5 @@ export interface AdminOrderItem {
     price: number;
   }[];
   securityDeposit?: ISecurityDeposit;
+  additionalSecurityDeposits?: ISecurityDeposit[];
 }

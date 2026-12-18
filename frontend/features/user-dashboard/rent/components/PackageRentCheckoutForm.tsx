@@ -4,7 +4,6 @@ import {buildOrderPath} from "@/lib/reference-path";
 import {useState, type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {useQueryClient} from "@tanstack/react-query";
-import {CalendarClock, CreditCard} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {useNotification} from "@/components/ui/alert";
 import {CheckoutPoliciesDialog} from "@/features/user-dashboard/cart/components/CheckoutPoliciesDialog";
@@ -25,7 +24,7 @@ import {updateProfileService} from "@/features/profile/services/profileService";
 import {removeFromPackageCartService} from "@/features/user-dashboard/package/services/packageCartService";
 import {toUserAddress} from "@/features/address/utils/formatAddress";
 import type {AddressFormValue} from "@/features/address/types";
-import {RENTAL_RETURN_WINDOW_DAYS} from "@/lib/rental";
+import {isSameDayRental, RENTAL_RETURN_WINDOW_DAYS, SAME_DAY_RESERVATION_REASON} from "@/lib/rental";
 import {formatReadableDate} from "@/lib/formatters";
 
 type PackageRentCheckoutFormProps = {
@@ -178,6 +177,7 @@ export function PackageRentCheckoutForm({
 
       <CheckoutSection title="Payment">
         <ReserveOutfitSelector
+          disabledReason={isSameDayRental(formState.eventDate) ? SAME_DAY_RESERVATION_REASON : undefined}
           reserveOutfit={formState.reserveOutfit}
           onReserveOutfitChange={(checked) =>
             updateField("reserveOutfit", checked)
@@ -213,11 +213,6 @@ export function PackageRentCheckoutForm({
           }
         >
           <Button type="button" size="lg" loading={isSubmitting} disabled={!formState.eventDate}>
-            {continueToPayment ? (
-              <CreditCard className="size-4" />
-            ) : (
-              <CalendarClock className="size-4" />
-            )}
             {continueToPayment
                 ? "Continue to payment"
                 : "Place Package Rental"}

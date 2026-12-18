@@ -11,6 +11,7 @@ import {exchangeItemKey, exchangeReference} from "../utils/exchangeReference.js"
 type PaymentRecord = NonNullable<Awaited<ReturnType<PaymentRepository["findById"]>>>;
 
 export function composeTransactionPayment(payments: PaymentRecord[], paymentId?: string) {
+  payments = payments.filter((payment) => payment.kind !== "late-fee" && payment.kind !== "damage-purchase");
   const linked = payments.find((payment) => String(payment._id) === paymentId);
   const reservation = payments.find((payment) => payment.reservation?.requested);
   const balance = linked && !linked.reservation?.requested
@@ -89,6 +90,7 @@ export class PaymentRepository {
   async findBalancePaymentByOrderId(orderId: string) {
     const payment = await PaymentModel.findOne({
       orderID: orderId,
+      kind: {$nin: ["late-fee", "damage-purchase"]},
       $or: [{"reservation.requested": {$ne: true}}, {reservation: {$exists: false}}],
     }).sort({createdAt: -1, _id: -1}).lean();
     return payment;
@@ -164,14 +166,16 @@ export class PaymentRepository {
     const usersById = new Map(users.map((user) => [String(user._id), user]));
     const reservations = new Map(payments.filter((payment) => payment.reservation?.requested)
       .map((payment) => [String(payment.orderID), payment]));
-    const balanceOrderIds = new Set(payments.filter((payment) => !payment.reservation?.requested)
+    const balanceOrderIds = new Set(payments.filter((payment) => !payment.reservation?.requested &&
+      payment.kind !== "late-fee" && payment.kind !== "damage-purchase")
       .map((payment) => String(payment.orderID)));
 
     const paymentRecords = payments.map((payment) => {
       const orderId = String(payment.orderID);
       const transaction = transactions.get(orderId);
       const reservation = reservations.get(orderId)?.reservation;
-      const isSplit = Boolean(reservation && balanceOrderIds.has(orderId));
+      const isSplit = payment.kind !== "late-fee" && payment.kind !== "damage-purchase" &&
+        Boolean(reservation && balanceOrderIds.has(orderId));
       const isReservation = isSplit && payment.reservation?.requested;
       const amount = isReservation ? reservation?.amount : payment.totalAmount;
       const balanceWasOverwritten = isSplit && !isReservation && transaction &&

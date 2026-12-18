@@ -17,7 +17,7 @@ import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {
   Popover,
-  PopoverContent,
+  FilterPopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {StatCard} from "@/components/ui/stat-card";
@@ -38,7 +38,7 @@ import {useDateWindow} from "@/features/admin-dashboard/dashboard/hooks/useDateW
 import {EmptyState} from "@/components/ui/empty-state";
 import {AdminPageHeader, AdminPageTitle} from "@/features/admin-dashboard/components/AdminPageHeader";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
-import {AdminSegmented} from "@/features/admin-dashboard/components/AdminSegmented";
+import {SingleFilterGroup} from "@/features/reusable/FilterCheckboxGroup";
 import {DateRangeSlicer} from "@/features/admin-dashboard/dashboard/components/slicers/DateRangeSlicer";
 import {isWithinRange} from "@/features/admin-dashboard/dashboard/utils/dateRange";
 import {api} from "@/lib/axios";
@@ -171,7 +171,7 @@ export default function AdminReviewsPage() {
   }, [reviewRows]);
 
   return (
-    <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-muted p-6">
+    <div className="-m-6 min-h-[calc(100vh-4.5rem)] space-y-6 bg-[#fafafa] p-6 dark:bg-muted">
       <AdminPageHeader
         title={
           <AdminPageTitle icon={MessageSquare}>Outfit reviews</AdminPageTitle>
@@ -243,29 +243,24 @@ export default function AdminReviewsPage() {
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="filter"
                   size="sm"
-                  className="h-9 gap-2 border-border bg-transparent"
+                  className="h-9 gap-2 rounded-full"
                 >
-                  <SlidersHorizontal className="size-4" />
+                  <SlidersHorizontal className="size-3.5" />
                   Filters
                   {hasActiveFilters ? (
                     <span className="size-1.5 rounded-full bg-accent" />
                   ) : null}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 space-y-3 p-3">
-                <p className="text-sm font-semibold text-foreground">
-                  Rating
-                </p>
-                <AdminSegmented
-                  size="sm"
-                  variant="pills"
-                  aria-label="Review rating"
+              <FilterPopoverContent>
+                <SingleFilterGroup
+                  label="Rating"
+                  emptyValue="all"
                   value={ratingFilter}
                   onValueChange={setRatingFilter}
                   options={RATING_FILTER_OPTIONS}
-                  className="flex-wrap"
                 />
                 <fieldset className="space-y-2 border-t border-border pt-2">
                   <legend className="pr-2 text-sm font-semibold text-foreground">Outfits</legend>
@@ -296,7 +291,7 @@ export default function AdminReviewsPage() {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="w-full justify-start"
+                    className="w-full justify-start rounded-full"
                     onClick={() => {
                       clearFilters();
                       setFiltersOpen(false);
@@ -305,7 +300,7 @@ export default function AdminReviewsPage() {
                     Clear filters
                   </Button>
                 ) : null}
-              </PopoverContent>
+              </FilterPopoverContent>
             </Popover>
           </div>
         </div>
@@ -326,7 +321,7 @@ export default function AdminReviewsPage() {
                 <TableHead className="w-[17%]">
                   Reviewer
                 </TableHead>
-                <TableHead className="w-[10%] text-center">
+                <TableHead className="w-20 text-center">
                   Rating
                 </TableHead>
                 <TableHead>
@@ -433,7 +428,6 @@ export default function AdminReviewsPage() {
           replyTrigger.current = null;
         }}>
           <AdminDialogHeader
-            icon={Reply}
             title={replyReview?.reply ? "Edit reply" : "Reply to review"}
             description="Write a public response to the customer’s review."
           />

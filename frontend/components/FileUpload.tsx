@@ -48,8 +48,11 @@ function Thumbnail({file}: {file: File}) {
   const [src, setSrc] = useState("");
   useEffect(() => {
     const url = URL.createObjectURL(file);
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
+    const frame = requestAnimationFrame(() => setSrc(url));
+    return () => {
+      cancelAnimationFrame(frame);
+      URL.revokeObjectURL(url);
+    };
   }, [file]);
   return src ? <Image unoptimized src={src} alt="" width={44} height={44} className="size-11 rounded object-cover" /> : null;
 }

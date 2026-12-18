@@ -25,6 +25,21 @@ export type PackageSelection = {
   imageURL: string;
 };
 
+function matchesSelection(
+  selection: PackageSelection,
+  outfitId: string,
+  variant: Variant,
+  size: string,
+): boolean {
+  return (
+    selection.outfitId === outfitId &&
+    selection.size === size &&
+    (variant._id
+      ? selection.variantId === variant._id
+      : selection.color === variant.color)
+  );
+}
+
 export type PackageContextValue = {
   currentStep: WizardStep;
   packageItem: IPackage;
@@ -53,6 +68,7 @@ export type PackageContextValue = {
   getOutfitCurrentQty: (outfitId: string) => number;
   getOutfitRemaining: (outfitId: string) => number;
   isOutfitComplete: (outfitId: string) => boolean;
+  getAvailableStock: (size: string) => number;
   getMaxAmount: () => number;
 };
 
@@ -105,13 +121,30 @@ export function PackageProvider({
     [getOutfitRemaining],
   );
 
+  const getAvailableStock = useCallback(
+    (size: string) => {
+      const outfitId = activeOutfit?._id;
+      if (!outfitId || !selectedVariant) return 0;
+
+      const stock = selectedVariant.sizes.find((option) => option.size === size)
+        ?.stock ?? 0;
+      const selectedQuantity = selections
+        .filter((selection) =>
+          matchesSelection(selection, outfitId, selectedVariant, size),
+        )
+        .reduce((sum, selection) => sum + selection.quantity, 0);
+
+      return Math.max(0, stock - selectedQuantity);
+    },
+    [activeOutfit, selectedVariant, selections],
+  );
+
   const getMaxAmount = useCallback(() => {
-    if (!activeOutfit || !selectedVariant || !selectedSize) return 0;
-    const sizeData = selectedVariant.sizes.find((s) => s.size === selectedSize);
-    const stock = sizeData?.stock ?? 0;
-    const remaining = getOutfitRemaining(activeOutfit._id!);
-    return Math.max(0, Math.min(stock, remaining));
-  }, [activeOutfit, selectedVariant, selectedSize, getOutfitRemaining]);
+    const outfitId = activeOutfit?._id;
+    if (!outfitId || !selectedSize) return 0;
+
+    return Math.min(getAvailableStock(selectedSize), getOutfitRemaining(outfitId));
+  }, [activeOutfit, selectedSize, getAvailableStock, getOutfitRemaining]);
 
   const selectOutfit = useCallback((outfit: IOutfit) => {
     setActiveOutfit(outfit);
@@ -143,8 +176,10 @@ export function PackageProvider({
   }, []);
 
   const commitSelection = useCallback(() => {
+    const outfitId = activeOutfit?._id;
     if (
       !activeOutfit ||
+      !outfitId ||
       !selectedVariant ||
       !selectedSize ||
       !Number.isSafeInteger(selectedAmount) ||
@@ -154,11 +189,11 @@ export function PackageProvider({
       return;
 
     const itemConfig = packageItem.items.find(
-      (item) => item._id === activeOutfit._id,
+      (item) => item._id === outfitId,
     );
 
     const newSelection: PackageSelection = {
-      outfitId: activeOutfit._id!,
+      outfitId,
       outfitReferenceID: activeOutfit.referenceID,
       outfitName: activeOutfit.name,
       variantId: selectedVariant._id!,
@@ -174,11 +209,8 @@ export function PackageProvider({
     };
 
     setSelections((prev) => {
-      const existingIndex = prev.findIndex(
-        (sel) =>
-          sel.outfitId === activeOutfit._id &&
-          sel.variantId === selectedVariant._id &&
-          sel.size === selectedSize,
+      const existingIndex = prev.findIndex((selection) =>
+        matchesSelection(selection, outfitId, selectedVariant, selectedSize),
       );
       if (existingIndex !== -1) {
         const updated = [...prev];
@@ -196,8 +228,8 @@ export function PackageProvider({
     setSelectedSizeState("");
     setSelectedAmount(1);
 
-    const newTotal = getOutfitCurrentQty(activeOutfit._id!) + selectedAmount;
-    const min = getMinQuantity(activeOutfit._id!);
+    const newTotal = getOutfitCurrentQty(outfitId) + selectedAmount;
+    const min = getMinQuantity(outfitId);
 
     if (newTotal >= min) {
       setActiveOutfit(null);
@@ -308,6 +340,7 @@ export function PackageProvider({
       getOutfitCurrentQty,
       getOutfitRemaining,
       isOutfitComplete,
+      getAvailableStock,
       getMaxAmount,
     }),
     [
@@ -333,6 +366,7 @@ export function PackageProvider({
       getOutfitCurrentQty,
       getOutfitRemaining,
       isOutfitComplete,
+      getAvailableStock,
       getMaxAmount,
     ],
   );

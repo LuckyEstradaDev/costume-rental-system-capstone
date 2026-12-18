@@ -49,7 +49,7 @@ export function RentCheckoutFields({
               <Button
                 id="eventDate"
                 type="button"
-                variant="outline"
+                variant="field"
                 className={cn(
                   "h-10 w-full justify-start gap-2 font-normal",
                   !selectedDate && "text-muted-foreground",
@@ -75,34 +75,36 @@ export function RentCheckoutFields({
           </Popover>
         </div>
 
-        <div className="flex items-start gap-3">
-          <CalendarDays className="mt-0.5 size-6 shrink-0 text-accent" aria-hidden="true" />
-          <div className="min-w-0">
-            <h3 className="text-base font-semibold leading-relaxed text-primary">
-              Return by
-            </h3>
-            <p className="mt-1 text-base leading-relaxed text-muted-foreground" aria-live="polite">
-              {returnDate
-                ? <strong className="font-semibold text-foreground">{formatReadableDate(returnDate)}</strong>
-                : "Select an event date to see your return date."}
-            </p>
+        <div className="space-y-4 rounded-lg bg-primary p-4 text-white">
+          <div className="flex items-center gap-3">
+            <CalendarDays className="size-6 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold leading-relaxed">
+                Return by
+              </h3>
+              <p className="mt-1 text-base leading-relaxed" aria-live="polite">
+                {returnDate
+                  ? <strong className="font-semibold">{formatReadableDate(returnDate)}</strong>
+                  : "Select an event date to see your return date."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Info className="size-6 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold leading-relaxed">
+                Allow time for alterations
+              </h3>
+              <p className="text-base leading-relaxed">
+                We recommend picking up your outfit{" "}
+                <strong className="font-semibold">
+                  at least 2 weeks before your event date
+                </strong>{" "}
+                to allow time for alterations.
+              </p>
+            </div>
           </div>
         </div>
-              <div className="flex items-start gap-3">
-        <Info className="mt-0.5 size-6 shrink-0 text-accent" aria-hidden="true" />
-        <div className="min-w-0">
-          <h3 className="text-base font-semibold leading-relaxed text-primary">
-            Allow time for alterations
-          </h3>
-          <p className="text-base leading-relaxed text-muted-foreground">
-            We recommend picking up your outfit{" "}
-            <strong className="font-semibold text-foreground">
-              at least 2 weeks before your event date
-            </strong>{" "}
-            to allow time for alterations.
-          </p>
-        </div>
-      </div>
       </div>
 
 

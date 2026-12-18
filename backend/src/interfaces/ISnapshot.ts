@@ -13,4 +13,6 @@ export interface Snapshot {
   imageURL: string;
   price: number;
   rentalPrice?: number | null;
+  damagePurchasePriceCents?: number | null;
+  damageRentalCreditCents?: number | null;
 }

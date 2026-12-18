@@ -1,4 +1,8 @@
+"use client";
+
+import {motion} from "framer-motion";
 import {useId, type ReactNode} from "react";
+import {fadeIn} from "@/components/motion";
 
 export function CheckoutSection({
   title,
@@ -10,7 +14,10 @@ export function CheckoutSection({
   const headingId = useId();
 
   return (
-    <section
+    <motion.section
+      variants={fadeIn}
+      initial="hidden"
+      animate="visible"
       aria-labelledby={headingId}
       className="min-w-0 space-y-[calc(var(--spacing)*6+2px)] md:space-y-[calc(var(--spacing)*8+2px)]"
     >
@@ -18,6 +25,6 @@ export function CheckoutSection({
         {title}
       </h2>
       {children}
-    </section>
+    </motion.section>
   );
 }

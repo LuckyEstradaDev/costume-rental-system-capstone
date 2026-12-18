@@ -9,11 +9,11 @@ import {UserAvatar} from "@/components/UserAvatar";
 import {StatusBadge} from "@/components/ui/status-badge";
 import {Skeleton} from "@/components/ui/skeleton";
 import {Button} from "@/components/ui/button";
-import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {Popover, FilterPopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {EmptyState} from "@/components/ui/empty-state";
 import {AdminPageHeader, AdminPageTitle} from "@/features/admin-dashboard/components/AdminPageHeader";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
-import {AdminSegmented} from "@/features/admin-dashboard/components/AdminSegmented";
+import {SingleFilterGroup} from "@/features/reusable/FilterCheckboxGroup";
 import {DropdownMenuItem} from "@/components/ui/dropdown-menu";
 import {CardDropdownMenu} from "@/features/admin-dashboard/inventory-tab/components/CardDropdownMenu";
 import {Dialog, DialogClose} from "@/components/ui/dialog";
@@ -303,7 +303,7 @@ export default function AccountsPage() {
     form.gender;
 
   return (
-    <div className="-m-6 flex min-h-[calc(100vh-4.5rem)] min-w-0 flex-col gap-6 bg-muted p-6 pb-24">
+    <div className="-m-6 flex min-h-[calc(100vh-4.5rem)] min-w-0 flex-col gap-6 bg-[#fafafa] p-6 pb-24 dark:bg-muted">
       <AdminPageHeader
         title={<AdminPageTitle icon={Users}>Accounts</AdminPageTitle>}
       />
@@ -323,26 +323,26 @@ export default function AccountsPage() {
           />
           <Popover>
             <PopoverTrigger asChild>
-              <Button type="button" variant="ghost" size="sm"
-                className="h-9 gap-2 border-border bg-transparent">
+              <Button type="button" variant="filter" size="sm"
+                className="h-9 gap-2 rounded-full">
                 <SlidersHorizontal className="size-3.5" aria-hidden />
                 Filters
                 {statusFilter !== "all" && <span className="size-1.5 rounded-full bg-accent" aria-hidden />}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-72 space-y-3 p-3">
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">Status</p>
-                <AdminSegmented size="sm" variant="pills" aria-label="Account status"
-                  options={ACCOUNT_STATUS_FILTERS} value={statusFilter} onValueChange={setStatusFilter} />
-              </div>
+            <FilterPopoverContent>
+              <SingleFilterGroup
+                label="Status"
+                emptyValue="all"
+                options={ACCOUNT_STATUS_FILTERS} value={statusFilter} onValueChange={setStatusFilter}
+              />
               {statusFilter !== "all" && (
-                <Button type="button" variant="ghost" size="sm" className="w-full justify-start"
+                <Button type="button" variant="ghost" size="sm" className="w-full justify-start rounded-full"
                   onClick={() => setStatusFilter("all")}>
                   Clear filters
                 </Button>
               )}
-            </PopoverContent>
+            </FilterPopoverContent>
           </Popover>
         </div>
       </div>
@@ -367,7 +367,7 @@ export default function AccountsPage() {
                   <TableHead>Address</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="w-px text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="[&_tr]:border-0">
@@ -456,7 +456,6 @@ export default function AccountsPage() {
               actionLabel="Continue"
             >
               <Button type="button" size="lg" className="w-full sm:w-auto">
-                <UserPlus aria-hidden="true" />
                 Add Staff
               </Button>
             </AlertDialogComponent>
@@ -745,7 +744,7 @@ export default function AccountsPage() {
       <AlertDialog open={isStaffView && staffAction?.kind === "delete"} onOpenChange={(open) => {
         if (!open) setStaffAction(null);
       }}>
-        <AlertDialogContent onCloseAutoFocus={restoreStaffActionFocus}>
+        <AlertDialogContent showCloseButton={!isLoading} onCloseAutoFocus={restoreStaffActionFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {staffAction?.kind === "delete" && staffAction.staff.deactivated

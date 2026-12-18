@@ -1,10 +1,10 @@
 "use client";
 
+import {BackButton} from "@/components/ui/back-navigation";
 import {useState} from "react";
 import {useRouter} from "next/navigation";
-import {ArrowLeft, SearchX} from "lucide-react";
+import {SearchX} from "lucide-react";
 
-import {Button} from "@/components/ui/button";
 import {useAuth} from "@/features/auth/hooks/useAuth";
 import {AdminHeader} from "@/features/admin-dashboard/components/AdminHeader";
 import {AdminHeaderSlotsProvider} from "@/features/admin-dashboard/components/AdminHeaderSlots";
@@ -49,10 +49,7 @@ export default function NotFoundPage() {
           </p>
         </div>
       </div>
-      <Button variant="outline" onClick={goBack}>
-        <ArrowLeft aria-hidden />
-        Go back
-      </Button>
+      <BackButton onClick={goBack}>Go back</BackButton>
     </div>
   );
 

@@ -3,11 +3,13 @@
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 import { motion, useReducedMotion } from "framer-motion"
+import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { activateDialogPrimaryAction } from "./dialog-keyboard"
 import { spring } from "@/components/motion/variants"
+import * as styles from "./dialog-styles"
 
 function AlertDialog({
   ...props
@@ -42,7 +44,7 @@ function AlertDialogOverlay({
       <motion.div
         data-slot="alert-dialog-overlay"
         className={cn(
-          "fixed inset-0 z-50 bg-foreground/30 duration-200 data-closed:animate-out data-closed:fade-out-0",
+          styles.dialogOverlay,
           className
         )}
         initial={{ opacity: 0 }}
@@ -57,11 +59,15 @@ function AlertDialogContent({
   className,
   children,
   size = "default",
+  fullscreen = false,
+  showCloseButton = true,
   onOpenAutoFocus,
   onKeyDown,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
+  fullscreen?: boolean
+  showCloseButton?: boolean
 }) {
   const reduce = useReducedMotion()
 
@@ -86,14 +92,26 @@ function AlertDialogContent({
           data-slot="alert-dialog-content"
           data-size={size}
           className={cn(
-            "group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 overflow-y-auto rounded-xl border border-border/60 bg-background p-5 text-foreground outline-none data-[size=default]:max-w-md data-[size=sm]:max-w-xs sm:p-6 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "group/alert-dialog-content",
+            styles.dialogSurface,
+            fullscreen
+              ? cn(styles.dialogLarge, styles.dialogFullscreenContent)
+              : cn(styles.dialogCentered, size === "sm" && "sm:max-w-xs"),
             className
           )}
-          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
+          initial={fullscreen ? false : reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+          animate={fullscreen ? undefined : { opacity: 1, scale: 1, y: 0 }}
           transition={spring}
         >
           {children}
+          {showCloseButton && (
+            <AlertDialogPrimitive.Cancel asChild>
+              <Button type="button" variant="ghost" size="icon-sm" className={styles.dialogClose} data-slot="dialog-close">
+                <XIcon />
+                <span className="sr-only">Close</span>
+              </Button>
+            </AlertDialogPrimitive.Cancel>
+          )}
         </motion.div>
       </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
@@ -108,7 +126,7 @@ function AlertDialogHeader({
     <div
       data-slot="alert-dialog-header"
       className={cn(
-        "grid justify-items-start gap-2 text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-cols-[auto_1fr]",
+        styles.dialogHeader,
         className
       )}
       {...props}
@@ -124,7 +142,7 @@ function AlertDialogFooter({
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        "flex flex-wrap justify-end gap-2 [&>button]:min-h-9",
+        styles.dialogFooter,
         className
       )}
       {...props}
@@ -156,7 +174,7 @@ function AlertDialogTitle({
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
       className={cn(
-        "font-heading text-xl font-semibold text-primary sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
+        styles.dialogTitle,
         className
       )}
       {...props}
@@ -172,7 +190,7 @@ function AlertDialogDescription({
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
       className={cn(
-        "text-base leading-relaxed text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        styles.dialogDescription,
         className
       )}
       {...props}

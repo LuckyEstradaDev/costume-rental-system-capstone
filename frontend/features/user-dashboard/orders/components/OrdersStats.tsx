@@ -1,8 +1,9 @@
 "use client";
 
 import {motion} from "framer-motion";
+import {useEffect, useState} from "react";
 import {StatCard} from "@/components/ui/stat-card";
-import {Clock, ShoppingBag, Ticket} from "@/components/ui/stat-icons";
+import {Clock, Ticket, WarningCircle} from "@/components/ui/stat-icons";
 import {staggerContainer, staggerItem} from "@/components/motion";
 import {IRent} from "../../rent/types/IRent";
 import {IOrder} from "../../buy/types/IOrder";
@@ -13,13 +14,26 @@ type OrdersStatsProps = {
 };
 
 export function OrdersStats({items, isLoading}: OrdersStatsProps) {
-  const orderCount = items.filter((item) => item.type === "purchase").length;
-  const rentCount = items.filter((item) => item.type === "rent").length;
-  const activeCount = items.filter(
-    (item) =>
-      item.status === "pending" ||
-      item.status === "reserved" ||
-      item.status === "active",
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  let overdueCount = 0;
+  let activeRentalCount = 0;
+  for (const item of items) {
+    if (item.type !== "rent") continue;
+    const pastDue = item.duedate != null && new Date(item.duedate).getTime() < now;
+    if (item.status === "overdue" || (item.status === "active" && pastDue)) {
+      overdueCount++;
+    } else if (item.status === "active") {
+      activeRentalCount++;
+    }
+  }
+  const pendingPaymentCount = items.filter(
+    (item) => item.status !== "cancelled" &&
+      (item.payment?.status === "pending" || (!item.payment && item.status === "pending")),
   ).length;
 
   return (
@@ -31,24 +45,24 @@ export function OrdersStats({items, isLoading}: OrdersStatsProps) {
     >
       <motion.div variants={staggerItem}>
         <StatCard
-          label="Orders"
-          value={orderCount}
-          icon={<ShoppingBag />}
+          label="Overdue"
+          value={overdueCount}
+          icon={<WarningCircle />}
           isLoading={isLoading}
         />
       </motion.div>
       <motion.div variants={staggerItem}>
         <StatCard
-          label="Rents"
-          value={rentCount}
+          label="Out on Rent"
+          value={activeRentalCount}
           icon={<Ticket />}
           isLoading={isLoading}
         />
       </motion.div>
       <motion.div variants={staggerItem} className="col-span-2 md:col-span-1">
         <StatCard
-          label="In progress"
-          value={activeCount}
+          label="Pending Payments"
+          value={pendingPaymentCount}
           icon={<Clock />}
           isLoading={isLoading}
         />

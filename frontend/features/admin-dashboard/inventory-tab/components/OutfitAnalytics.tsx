@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   TShirt,
   Warning,
+  WarningCircle,
 } from "@/components/ui/stat-icons";
 import {fetchOutfitStats} from "../services/outfitService";
 import {useQuery} from "@tanstack/react-query";
@@ -27,16 +28,22 @@ export default function OutfitAnalytics() {
       icon: <Warning />,
     },
     {
-      label: "Rented Outfits",
+      label: "Out on Rent",
       value: Number(data?.rentedOutfits) || 0,
       context: "Currently out on rent",
       icon: <CalendarCheck />,
     },
+    {
+      label: "Damaged Outfits",
+      value: data?.damagedOutfits ?? 0,
+      context: "Held for damage or under repair",
+      icon: <WarningCircle />,
+    },
   ];
 
   return (
-    <div className="grid min-w-0 w-full grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
-      {stats.map(({label, value, context, icon}, index) => (
+    <div className="grid min-w-0 w-full grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4">
+      {stats.map(({label, value, context, icon}) => (
         <StatCard
           key={label}
           label={label}
@@ -44,12 +51,6 @@ export default function OutfitAnalytics() {
           context={context}
           icon={icon}
           isLoading={isLoading}
-          // On the two-column mobile grid the last card takes the full row.
-          className={
-            stats.length === 3 && index === stats.length - 1
-              ? "col-span-2 sm:col-span-1"
-              : undefined
-          }
         />
       ))}
     </div>

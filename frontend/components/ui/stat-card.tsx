@@ -55,7 +55,7 @@ function DeltaBadge({
   // headline number.
   const textSize = size === "lg" ? "text-sm" : "text-[11px]";
   const iconSize = size === "lg" ? "size-3.5" : "size-3";
-  const captionClass = cn("font-normal text-primary-foreground/70", textSize);
+  const captionClass = cn("font-normal text-primary-foreground", textSize);
 
   if (!delta.hasPrevious) {
     return <span className={captionClass}>No prior period</span>;
@@ -74,7 +74,7 @@ function DeltaBadge({
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-0.5 font-medium text-primary-foreground/70",
+          "inline-flex items-center gap-0.5 font-medium text-primary-foreground",
           textSize,
         )}
       >
@@ -88,15 +88,14 @@ function DeltaBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-0.5 font-medium",
+        "inline-flex items-center gap-0.5 font-medium text-primary-foreground",
         textSize,
-        up ? "text-emerald-300" : "text-red-300",
       )}
     >
       {up ? (
-        <ArrowUpRight className={iconSize} />
+        <ArrowUpRight className={cn(iconSize, "text-emerald-300")} />
       ) : (
-        <ArrowDownRight className={iconSize} />
+        <ArrowDownRight className={cn(iconSize, "text-red-300")} />
       )}
       {up ? "+" : ""}
       {rounded}% vs prev
@@ -121,7 +120,7 @@ export function StatCard({
   // it. It is clipped to a single line so the title row keeps a fixed height
   // and the number below it stays centred.
   const labelClass = cn(
-    "min-w-0 truncate text-primary-foreground/70",
+    "min-w-0 truncate text-primary-foreground",
     isLg ? "text-base sm:text-xl" : "text-xs sm:text-[15px]",
     // The line height goes last on purpose: tailwind-merge drops a line
     // height that a font size class comes after, and this row is sized by
@@ -152,7 +151,7 @@ export function StatCard({
 
   const deltaRow = delta ? <DeltaBadge delta={delta} size={size} /> : null;
   const contextClass = cn(
-    "truncate text-primary-foreground/70",
+    "truncate text-primary-foreground",
     isLg ? "text-sm" : "text-[11px]",
   );
 

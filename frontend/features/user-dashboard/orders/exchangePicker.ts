@@ -6,21 +6,23 @@ import type {IOrder} from "../buy/types/IOrder";
 
 type ExchangeOrder = {
   status: string;
+  damagePenaltyRentId?: string;
   payment?: {status?: string; paidAt?: string | Date} | null;
   items: {quantity: number}[];
   exchanges?: PurchaseExchange[];
 };
 
-export function countPickedUnits(order: ExchangeOrder, index: number) {
-  return order.exchanges?.reduce((count, entry) => count +
-    (entry.itemIndex === index && entry.status !== "declined" ? entry.replacement.quantity : 0), 0) ?? 0;
+export function availableExchangeCopies(order: ExchangeOrder, index: number) {
+  const requested = new Set(order.exchanges?.filter((entry) => entry.itemIndex === index)
+    .flatMap((entry) => entry.originalUnits ?? []));
+  return Array.from({length: order.items[index]?.quantity ?? 0}, (_, unit) => unit + 1)
+    .filter((unit) => !requested.has(unit));
 }
 
 export function canExchangeUnit(order: ExchangeOrder, index: number) {
-  const item = order.items[index];
-  return !!item && (order.status === "cancelled" || order.status === "received") &&
+  return !order.damagePenaltyRentId && (order.status === "cancelled" || order.status === "received") &&
     (order.payment?.status === "paid" || !!order.payment?.paidAt) &&
-    countPickedUnits(order, index) < item.quantity;
+    availableExchangeCopies(order, index).length > 0;
 }
 
 export function exchangePath(orderId: string, index?: number) {
@@ -36,16 +38,21 @@ export type ExchangePick = {
   quantity: number;
   name: string;
   color: string;
+  price: number;
+  imageURL?: string;
 };
+
+type ExchangeCopy = {itemIndex: number; copy: number};
+export type ExchangeDraftPick = ExchangePick & ExchangeCopy;
 
 type ExchangeDraft = {
   orderId: string;
   order: IOrder;
-  quantities: Record<number, number>;
-  picks: ExchangePick[];
-  setQuantity: (index: number, quantity: number) => void;
+  activeCopy: ExchangeCopy | null;
+  picks: ExchangeDraftPick[];
+  selectCopy: (copy: ExchangeCopy) => void;
   addPick: (pick: ExchangePick) => void;
-  removePick: (pick: ExchangePick) => void;
+  removePick: (pick: ExchangeDraftPick) => void;
 };
 
 export const ExchangeDraftContext = createContext<ExchangeDraft | null>(null);
@@ -64,8 +71,13 @@ export type ExchangePicker = {
 };
 export const ExchangeContext = createContext<ExchangePicker | null>(null);
 export const useExchangePicker = () => useContext(ExchangeContext);
+export function exchangeDifferenceCents(replacementPrice: number, originalPrice: number, quantity: number) {
+  return Math.max(0, Math.round(replacementPrice * 100) - Math.round(originalPrice * 100)) * quantity;
+}
+
 export function matchesExchange(outfit: IOutfit, exchange: ExchangePicker) {
-  return !!exchange.category.trim() && outfit.category.trim().toLowerCase() === exchange.category.trim().toLowerCase() &&
-    outfit.price != null && String(outfit.price).trim() !== "" && Number(Number(outfit.price)) === exchange.originalPrice &&
+  return !!outfit._id && outfit._id.toLowerCase() !== exchange.originalId.toLowerCase() &&
+    !!exchange.category.trim() && outfit.category.trim().toLowerCase() === exchange.category.trim().toLowerCase() &&
+    outfit.price != null && String(outfit.price).trim() !== "" && Number.isFinite(Number(outfit.price)) && Number(outfit.price) >= 0 &&
     outfit.variants.some(variant => variant.sizes.some(size => size.stock > 0));
 }

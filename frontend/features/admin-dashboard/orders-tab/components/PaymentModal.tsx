@@ -10,7 +10,6 @@ import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {formatCurrency} from "@/lib/formatters";
 import {Button} from "@/components/ui/button";
-import {Banknote, CheckCircle2} from "lucide-react";
 
 export default function PaymentModal({
   isCashDialogOpen,
@@ -37,9 +36,8 @@ export default function PaymentModal({
 }) {
   return (
     <Dialog open={isCashDialogOpen} onOpenChange={setIsCashDialogOpen}>
-      <AdminDialogContent width="sm">
+      <AdminDialogContent width="sm" showCloseButton={!isUpdating}>
         <AdminDialogHeader
-          icon={Banknote}
           title="Cash payment"
           description="Enter the cash received from the customer."
         />
@@ -89,7 +87,6 @@ export default function PaymentModal({
             disabled={isUpdating}
             onClick={handleConfirmCashPayment}
           >
-            <CheckCircle2 className="size-4" />
             Confirm payment
           </Button>
         </AdminDialogFooter>

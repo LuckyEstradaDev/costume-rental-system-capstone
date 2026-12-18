@@ -1,10 +1,11 @@
 "use client";
 
+import {BackLink} from "@/components/ui/back-navigation";
 import Link from "next/link";
 import {useParams, useRouter} from "next/navigation";
 import {motion} from "framer-motion";
 import {isAxiosError} from "axios";
-import {ArrowLeft, ChevronLeft, CreditCard, SearchX, XCircle} from "lucide-react";
+import {Info, SearchX} from "lucide-react";
 import {fadeInUp} from "@/components/motion";
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -30,10 +31,10 @@ import type {UserOrderDetails} from "@/features/user-dashboard/orders/services/o
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {ONLINE_PAYMENT_METHODS} from "@/features/user-dashboard/payment/types/IPaymongo";
 import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages";
-import {Alert, useNotification} from "@/components/ui/alert";
+import {useNotification} from "@/components/ui/alert";
 
 const PAYABLE_METHODS = [...ONLINE_PAYMENT_METHODS, "online"];
-const orderCanvas = "min-w-0 space-y-6";
+const orderCanvas = "order-detail-typography min-w-0 space-y-6";
 
 export default function OrderDetailsPage() {
   const router = useRouter();
@@ -126,10 +127,13 @@ export default function OrderDetailsPage() {
       : ["pending", "reserved", "ready"];
   const canCancel = Boolean(
     order && cancellableStatuses.includes(order.status) &&
+      !(order.type === "purchase" && order.damagePenaltyRentId) &&
       !(order.returnInspectionRequired && (order.status === "active" || order.status === "overdue")),
   );
 
   const fullyPaid = order?.payment?.status === "paid" || Boolean(order?.payment?.paidAt);
+  const showExchangeNote = order?.type === "purchase" && fullyPaid &&
+    (order.status === "cancelled" || order.status === "received");
   const exchangeItemIndex = order?.type === "purchase"
     ? order.items.findIndex((_, index) => canExchangeUnit(order, index))
     : -1;
@@ -139,12 +143,7 @@ export default function OrderDetailsPage() {
   const {data: packages = []} = usePackages();
 
   const backToOrdersAction = (
-    <Button asChild variant="outline">
-      <Link href="/dashboard/orders">
-        <ArrowLeft className="size-4" aria-hidden />
-        Back to orders
-      </Link>
-    </Button>
+    <BackLink href="/dashboard/orders">Back to orders</BackLink>
   );
 
   if (!isValidOrderReference) {
@@ -189,17 +188,9 @@ export default function OrderDetailsPage() {
             <h1 className="break-all text-2xl font-semibold sm:text-3xl">
               {order.referenceID}
             </h1>
-            {exchangeItemIndex >= 0 && (
-              <Button asChild variant="secondary" size="lg">
-                <Link href={exchangePath(orderId)}>Request exchange</Link>
-              </Button>
-            )}
           </div>
         </motion.div>
       </div>
-      {(order.status === "cancelled" || order.status === "received") && fullyPaid && order.type === "purchase" && (
-        <Alert title="Fully paid purchases can be exchanged for an in-stock outfit in the same category at the same price." variant="info" />
-      )}
       {order.status === "cancelled" && order.cancellationReason && (
         <p className="text-sm text-muted-foreground">Cancellation reason: {order.cancellationReason}</p>
       )}
@@ -278,6 +269,22 @@ export default function OrderDetailsPage() {
         }}
       />
 
+      {(showExchangeNote || exchangeItemIndex >= 0) && (
+        <section aria-label="Order exchange" className="flex flex-col gap-3 rounded-lg border border-border/60 bg-background px-4 py-3.5 sm:flex-row sm:items-center">
+          {showExchangeNote && (
+            <p className="flex min-w-0 flex-1 items-start gap-3 text-sm font-semibold text-primary">
+              <Info aria-hidden className="mt-0.5 size-5 shrink-0" />
+              Fully paid purchases can be exchanged for a different in-stock outfit in the same category. Pay any price increase at handover. Lower-priced replacements have no refund.
+            </p>
+          )}
+          {exchangeItemIndex >= 0 && (
+            <Button asChild variant="default" size="lg" className="self-end sm:ml-auto sm:self-auto">
+              <Link href={exchangePath(orderId)}>Request exchange</Link>
+            </Button>
+          )}
+        </section>
+      )}
+
       {showActionBar && (
         <motion.div
           initial={{opacity: 0, y: 48}}
@@ -299,7 +306,6 @@ export default function OrderDetailsPage() {
                   variant="destructive"
                   className="h-11 flex-1 gap-2 px-3 text-[0.95rem] sm:flex-none sm:px-5"
                 >
-                  <XCircle className="size-[1.125rem]" />
                   Cancel order
                 </Button>
               </AlertDialogComponent>
@@ -311,7 +317,6 @@ export default function OrderDetailsPage() {
                 className="h-11 flex-1 gap-2 px-3 text-[0.95rem] sm:flex-none sm:px-5"
                 onClick={() => router.push(`/dashboard/payment/status?order_id=${encodeURIComponent(order.referenceID ?? orderId)}`)}
               >
-                <CreditCard className="size-4" />
                 Pay now
               </Button>
             )}
@@ -324,12 +329,7 @@ export default function OrderDetailsPage() {
 
 function BackToOrdersButton() {
   return (
-    <Link
-      href="/dashboard/orders"
-      className="inline-flex cursor-pointer items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-    >
-      <ChevronLeft className="size-4" /> Back to orders
-    </Link>
+    <BackLink href="/dashboard/orders">Back to orders</BackLink>
   );
 }
 

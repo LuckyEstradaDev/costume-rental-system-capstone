@@ -1,5 +1,6 @@
 "use client";
 
+import {BackLink} from "@/components/ui/back-navigation";
 import {useRef, useState} from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -103,12 +104,7 @@ export default function ForgotPassword() {
             <p className="text-base text-muted-foreground leading-relaxed">
               Sign in with your new password.
             </p>
-            <Link
-              href="/login"
-              className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
-            >
-              Back to sign in
-            </Link>
+            <BackLink href="/login">Back to sign in</BackLink>
           </div>
         ) : stage === "verify" ? (
           <div className="space-y-6">
@@ -208,12 +204,7 @@ export default function ForgotPassword() {
                 {stage === "email" ? "Send reset code" : "Reset password"}
               </Button>
             </FieldGroup>
-            <Link
-              href="/login"
-              className="inline-block text-sm text-foreground underline underline-offset-4"
-            >
-              Back to sign in
-            </Link>
+            <BackLink href="/login">Back to sign in</BackLink>
           </form>
         )}
       </div>

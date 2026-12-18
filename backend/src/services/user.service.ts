@@ -1,3 +1,4 @@
+import {depositsInCustody} from "../utils/rentalDeposits.js";
 import type {IPayment} from "../interfaces/IPayment.js";
 import {UserRepository} from "../repositories/UserRepository.js";
 import {OrderRepository} from "../repositories/OrderRepository.js";
@@ -236,6 +237,9 @@ export const updateOrderOrRentStatusService = async (
 
   const inspection = await getDamageTransaction(id);
   if (!inspection) return null;
+  if (inspection.type === "purchase" && inspection.damagePenaltyRentId) {
+    throw new HTTPError("Manage this damage penalty purchase from the original rental.", 409);
+  }
   if (inspection.reservationDamage?.length) {
     if (status !== "cancelled") {
       throw new HTTPError("This reservation is blocked by inventory damage.", 409);
@@ -255,8 +259,8 @@ export const updateOrderOrRentStatusService = async (
       (inspection.status === "active" || inspection.status === "overdue")) {
     throw new HTTPError("Use the garment inspection to return this rental.", 409);
   }
-  if (status === "returned" && (inspection.handoverInspection ||
-      ("securityDeposit" in inspection && inspection.securityDeposit?.type === "Cash" && inspection.securityDeposit.status === "Held"))) {
+  if (status === "returned" && (inspection.handoverInspection || (inspection.type === "rent" && inspection.rentalPenaltyPolicy) ||
+      ("securityDeposit" in inspection && depositsInCustody(inspection).length > 0))) {
     throw new HTTPError("Use the garment inspection to mark this rental returned.", 409);
   }
 
@@ -402,6 +406,7 @@ export const updateOrderOrRentStatusService = async (
 
   const updatedRent = await rentRepo.findByIdAndUpdate(String(rent._id), updateData, {
     status: rent.status, returnInspectionId: null, "reservationDamage.0": {$exists: false},
+    ...(status === "returned" ? {depositRevision: rent.depositRevision ?? null} : {}),
   });
   if (!updatedRent) {
     if (deductAtPickup) await outfitRepo.restoreStockFromItems(rent.items);

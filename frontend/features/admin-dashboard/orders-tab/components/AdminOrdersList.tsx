@@ -1,18 +1,14 @@
 import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
-import Image from "next/image";
 import {useRouter} from "next/navigation";
 import {useMemo, useState} from "react";
 import {
-  CalendarClock,
-  Layers,
   Receipt,
-  ShoppingBag,
   SlidersHorizontal,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {
   Popover,
-  PopoverContent,
+  FilterPopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
@@ -25,7 +21,7 @@ import {
 } from "@/components/ui/table";
 import {EmptyState} from "@/components/ui/empty-state";
 import {AdminSearchInput} from "@/features/admin-dashboard/components/AdminSearchInput";
-import {AdminSegmented} from "@/features/admin-dashboard/components/AdminSegmented";
+import {SingleFilterGroup} from "@/features/reusable/FilterCheckboxGroup";
 import {
   formatCurrency,
   formatReadableDate,
@@ -39,7 +35,7 @@ import {
 } from "@/lib/package-identity";
 import {AdminOrderStatusBadge} from "./AdminOrderStatusBadge";
 import type {AdminOrderItem, AdminOrderStatus} from "../types/IAdminOrder";
-import {getSafeAdminOrderImageSrc} from "../utils/image";
+import {OrderImage} from "@/features/user-dashboard/orders/components/OrderImage";
 import {sortArrayByLatestDate} from "@/lib/helper";
 import {getOutfitBranchLabel} from "@/features/admin-dashboard/inventory-tab/constants/constants";
 
@@ -162,14 +158,14 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
     <Table gridlines>
       <TableHeader className="[&_tr]:border-0">
         <TableRow className="border-0 hover:bg-transparent">
-          <TableHead className="w-px">Items</TableHead>
-          <TableHead>Reference ID</TableHead>
+          <TableHead className="w-px px-2">Items</TableHead>
+          <TableHead className="w-px px-2">Reference ID</TableHead>
           <TableHead>Customer name</TableHead>
           <TableHead>Type</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Payment method</TableHead>
           {activeTab === "rents" && (
-            <TableHead className="min-w-44">Event date</TableHead>
+            <TableHead>Event date</TableHead>
           )}
           <TableHead className="text-right">Total</TableHead>
         </TableRow>
@@ -210,9 +206,9 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
             <PopoverTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
+                variant="filter"
                 size="sm"
-                className="h-9 gap-2 border-border bg-transparent"
+                className="h-9 gap-2 rounded-full"
               >
                 <SlidersHorizontal className="size-3.5" />
                 Filters
@@ -221,60 +217,30 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
                 ) : null}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-72 space-y-3 p-3">
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">
-                  Order type
-                </p>
-                <AdminSegmented
-                  size="sm"
-                  variant="pills"
-                  aria-label="Order type"
-                  value={activeTab}
-                  onValueChange={setActiveTab}
-                  options={[
-                    {
-                      value: "all",
-                      label: "All",
-                      icon: Layers,
-                      count: filteredOrders.length,
-                    },
-                    {
-                      value: "rents",
-                      label: "Rents",
-                      icon: CalendarClock,
-                      count: rentOrders.length,
-                    },
-                    {
-                      value: "purchases",
-                      label: "Purchases",
-                      icon: ShoppingBag,
-                      count: buyOrders.length,
-                    },
-                  ]}
-                  className="flex-wrap"
-                />
-              </div>
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">
-                  Status
-                </p>
-                <AdminSegmented
-                  size="sm"
-                  variant="pills"
-                  aria-label="Order status"
-                  value={statusFilter}
-                  onValueChange={setStatusFilter}
-                  options={STATUS_FILTER_OPTIONS}
-                  className="flex-wrap [&>button]:min-w-24"
-                />
-              </div>
+            <FilterPopoverContent>
+              <SingleFilterGroup
+                label="Order type"
+                emptyValue="all"
+                value={activeTab}
+                onValueChange={setActiveTab}
+                options={[
+                  {value: "rents", label: `Rents (${rentOrders.length})`},
+                  {value: "purchases", label: `Purchases (${buyOrders.length})`},
+                ]}
+              />
+              <SingleFilterGroup
+                label="Status"
+                emptyValue="all"
+                value={statusFilter}
+                onValueChange={setStatusFilter}
+                options={STATUS_FILTER_OPTIONS}
+              />
               {hasActiveFilters ? (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="w-full justify-start"
+                  className="w-full justify-start rounded-full"
                   onClick={() => {
                     clearFilters();
                     setFiltersOpen(false);
@@ -283,7 +249,7 @@ export function AdminOrdersList({orders, packages}: AdminOrdersListProps) {
                   Clear filters
                 </Button>
               ) : null}
-            </PopoverContent>
+            </FilterPopoverContent>
           </Popover>
         </div>
       </div>
@@ -339,20 +305,23 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
         }
       }}
     >
-      <TableCell>
-        <div className="flex w-max items-center gap-3">
-          <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-background">
-            <Image
-              src={getSafeAdminOrderImageSrc(identity.imageURL)}
+      <TableCell className="px-2">
+        <div className="flex w-max items-center gap-2">
+          <div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-background">
+            <OrderImage
+              src={identity.imageURL}
               alt=""
               fill
               className="object-cover"
             />
           </div>
           <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
-              <p className="max-w-40 truncate font-semibold text-foreground" title={identity.name}>
-                {identity.name || "Order"}
+            <p className="max-w-32 truncate font-semibold text-foreground" title={identity.name}>
+              {identity.name || "Order"}
+            </p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-xs whitespace-nowrap text-muted-foreground">
+                {itemCount} item{itemCount === 1 ? "" : "s"}
               </p>
               {identity.isPackage && (
                 <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
@@ -360,14 +329,11 @@ function AdminOrderRow({order, showEventDate, packages}: AdminOrderRowProps) {
                 </span>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
-              {itemCount} item{itemCount === 1 ? "" : "s"}
-            </p>
           </div>
         </div>
       </TableCell>
-      <TableCell className="font-medium whitespace-nowrap">
-        {order.referenceID || order._id}
+      <TableCell className="px-2 font-medium">
+        <span className="block w-max max-w-32 wrap-anywhere">{order.referenceID || order._id}</span>
       </TableCell>
       <TableCell className="whitespace-nowrap">{getCustomerName(order)}</TableCell>
       <TableCell className="font-medium capitalize">{order.type}</TableCell>
