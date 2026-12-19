@@ -1,5 +1,9 @@
 # AR Virtual Try-On
 
+> Follow the [numbered AR implementation guide](../../../../ar-try-on-implementation/1-prepare-garment-and-inventory.md) for the current storefront code. The calibration and capture sections below describe an earlier workflow.
+
+`ARRoot` selects the viewport layout below `64rem` and passes that choice to `MeasurementCapture`. The mobile editor keeps the frozen frame visible while users open the marking instructions and holds the card magnifier at the top left during a drag. [Responsive dialog setup](../../../../ar-try-on-implementation/2-open-try-on-and-start-camera.md) · [Frozen-frame editor](../../../../ar-try-on-implementation/5-capture-body-measurements.md)
+
 This feature overlays a 3D garment on the shopper's webcam feed and tells them
 whether a chosen size fits. It runs entirely in the browser: Three.js renders the
 garment, MediaPipe Pose estimates the body, and a small amount of math maps one

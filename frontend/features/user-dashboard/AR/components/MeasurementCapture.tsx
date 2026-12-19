@@ -1,5 +1,6 @@
-import {useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type RefObject} from "react";
+import {useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject} from "react";
 import Image from "next/image";
+import {ChevronDown} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
 import {Input} from "@/components/ui/input";
@@ -12,9 +13,10 @@ import {M_TO_IN} from "../lib/bodyFit";
 import {ID_CARD_LONG_EDGE_M, sanitizeFactor} from "../lib/calibration";
 import type {AcceptedCapture} from "../lib/measurementCapture";
 import type {FramePoint, FrameRequest, MeasurementFrame} from "../lib/measurementFrame";
-import {CardMagnifier, type MagnifierPosition} from "./CardMagnifier";
+import {CardMagnifier, type CardCorner} from "./CardMagnifier";
 
 type Props = {
+  fullscreen: boolean;
   requestRef: RefObject<FrameRequest | null>;
   accepted: AcceptedCapture | null;
   onMeasuringChange: (measuring: boolean) => void;
@@ -28,18 +30,10 @@ type Drag = {
   handle: Handle;
   pointerId: number;
   offset: FramePoint;
-  cardCorner?: Pick<MagnifierPosition, "cornerX" | "cornerY">;
 };
 
-const DESKTOP_QUERY = "(min-width: 64rem)";
-const MOBILE_HEADER = "shrink-0 pl-[max(0.75rem,env(safe-area-inset-left))] pr-14 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2";
+const MOBILE_HEADER = "shrink-0 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[calc(3.5rem+env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-2";
 const MOBILE_BAR = "mt-auto shrink-0 border-t bg-popover pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]";
-
-function subscribeToDesktop(change: () => void) {
-  const query = window.matchMedia(DESKTOP_QUERY);
-  query.addEventListener("change", change);
-  return () => query.removeEventListener("change", change);
-}
 
 function subscribeToViewport(change: () => void) {
   const viewport = window.visualViewport ?? window;
@@ -71,6 +65,31 @@ const MARKING_GUIDES = {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const distance = (a: FramePoint, b: FramePoint) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: FramePoint, b: FramePoint) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+
+function MobileMarkingGuide({title, children}: {title: string; children: ReactNode}) {
+  const [open, setOpen] = useState(false);
+  const guideId = useId();
+
+  return (
+    <div className="relative z-20 shrink-0 pb-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
+      <div className="relative">
+        <h3>
+          <Button type="button" variant="outline" className="min-h-10 w-full justify-between" aria-expanded={open}
+            aria-controls={guideId} onClick={() => setOpen(!open)}>
+            <span>{title}</span>
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              Instructions
+              <ChevronDown aria-hidden="true" className={open ? "rotate-180" : undefined} />
+            </span>
+          </Button>
+        </h3>
+        <div id={guideId} hidden={!open} className="absolute inset-x-0 top-full mt-2 max-h-[40dvh] overflow-y-auto overscroll-contain rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-lg">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
   frame: MeasurementFrame;
@@ -105,7 +124,7 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
   const [cuff, setCuff] = useState<FramePoint | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
-  const [magnifier, setMagnifier] = useState<MagnifierPosition | null>(null);
+  const [magnifiedCorner, setMagnifiedCorner] = useState<CardCorner | null>(null);
   const cuffShoulder = cuff && (cuff.x < (shoulderLeft.x + shoulderRight.x) / 2 ? shoulderLeft : shoulderRight);
   const cardHeight = card.width * ID_CARD_ASPECT;
   const scale = ID_CARD_LONG_EDGE_M / card.width;
@@ -127,7 +146,7 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
     drag.current = null;
     setPhase(next);
     setGuideOpen(next !== "card" && next !== "review");
-    setMagnifier(null);
+    setMagnifiedCorner(null);
   }
 
   function framePoint(event: PointerEvent<SVGElement>): FramePoint | null {
@@ -183,32 +202,20 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
     const point = framePoint(event);
     if (!point) return;
     event.stopPropagation();
-    const active: Drag = {handle, pointerId: event.pointerId, offset: {x: point.x - origin.x, y: point.y - origin.y}};
     if (fullscreen && (handle === "card" || handle === "cardResize")) {
-      active.cardCorner = {
+      setMagnifiedCorner({
         cornerX: handle === "cardResize" || point.x >= card.x + card.width / 2 ? 1 : 0,
         cornerY: handle === "cardResize" || point.y >= card.y + cardHeight / 2 ? 1 : 0,
-      };
-      showMagnifier(event, active.cardCorner);
+      });
     }
-    drag.current = active;
+    drag.current = {handle, pointerId: event.pointerId, offset: {x: point.x - origin.x, y: point.y - origin.y}};
     svgRef.current?.setPointerCapture(event.pointerId);
-  }
-
-  function showMagnifier(event: PointerEvent<SVGElement>, corner: NonNullable<Drag["cardCorner"]>) {
-    const bounds = svgRef.current?.getBoundingClientRect();
-    if (!bounds) return;
-    setMagnifier({
-      ...corner,
-      left: event.clientX > bounds.left + bounds.width / 2,
-      top: event.clientY > bounds.top + bounds.height / 2,
-    });
   }
 
   function stopDrag(event: PointerEvent<SVGElement>) {
     if (drag.current?.pointerId !== event.pointerId) return;
     drag.current = null;
-    setMagnifier(null);
+    setMagnifiedCorner(null);
   }
 
   function nudge(event: KeyboardEvent<SVGElement>, handle: Handle, point: FramePoint) {
@@ -274,39 +281,40 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
     </p>
   );
 
-  if (fullscreen && guideOpen && markingGuide) {
-    return (
-      <>
-        <div className={MOBILE_HEADER}>
-          <h3 className="font-medium">{markingGuide.title}</h3>
-          <p>{markingGuide.instruction}</p>
-        </div>
-        <div className="relative min-h-0 flex-1 bg-black">
-          <Image src={markingGuide.image} alt={markingGuide.alt} fill sizes="100vw" className="object-contain" />
-        </div>
-        <div className={MOBILE_BAR}>
-          <Button className="w-full" onClick={() => setGuideOpen(false)}>Start marking</Button>
-        </div>
-      </>
-    );
-  }
+  const cardInstructions = (
+    <>
+      <p>Drag the rectangle over your card and resize it with the bottom-right handle. Line up the <strong>green border directly on the card’s four outer edges</strong>, including the top, bottom, left, and right sides.</p>
+      <p>The left and right edges set the scale for every measurement. Once the border matches the card, select <strong>Confirm card</strong>.</p>
+      <p className="text-muted-foreground">If an edge is covered or the card looks tilted, select <strong>{fullscreen ? "Retake" : "Retake frame"}</strong> and hold it flat with all four corners visible.</p>
+    </>
+  );
 
   return (
     <>
-      {phase === "card" && (
-        <div className={fullscreen ? MOBILE_HEADER : "space-y-1 text-sm"}>
+      {fullscreen && phase === "card" && (
+        <MobileMarkingGuide key={phase} title="1. Match the card">
+          <div className="space-y-1">{cardInstructions}</div>
+        </MobileMarkingGuide>
+      )}
+      {fullscreen && markingGuide && (
+        <MobileMarkingGuide key={phase} title={markingGuide.title}>
+          <p>{markingGuide.instruction}</p>
+          <Image src={markingGuide.image} alt={markingGuide.alt} sizes="(max-width: 480px) 85vw, 20rem"
+            className="mx-auto mt-2 h-auto max-h-44 w-full max-w-80 rounded-md object-contain" />
+        </MobileMarkingGuide>
+      )}
+      {!fullscreen && phase === "card" && (
+        <div className="space-y-1 text-sm">
           <h3 className="font-medium">1. Match the card</h3>
-          <p>Drag the rectangle over your card and resize it with the bottom-right handle. Line up the <strong>green border directly on the card’s four outer edges</strong>, including the top, bottom, left, and right sides.</p>
-          <p className={fullscreen ? "hidden" : undefined}>The left and right edges set the scale for every measurement. Once the border matches the card, select <strong>Confirm card</strong>.</p>
-          <p className="text-muted-foreground">If an edge is covered or the card looks tilted, select <strong>Retake frame</strong> and hold it flat with all four corners visible.</p>
+          {cardInstructions}
         </div>
       )}
-      {markingGuide && (
+      {!fullscreen && markingGuide && (
         <>
-          <div className={fullscreen ? MOBILE_HEADER : "space-y-1 text-sm"}>
+          <div className="space-y-1 text-sm">
             <h3 ref={stepTitleRef} tabIndex={-1} className="font-medium">{markingGuide.title}</h3>
             <p>{markingGuide.instruction}</p>
-            {phase === "shoulders" && !fullscreen && <p>Use the arrow keys to fine-tune a selected crosshair.</p>}
+            {phase === "shoulders" && <p>Use the arrow keys to fine-tune a selected crosshair.</p>}
           </div>
           <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
             <DialogContent className="max-h-[90dvh] overflow-y-auto"
@@ -344,7 +352,6 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
               const point = framePoint(event);
               if (!point) return;
               move(active.handle, {x: point.x - active.offset.x, y: point.y - active.offset.y});
-              if (active.cardCorner) showMagnifier(event, active.cardCorner);
             }}
             onPointerUp={stopDrag}
             onPointerCancel={stopDrag}
@@ -386,8 +393,8 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
               </>
             )}
           </svg>
-          {fullscreen && phase === "card" && magnifier && (
-            <CardMagnifier frame={frame} outline={{...card, height: cardHeight}} position={magnifier} />
+          {fullscreen && phase === "card" && magnifiedCorner && (
+            <CardMagnifier frame={frame} outline={{...card, height: cardHeight}} corner={magnifiedCorner} />
           )}
         </div>
       )}
@@ -435,14 +442,12 @@ function Measurements({shoulder, torso, sleeve, waist}: {shoulder: number; torso
   );
 }
 
-export function MeasurementCapture({requestRef, accepted, onMeasuringChange, onAccept}: Props) {
-  const isDesktop = useSyncExternalStore(subscribeToDesktop, () => window.matchMedia(DESKTOP_QUERY).matches, () => false);
+export function MeasurementCapture({fullscreen, requestRef, accepted, onMeasuringChange, onAccept}: Props) {
   const visibleHeight = useSyncExternalStore(
     subscribeToViewport,
     () => window.visualViewport?.height ?? window.innerHeight,
     () => undefined,
   );
-  const fullscreen = !isDesktop;
   const compactSetup = fullscreen && visibleHeight !== undefined && visibleHeight < 430;
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
@@ -490,8 +495,8 @@ export function MeasurementCapture({requestRef, accepted, onMeasuringChange, onA
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild><Button>{accepted ? "View measurements" : "Measure body"}</Button></DialogTrigger>
       <DialogContent
-        placement={fullscreen ? "fullscreen" : "center"}
-        style={fullscreen && visibleHeight ? {top: visibleHeight / 2, height: `calc(${visibleHeight}px - 2rem)`} : undefined}
+        placement={fullscreen ? "viewport" : "center"}
+        style={fullscreen && visibleHeight ? {height: visibleHeight} : undefined}
         className={fullscreen
           ? frame || viewing ? undefined : "overflow-y-auto bg-transparent"
           : frame ? "max-h-[95dvh] overflow-y-auto sm:max-w-4xl" : "top-auto bottom-4 max-h-[85dvh] translate-y-0 overflow-y-auto"}
