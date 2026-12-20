@@ -508,6 +508,7 @@ function PendingPaymentPanel({
   const [isProcessing, setIsProcessing] = useState(false);
   const [stageIndex, setStageIndex] = useState(0);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
+  const [testUrl, setTestUrl] = useState<string | null>(null);
   const onRefreshRef = useRef(onRefresh);
 
   onRefreshRef.current = onRefresh;
@@ -522,7 +523,7 @@ function PendingPaymentPanel({
     : isReservation ? reservationAmount : order.totalAmount;
 
   useEffect(() => {
-    if (!qrImageUrl) {
+    if (!qrImageUrl && !testUrl) {
       return;
     }
 
@@ -531,7 +532,7 @@ function PendingPaymentPanel({
     }, 5000);
 
     return () => clearInterval(timer);
-  }, [qrImageUrl]);
+  }, [qrImageUrl, testUrl]);
 
   useEffect(() => {
     if (!isProcessing) {
@@ -558,8 +559,9 @@ function PendingPaymentPanel({
 
     try {
       if (!order._id) return;
-      const intent = await qrphPaymentService(order._id, orderReference);
-      setQrImageUrl(intent.data.attributes.next_action?.code?.image_url ?? null);
+      const payment = await qrphPaymentService(order._id, orderReference);
+      setQrImageUrl(payment.qrImageUrl);
+      setTestUrl(payment.testUrl);
       await onRefresh();
     } catch (error) {
       notify({
@@ -600,14 +602,22 @@ function PendingPaymentPanel({
           {formatCurrency(amount)}
         </p>
       </div>
-      {qrImageUrl ? (
+      {qrImageUrl || testUrl ? (
         <>
-          <div className="w-full max-w-60 rounded-md bg-white p-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qrImageUrl} alt="QR Ph payment code" className="aspect-square w-full" />
-          </div>
+          {qrImageUrl && (
+            <div className="w-full max-w-60 rounded-md bg-white p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrImageUrl} alt="QR Ph payment code" className="aspect-square w-full" />
+            </div>
+          )}
+          {testUrl && (
+            <Button asChild size="lg">
+              <a href={testUrl} target="_blank" rel="noopener noreferrer">Simulate payment</a>
+            </Button>
+          )}
           <div className="space-y-1 text-sm text-foreground">
-            <p>Test QR code. Scanning and paying may charge your account.</p>
+            <p>{testUrl ? "Simulate the payment through PayMongo. No real money is required." : "PayMongo has not provided a simulation link."}</p>
+            {qrImageUrl && <p>Scanning and paying the test QR code may charge your account.</p>}
             <p role="status" className="text-muted-foreground">Waiting for payment confirmation</p>
           </div>
         </>

@@ -3,6 +3,7 @@ import {api} from "@/lib/axios";
 import {PaymentDetailsPanelValues} from "../../components/PaymentDetailsPanel";
 import { attachResponseHelper } from "../../helpers/attachResponseHelper";
 import {getPaymongoAuthorization} from "../../helpers/paymongoAuthorization";
+import {getQrphTestUrl} from "../../helpers/qrphTestUrl";
 
 export async function cardPaymentService(
   orderId: string,
@@ -82,7 +83,7 @@ export async function cardPaymentService(
 export async function qrphPaymentService(
   orderId: string,
   orderReferenceId?: string,
-) {
+): Promise<{qrImageUrl: string | null; testUrl: string | null}> {
   const {data} = await api.post(`/api/paymongo/intents/${orderId}`);
   const authorization = getPaymongoAuthorization(data.paymongoMode);
 
@@ -119,12 +120,18 @@ export async function qrphPaymentService(
     throw new Error("Payment method ID is undefined.");
   }
 
-  return attachResponseHelper({
+  const intent = await attachResponseHelper({
     authorization,
     id,
     paymentIntentId,
     clientKey,
     orderReferenceId: orderReferenceId ?? orderId,
   });
+
+  const qrImageUrl: unknown = intent.data.attributes.next_action?.code?.image_url;
+  return {
+    qrImageUrl: typeof qrImageUrl === "string" ? qrImageUrl : null,
+    testUrl: getQrphTestUrl(intent) ?? getQrphTestUrl(paymentMethod) ?? getQrphTestUrl(data),
+  };
 }
 
