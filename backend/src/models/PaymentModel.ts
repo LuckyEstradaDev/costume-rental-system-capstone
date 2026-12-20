@@ -40,6 +40,7 @@ const reservationSchema = new mongoose.Schema(
     paymentIntentId: {
       type: String,
     },
+    providerChargeCents: Number,
     stockDeducted: {
       type: Boolean,
       default: false,
@@ -91,6 +92,7 @@ export const paymentSchema = new mongoose.Schema(
     paymentIntentId: {
       type: String,
     },
+    providerChargeCents: Number,
     reservation: {
       type: reservationSchema,
       default: undefined,

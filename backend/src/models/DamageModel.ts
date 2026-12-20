@@ -72,6 +72,7 @@ export const damageSchema = new Schema({
     state: {type: String, enum: ["creating", "open", "closing", "closed"]},
     sessionId: String,
     checkoutUrl: String,
+    providerChargeCents: Number,
   },
   onlineAttempt: {type: Number, default: 0},
 }, {timestamps: true});

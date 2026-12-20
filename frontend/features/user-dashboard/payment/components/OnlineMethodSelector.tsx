@@ -45,7 +45,7 @@ export function OnlineMethodSelector({
       >
         {ONLINE_PAYMENT_METHODS.map((value) => {
           const logo = METHOD_LOGOS[value];
-          const isDisabled = value === "card";
+          const isDisabled = value !== "qrph";
           const isActive = method === value && !isDisabled;
 
           const option = (
@@ -91,7 +91,7 @@ export function OnlineMethodSelector({
           return (
             <Tooltip key={value}>
               <TooltipTrigger asChild>{option}</TooltipTrigger>
-              <TooltipContent side="top">Soon to be implemented</TooltipContent>
+              <TooltipContent side="top">{value === "card" ? "Soon to be implemented" : "Currently unavailable"}</TooltipContent>
             </Tooltip>
           );
         })}

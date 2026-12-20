@@ -17,24 +17,14 @@ import {
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
 import {cn} from "@/lib/utils";
-import {
-  PaymentDetailsPanel,
-  resolvePaymentMethod,
-} from "@/features/user-dashboard/payment/components/PaymentDetailsPanel";
 import {TransactionSummaryCard} from "@/features/user-dashboard/payment/components/TransactionSummaryCard";
 import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components/PaymentMethodDisplay";
 import {fetchOrderByIdService} from "@/features/user-dashboard/orders/services/orderService";
 import type {IOrder} from "@/features/user-dashboard/buy/types/IOrder";
 import type {IRent} from "@/features/user-dashboard/rent/types/IRent";
-import {
-  cardPaymentService,
-  confirmTestWalletPayment,
-  qrphPaymentService,
-  walletPaymentService,
-} from "@/features/user-dashboard/payment/types/services/PaymentService";
+import {qrphPaymentService} from "@/features/user-dashboard/payment/types/services/PaymentService";
 import {
   PaymentProvider,
-  usePayment,
 } from "@/features/user-dashboard/payment/hooks/usePayment";
 import {useNotification} from "@/components/ui/alert";
 import Loading from "@/features/reusable/loading";
@@ -174,20 +164,13 @@ function PaymentStatusContent() {
   const orderReference = normalizeReference(searchParams.get("order_id"));
   const paymentIntentId = searchParams.get("payment_intent_id");
   const [balanceCheckoutOrder, setBalanceCheckoutOrder] = useState<string | null>(null);
-  const returnedFromTestWallet =
-    process.env.NODE_ENV === "development" && searchParams.get("wallet_test") === "1";
   const isValidOrderReference = isOrderReference(orderReference);
 
   const {data: order, isLoading, isError, error, refetch} = useQuery<
     IOrder | IRent
   >({
-    queryKey: returnedFromTestWallet
-      ? ["user-order", orderReference, "test-wallet-return"]
-      : ["user-order", orderReference],
-    queryFn: async () => {
-      if (returnedFromTestWallet) await confirmTestWalletPayment(orderReference);
-      return fetchOrderByIdService(orderReference);
-    },
+    queryKey: ["user-order", orderReference],
+    queryFn: () => fetchOrderByIdService(orderReference),
     enabled: isValidOrderReference,
   });
 
@@ -313,9 +296,6 @@ function PaymentStatusContent() {
   const orderHref =
     buildOrderPath(order.referenceID) || "/dashboard/orders";
 
-  const isWalletMethod =
-    activeMethod === "gcash" || activeMethod === "paymaya";
-
   if (
     isBalancePayment &&
     remainingBalance > 0 &&
@@ -360,21 +340,19 @@ function PaymentStatusContent() {
 
   if (
     variant === "pending" &&
-    (resolvePaymentMethod(activeMethod) === "qrph" || isWalletMethod)
+    activeMethod !== "cash"
   ) {
     return (
       <Shell>
         <PendingPaymentPanel
           order={order}
           orderReference={orderReference}
-          method={activeMethod}
           isReservation={isReservation}
           isBalancePayment={isBalancePayment}
           reservationAmount={reservationAmount}
           remainingBalance={remainingBalance}
           deadlineAt={reservation?.deadlineAt}
           onRefresh={() => refetch()}
-          shouldPollForWallet={isWalletMethod && Boolean(activeIntentId)}
         />
       </Shell>
     );
@@ -425,18 +403,16 @@ function PaymentStatusContent() {
             }
           />
 
-          {variant === "pending" ? (
+          {variant === "pending" && activeMethod !== "cash" ? (
             <PendingPaymentPanel
               order={order}
               orderReference={orderReference}
-              method={activeMethod}
               isReservation={isReservation}
               isBalancePayment={isBalancePayment}
               reservationAmount={reservationAmount}
               remainingBalance={remainingBalance}
               deadlineAt={reservation?.deadlineAt}
               onRefresh={() => refetch()}
-              shouldPollForWallet={isWalletMethod && Boolean(activeIntentId)}
             />
           ) : (
             <StatusActions variant={variant} orderHref={orderHref} />
@@ -512,56 +488,29 @@ function PaymentSuccess({order}: {order: IOrder | IRent}) {
 function PendingPaymentPanel({
   order,
   orderReference,
-  method,
   isReservation,
   isBalancePayment,
   reservationAmount,
   remainingBalance,
   deadlineAt,
   onRefresh,
-  shouldPollForWallet,
 }: {
   order: IOrder | IRent;
   orderReference: string;
-  method?: string;
   isReservation: boolean;
   isBalancePayment: boolean;
   reservationAmount: number;
   remainingBalance: number;
   deadlineAt?: Date | string;
   onRefresh: () => Promise<unknown>;
-  shouldPollForWallet: boolean;
 }) {
-  const {paymentDetails, setPaymentDetails} = usePayment();
   const {notify} = useNotification();
   const [isProcessing, setIsProcessing] = useState(false);
   const [stageIndex, setStageIndex] = useState(0);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
   const onRefreshRef = useRef(onRefresh);
-  const walletPollCountRef = useRef(0);
 
   onRefreshRef.current = onRefresh;
-
-  const updateField = (field: string, value: string) => {
-    setPaymentDetails((previous) => ({...previous, [field]: value}));
-  };
-
-  const resolved = resolvePaymentMethod(method);
-
-  useEffect(() => {
-    if (!shouldPollForWallet || walletPollCountRef.current >= 24) return;
-
-    const timer = setInterval(() => {
-      if (walletPollCountRef.current >= 24) {
-        clearInterval(timer);
-        return;
-      }
-      walletPollCountRef.current += 1;
-      void onRefreshRef.current();
-    }, 5000);
-
-    return () => clearInterval(timer);
-  }, [shouldPollForWallet, resolved]);
 
   const paymentTitle = isBalancePayment
     ? "Final payment"
@@ -608,18 +557,9 @@ function PendingPaymentPanel({
     const startedAt = Date.now();
 
     try {
-      if (resolved === "card" && order._id) {
-        await cardPaymentService(order._id, paymentDetails, orderReference);
-      } else if (
-        (resolved === "gcash" || resolved === "paymaya") &&
-        order._id
-      ) {
-        await walletPaymentService(order._id, resolved, paymentDetails, orderReference);
-      } else if (resolved === "qrph" && order._id) {
-        const intent = await qrphPaymentService(order._id, orderReference);
-
-        setQrImageUrl(intent.data.attributes.next_action?.code?.image_url ?? null);
-      }
+      if (!order._id) return;
+      const intent = await qrphPaymentService(order._id, orderReference);
+      setQrImageUrl(intent.data.attributes.next_action?.code?.image_url ?? null);
       await onRefresh();
     } catch (error) {
       notify({
@@ -651,114 +591,38 @@ function PendingPaymentPanel({
       />
   );
 
-  if (resolved === "gcash" || resolved === "paymaya") {
-    return (
-      <section className="mx-auto w-full max-w-lg space-y-8 md:space-y-12">
-        <div className="flex flex-wrap items-end justify-between gap-4 text-primary">
-          <div className="space-y-1">
-            <p className="text-sm text-muted-foreground">Test payment</p>
-            <h1 className="text-xl font-semibold text-primary">{paymentTitle}</h1>
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">Pay with <PaymentMethodDisplay method={resolved} /></p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm text-muted-foreground">
-              {isBalancePayment ? "Remaining balance" : isReservation ? "Reservation payment" : "Amount due"}
-            </p>
-            <p className="text-2xl font-semibold tabular-nums">{formatCurrency(amount)}</p>
-          </div>
-        </div>
-        <div className="space-y-5">
-          <PaymentDetailsPanel method={resolved} values={paymentDetails} updateField={updateField} />
-          {deadlineAt && isReservation && !isBalancePayment && (
-            <p className="text-sm text-muted-foreground">
-              Pay by {formatReadableDateTime(deadlineAt)}
-            </p>
-          )}
-          <Button type="button" className="h-10 w-full" loading={isProcessing} onClick={() => void handlePayment()}>
-            Continue to PayMongo sandbox
-          </Button>
-        </div>
-      </section>
-    );
-  }
-
-  if (resolved === "qrph") {
-    return (
-      <section className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 text-center">
-        <div className="space-y-1">
-          <h1 className="text-lg font-semibold text-primary">{paymentTitle}</h1>
-          <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">Pay with <PaymentMethodDisplay method="qrph" /></p>
-          <p className="text-3xl font-semibold tabular-nums text-foreground">
-            {formatCurrency(amount)}
-          </p>
-        </div>
-        {qrImageUrl ? (
-          <>
-            <div className="w-full max-w-60 rounded-md bg-white p-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrImageUrl} alt="QR Ph payment code" className="aspect-square w-full" />
-            </div>
-            <div className="space-y-1 text-sm text-foreground">
-              <p>Scan with your bank or wallet app.</p>
-              <p role="status" className="text-muted-foreground">Waiting for payment confirmation</p>
-            </div>
-          </>
-        ) : (
-          <Button type="button" size="lg" loading={isProcessing} onClick={() => void handlePayment()}>
-            Generate QR code
-          </Button>
-        )}
-        {deadlineAt && !isBalancePayment && (
-          <p className="text-xs text-muted-foreground">
-            Pay by {formatReadableDateTime(deadlineAt)}
-          </p>
-        )}
-        {processingOverlay}
-      </section>
-    );
-  }
-
   return (
-    <div className="space-y-3">
-      <div>
-        <h2 className="text-lg font-semibold text-primary">{paymentTitle}</h2>
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">Pay with <PaymentMethodDisplay method={resolved} /></p>
+    <section className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 text-center">
+      <div className="space-y-1">
+        <h1 className="text-lg font-semibold text-primary">{paymentTitle}</h1>
+        <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">Pay with <PaymentMethodDisplay method="qrph" /></p>
+        <p className="text-3xl font-semibold tabular-nums text-foreground">
+          {formatCurrency(amount)}
+        </p>
       </div>
-      {isReservation && !isBalancePayment && (
-        <div className="text-base leading-relaxed">
-          <p className="text-muted-foreground">
-            Pay {formatCurrency(reservationAmount)} now. The remaining{" "}
-            {formatCurrency(remainingBalance)} is due{" "}
-            {order.payment?.method === "cash"
-              ? "in cash at pickup"
-              : "in a second online payment"}
-            .
-          </p>
-          {deadlineAt && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Complete this payment by {formatReadableDateTime(deadlineAt)}.
-            </p>
-          )}
-        </div>
-      )}
-      {isBalancePayment && (
-        <div className="text-base leading-relaxed">
-          <p className="text-muted-foreground">
-            Pay {formatCurrency(remainingBalance)} online to complete this
-            reservation.
-          </p>
-        </div>
-      )}
-      <PaymentDetailsPanel method={method} values={paymentDetails} updateField={updateField} />
-
-      <div className="flex justify-end">
-        <Button onClick={() => void handlePayment()} type="button" loading={isProcessing}>
-          {isBalancePayment ? "Pay remaining balance" : isReservation ? "Pay reservation" : "Pay now"}
+      {qrImageUrl ? (
+        <>
+          <div className="w-full max-w-60 rounded-md bg-white p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={qrImageUrl} alt="QR Ph payment code" className="aspect-square w-full" />
+          </div>
+          <div className="space-y-1 text-sm text-foreground">
+            <p>Scan with your bank or wallet app.</p>
+            <p role="status" className="text-muted-foreground">Waiting for payment confirmation</p>
+          </div>
+        </>
+      ) : (
+        <Button type="button" size="lg" loading={isProcessing} onClick={() => void handlePayment()}>
+          Generate QR code
         </Button>
-      </div>
-
+      )}
+      {deadlineAt && !isBalancePayment && (
+        <p className="text-xs text-muted-foreground">
+          Pay by {formatReadableDateTime(deadlineAt)}
+        </p>
+      )}
       {processingOverlay}
-    </div>
+    </section>
   );
 }
 

@@ -1,6 +1,6 @@
 # AR Virtual Try-On — Developer Guide
 
-> Follow the [numbered AR implementation guide](../ar-try-on-implementation/1-prepare-garment-and-inventory.md) for the storefront code and its implementation sequence.
+> To add virtual try-on to an existing React project, follow the [portable AR feature guide](../ar-try-on-implementation/1-prepare-garment-and-inventory.md).
 
 Morena's AR feature uses the customer's camera to place a 3D gown or barong over their live image. It also estimates how a selected size may fit. The moving preview and the fit result are two parts of the same feature. The preview follows the user's current pose. The result compares one accepted body measurement snapshot with the shop's measurements for the selected size.
 
@@ -26,11 +26,11 @@ Start with an existing Barong GLB under [artifacts/AR](../artifacts/AR/) when ch
 
 ## 3. What happens while AR is running
 
-1. **Set up the preview.** The product page mounts `ARRoot`. Below `64rem`, try-on and measurement capture use edge-to-edge viewport dialogs. At `64rem` and above, try-on uses the large inset dialog and measurement capture uses the centered dialog. The model loader fetches the GLB and prepares the mesh and its bones. [Storefront entry point and dialog code](../ar-try-on-implementation/2-open-try-on-and-start-camera.md)
+1. **Set up the preview.** The product page mounts `ARRoot`. Below `64rem`, try-on and measurement capture use edge-to-edge viewport dialogs. At `64rem` and above, try-on uses the large inset dialog and measurement capture uses the centered dialog. The model loader fetches the GLB and prepares the mesh and its bones. [Storefront AR dialog source](../frontend/features/user-dashboard/AR/ARRoot.tsx)
 2. **Find body points.** MediaPipe Pose Landmarker looks for *landmarks*, meaning body points such as shoulders, elbows, wrists, and hips. It uses the model at `frontend/public/models/pose_landmarker_full.task` and loads matching WebAssembly files from a CDN. Pose detection tries GPU first, with CPU as a fallback.
 3. **Place the garment.** The tracker maps the mirrored camera image to the Three.js scene. It accounts for empty space around the video when the whole camera image is fitted inside the preview. It uses the shoulders to place the garment, the torso to estimate turning and tilt, and the arms to guide compatible sleeve bones.
 4. **Keep movement smooth.** The tracker updates a shared object called the *runtime* with the garment's desired position and rotation. Pose detection runs up to about 30 times per second. Three.js runs a separate drawing loop that gradually moves the garment toward those targets. React state is used for controls and messages.
-5. **Measure and compare.** The pose loop supplies a single frozen frame. The marked card width converts the shoulder, torso, and cuff distances from pixels to metres and sets the scale for the live preview. After the customer accepts the measurements, the fit calculator uses them to evaluate the selected size. [Frozen-frame measurement code](../ar-try-on-implementation/5-capture-body-measurements.md)
+5. **Measure and compare.** The pose loop supplies a single frozen frame. The marked card width converts the shoulder, torso, and cuff distances from pixels to metres and sets the scale for the live preview. After the customer accepts the measurements, the fit calculator uses them to evaluate the selected size. [Storefront measurement editor source](../frontend/features/user-dashboard/AR/components/MeasurementCapture.tsx)
 6. **Close the session.** The AR screen unmounts. The webcam component releases the camera, the pose hook cancels detection and closes MediaPipe, and the renderer disposes of its WebGL renderer.
 
 ### How to read the fit result
@@ -68,4 +68,4 @@ Read `index.tsx` and `ARRoot.tsx` first. Follow `useARTracking.ts` into the thre
 | Garment slides away from the image after resizing | Check mirrored coordinates, video letterboxing, and the canvas sizing before adjusting garment offsets. |
 | Fit says no data or seems inaccurate | Check that garment measurements use inches. Retake calibration and capture in good light. Enter a tape measurement for waist results. |
 
-Before handing over an AR change, try a gown and a barong. Check camera denial, card marking, capture and retake, a size change, rotation and arm motion, and closing the preview. On mobile, also check the viewport layout, collapsible instructions, and fixed card magnifier. [Repository tests and manual checks](../ar-try-on-implementation/7-verify-and-troubleshoot.md)
+Before handing over an AR change, try a gown and a barong. Check camera denial, card marking, capture and retake, a size change, rotation and arm motion, and closing the preview. On mobile, also check the viewport layout, collapsible instructions, and fixed card magnifier. [Storefront measurement tests](../frontend/features/user-dashboard/AR/lib/measurements.test.ts)

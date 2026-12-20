@@ -40,6 +40,11 @@ export class PaymentRepository {
     method: string,
     reservation?: IReservation,
   ) {
+    const reservationMethod = reservation?.method ?? method;
+    if (!["cash", "qrph", "online"].includes(method) ||
+      (reservation && !["cash", "qrph", "online"].includes(reservationMethod))) {
+      throw new HTTPError("Only cash and QR Ph payments are available.", 400);
+    }
     const reservationAmount = reservation?.amount ?? 0;
     if (reservation) {
       await PaymentModel.create({

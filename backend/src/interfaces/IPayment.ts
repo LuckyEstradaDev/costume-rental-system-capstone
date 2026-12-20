@@ -19,6 +19,7 @@ export interface IReservation {
   paidAt?: Date;
   refundableUntil?: Date;
   paymentIntentId?: string;
+  providerChargeCents?: number;
   stockDeducted?: boolean;
 }
 
@@ -35,5 +36,6 @@ export interface IPayment {
   refundedAt?: Date;
   refundedAmount?: number;
   paymentIntentId?: string;
+  providerChargeCents?: number;
   reservation?: IReservation;
 }

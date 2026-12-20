@@ -1,985 +1,689 @@
-# 3. MediaPipe pose tracking and projection
+# 3. Render the garment
 
 [Previous](2-open-try-on-and-start-camera.md)
 
-## MediaPipe dependency and model
+Map landmarks through the mirrored camera rectangle. The renderer uses an independent frame loop to smooth garment rotation, shoulder position, and sleeves. Positioning on the canvas is required to align it with the video.
 
-**Code** - [package.json excerpt](../frontend/package.json#L13)
+### runtime.js — Creates the scene and shared tracking state
 
-```json
-    "@mediapipe/tasks-vision": "^0.10.35",
-```
+**Code** - `features/try-on/runtime.js`
 
-[Pose Landmarker model](../frontend/public/models/pose_landmarker_full.task)
-
-## Pose detection
-
-### Set anchor depth, distance limits, and card geometry
-
-The anchor plane and distance limits set the range for garment placement. The card constants define the reference shape used in measurement, while the following timing constants govern live tracking.
-
-**Code** - [config.ts](../frontend/features/user-dashboard/AR/config.ts#L1)
-
-```ts
+```js
+import * as THREE from "three";
+import { addSceneLights, createEmptyRig } from "./lib/modelRig";
+function createSleeveTarget() {
+    return { upperLength: 0, forearmTracked: false, upperArm: new THREE.Vector3(), forearm: new THREE.Vector3(), tracked: false };
+}
 /**
- * Central tuning values for the AR try-on. Lengths are metres unless noted.
- * Keeping them here means the rest of the feature has no magic numbers.
+ * Builds the shared mutable state for the AR loop. Created once per mount; the
+ * hooks read and write it by reference, which keeps the render loop free of
+ * React re-renders.
  */
-
-/** Reference plane for estimating where the garment should sit in depth. */
-export const ANCHOR_DEPTH = 1.5;
-
-/** Camera-distance limits for noisy or unreasonably close poses, in metres. */
-export const MIN_GARMENT_DISTANCE_M = 0.6;
-export const MAX_GARMENT_DISTANCE_M = 8;
-
-/** ID card guide width as a fraction of the camera frame width. */
-export const ID_CARD_FRAME_FRACTION = 0.1;
-
-/** Larger guide on portrait (mobile) screens so users can stand closer. */
-export const ID_CARD_FRAME_FRACTION_MOBILE = 0.16;
-
-/** ID card (CR80) landscape height : width, for drawing the guide. */
-export const ID_CARD_ASPECT = 53.98 / 85.6;
-
-```
-
-### Set smoothing and landmark visibility thresholds
-
-The easing values control how quickly the overlay responds, and visibility thresholds decide which landmarks can guide it. The diagnostic and inference settings below control how these rules are exercised.
-
-**Code** - [config.ts](../frontend/features/user-dashboard/AR/config.ts#L22)
-
-```ts
-/** Easing time constants (ms); smaller closes the gap faster. */
-export const YAW_TAU_MS = 140;
-export const ROLL_TAU_MS = 140;
-export const POSITION_TAU_MS = 90;
-export const ARM_TAU_MS = 80;
-
-/** Time constant (ms) for the body-measurement EMA. */
-export const MEASURE_TAU_MS = 120;
-
-/** Minimum landmark visibility before it is trusted. */
-export const SHOULDER_VIS_MIN = 0.6;
-export const HIP_VIS_MIN = 0.6;
-export const LIMB_VIS_MIN = 0.5;
-export const PROFILE_VIS_MIN = 0.35;
-
-/** Keep the last reliable pose through brief landmark dropouts. */
-export const POSE_HOLD_MS = 400;
-
-/** Flip to +1 if the garment turns the wrong way when the body faces sideways. */
-export const YAW_SIGN = -1;
-
-```
-
-### Configure diagnostics and inference cadence
-
-The flags toggle the garment and alignment diagnostics. The inference interval sets the upper rate for the camera-frame loop initialized next.
-
-**Code** - [config.ts](../frontend/features/user-dashboard/AR/config.ts#L43)
-
-```ts
-/** Diagnostic: drive the bones with a sine idle animation instead of the tracker. */
-export const ENABLE_IDLE_TEST = false;
-
-/** Show the 3D garment in the AR scene. */
-export const SHOW_GARMENT = true;
-
-/** Show tracked landmarks and garment bones over the try-on preview. */
-export const SHOW_ALIGNMENT_DEBUG = false;
-export const POSE_DEBUG_COLOR = "#4ade80";
-export const BONE_DEBUG_COLOR = "#22d3ee";
-
-/** Vertical nudge (world units) for the garment; positive lifts it. */
-export const GARMENT_Y_OFFSET = 0;
-
-/** Pose inference runs at most ~30 times a second. */
-export const DETECT_INTERVAL_MS = 1000 / 30;
-```
-
-### Initialize tracker state and handle pose loss
-
-The hook tracks the current detector, frame timing, and mount state. Its pose-loss handler clears stale measurements and targets before the setup code starts processing video.
-
-**Code** - [usePoseTracking.ts](../frontend/features/user-dashboard/AR/hooks/usePoseTracking.ts#L1)
-
-```ts
-import {useEffect} from "react";
-import type {RefObject} from "react";
-import {FilesetResolver, PoseLandmarker} from "@mediapipe/tasks-vision";
-import {DETECT_INTERVAL_MS, MEASURE_TAU_MS, POSE_HOLD_MS} from "../config";
-import {measureBody, shoulderWithAllowanceM} from "../lib/bodyFit";
-import {smoothBody} from "../lib/fitFeedback";
-import {updateOverlayTargets} from "../lib/overlayTargets";
-import {drawPoseDebug} from "../lib/poseDebug";
-import {freezeMeasurementFrame, type FrameRequest} from "../lib/measurementFrame";
-import type {ARRuntime} from "../types";
-import {smoothAlpha} from "../utils/math";
-import type {WebcamHandle} from "../components/WebCam";
-
-/**
- * Runs MediaPipe pose detection and feeds the results into the shared runtime:
- * smoothed body measurements (for fit) and overlay targets (for rendering).
- * Inference is throttled to ~30 Hz; the render loop runs independently.
- */
-export function usePoseTracking(
-  runtime: ARRuntime,
-  webcamRef: RefObject<WebcamHandle | null>,
-  poseDebugRef: RefObject<HTMLCanvasElement | null>,
-  setStatus: (message: string) => void,
-  frameRequest: RefObject<FrameRequest | null>,
-): void {
-  useEffect(() => {
-    let poseLandmarker: PoseLandmarker | null = null;
-    let animationFrameId = 0;
-    let isMounted = true;
-    let lastDetectAt = 0;
-    let lastProcessedAt = 0;
-    let lastVideoTime = -1;
-
-    function losePose(now: number) {
-      smoothBody(runtime, null, 1, now);
-      updateOverlayTargets(runtime, [], [], now, setStatus);
-      if (poseDebugRef.current) {
-        drawPoseDebug(poseDebugRef.current, runtime.videoRect, [], {shoulderM: null, torsoM: null, sleeveM: null});
-      }
-    }
-
-```
-
-### Load MediaPipe and choose a compute delegate
-
-The setup loads the WebAssembly runtime and pose model, then falls back to CPU inference if GPU initialization fails. Once the detector is ready, the frame loop can read the camera.
-
-**Code** - [usePoseTracking.ts](../frontend/features/user-dashboard/AR/hooks/usePoseTracking.ts#L42)
-
-```ts
-    const setup = async () => {
-      try {
-        setStatus("Loading pose model...");
-        // Load the WebAssembly runtime before initializing the pose model.
-        const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm",
-        );
-
-        const createLandmarker = (delegate: "GPU" | "CPU") =>
-          PoseLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: "/models/pose_landmarker_full.task",
-              delegate,
-            },
-            runningMode: "VIDEO",
-            numPoses: 1,
-          });
-
-        // GPU is much faster when supported; CPU keeps headless/older browsers working.
-        try {
-          poseLandmarker = await createLandmarker("GPU");
-          console.log("[pose] using GPU delegate");
-        } catch (gpuError) {
-          console.warn("[pose] GPU delegate unavailable, using CPU", gpuError);
-          poseLandmarker = await createLandmarker("CPU");
-        }
-        if (!isMounted) {
-          poseLandmarker.close();
-          return;
-        }
-        setStatus("Tracking body pose...");
-      } catch (error) {
-        console.error("Pose setup failed", error);
-        setStatus("Pose setup failed. Please refresh and allow camera access.");
-        return;
-      }
-
-```
-
-### Wait for a usable camera frame
-
-The loop waits for a playable video and checks whether frames have stalled long enough to clear the pose. A ready video then goes through size and timing checks.
-
-**Code** - [usePoseTracking.ts](../frontend/features/user-dashboard/AR/hooks/usePoseTracking.ts#L78)
-
-```ts
-      const predict = () => {
-        if (!isMounted || !poseLandmarker) return;
-
-        const video = webcamRef.current?.video;
-        const now = performance.now();
-        const stalled = !video || video.readyState < 2 || video.currentTime === lastVideoTime;
-        if (stalled && lastProcessedAt > 0 && now - lastProcessedAt > POSE_HOLD_MS && now - lastDetectAt >= DETECT_INTERVAL_MS) {
-          losePose(now);
-          lastDetectAt = now;
-        }
-
-        if (!video) {
-          animationFrameId = requestAnimationFrame(predict);
-          return;
-        }
-
-        if (video.readyState < 2) {
-          if (video.paused) {
-            void video.play().catch(() => {
-              setStatus("Allow autoplay to start the pose tracker");
-            });
-          }
-          animationFrameId = requestAnimationFrame(predict);
-          return;
-        }
-
-```
-
-### Keep the video rectangle current and throttle inference
-
-Stream size changes refresh the video rectangle. The loop skips duplicate frames and enforces the detection interval before sending a frame to MediaPipe.
-
-**Code** - [usePoseTracking.ts](../frontend/features/user-dashboard/AR/hooks/usePoseTracking.ts#L104)
-
-```ts
-        // Keep the video-fit rect in sync if the stream dimensions change.
-        if (video.videoWidth !== runtime.lastVideoW || video.videoHeight !== runtime.lastVideoH) {
-          runtime.lastVideoW = video.videoWidth;
-          runtime.lastVideoH = video.videoHeight;
-          runtime.updateVideoRect();
-        }
-
-        // Skip frames the camera has not advanced past, and throttle the rest.
-        if (now - lastDetectAt < DETECT_INTERVAL_MS || video.currentTime === lastVideoTime) {
-          animationFrameId = requestAnimationFrame(predict);
-          return;
-        }
-        lastDetectAt = now;
-        lastVideoTime = video.currentTime;
-
-        const emaAlpha = lastProcessedAt ? smoothAlpha(now - lastProcessedAt, MEASURE_TAU_MS) : 1;
-        lastProcessedAt = now;
-
-```
-
-### Process landmarks and fulfill a measurement request
-
-The callback uses image and world landmarks to measure the body, fulfill one snapshot request, and set overlay targets. The effect below controls when this processing starts and stops.
-
-**Code** - [usePoseTracking.ts](../frontend/features/user-dashboard/AR/hooks/usePoseTracking.ts#L122)
-
-```ts
-        poseLandmarker.detectForVideo(video, now, (result) => {
-          if (!result.landmarks?.length || !result.worldLandmarks?.length) {
-            losePose(now);
-            return;
-          }
-
-          // Shoulders alone are enough for the size estimate, so an upper-body
-          // framing (hips cropped out) still produces a fit chip.
-          const worldLandmarks = result.worldLandmarks[0];
-          const pose = result.landmarks[0];
-          const measured = measureBody(worldLandmarks, pose);
-          const request = frameRequest.current;
-          if (request) {
-            // Clear the callback so later frames cannot replace this capture.
-            frameRequest.current = null;
-            request(measured ? freezeMeasurementFrame(video, pose, measured.shoulderWidth) : null);
-          }
-          smoothBody(runtime, measured, emaAlpha, now);
-          updateOverlayTargets(runtime, result.landmarks[0], worldLandmarks, now, setStatus);
-
-          if (poseDebugRef.current) {
-            const scale = runtime.refs.calibrationFactor.current;
-            drawPoseDebug(poseDebugRef.current, runtime.videoRect, result.landmarks[0] ?? [], {
-              shoulderM:
-                runtime.body.shoulder === null
-                  ? null
-                  : shoulderWithAllowanceM(runtime.body.shoulder * scale),
-              torsoM: runtime.body.torso === null ? null : runtime.body.torso * scale,
-              sleeveM: runtime.body.sleeve === null ? null : runtime.body.sleeve * scale,
-            });
-          }
-        });
-
-        animationFrameId = requestAnimationFrame(predict);
-      };
-
-      predict();
+export function createRuntime(calibrationFactor, calibrationSample) {
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+    camera.position.set(0, 1.2, 4.5);
+    camera.lookAt(0, 1.2, 0);
+    const scene = new THREE.Scene();
+    addSceneLights(scene);
+    return {
+        scene,
+        camera,
+        clock: new THREE.Clock(),
+        rig: createEmptyRig(),
+        videoRect: null,
+        lastVideoW: 0,
+        lastVideoH: 0,
+        targets: {
+            shoulderAnchor: new THREE.Vector3(),
+            yaw: 0,
+            roll: 0,
+            rightSleeve: createSleeveTarget(),
+            leftSleeve: createSleeveTarget(),
+            hasShoulderAnchor: false,
+            lastOrientationAt: null,
+            lastAnchorAt: null,
+        },
+        applied: {
+            shoulderAnchor: new THREE.Vector3(),
+            yaw: 0,
+            roll: 0,
+        },
+        seeds: { position: false, orientation: false, arms: false },
+        body: { shoulder: null, torso: null, sleeve: null },
+        windows: { shoulder: [], torso: [], sleeve: [] },
+        lastMeasuredAt: { shoulder: 0, torso: 0, sleeve: 0 },
+        refs: {
+            calibrationFactor,
+            calibrationSample,
+        },
+        scratch: {
+            anchorA: new THREE.Vector3(),
+            anchorB: new THREE.Vector3(),
+            anchorMid: new THREE.Vector3(),
+            leftShoulderWorld: new THREE.Vector3(),
+            rightShoulderWorld: new THREE.Vector3(),
+            leftHipWorld: new THREE.Vector3(),
+            rightHipWorld: new THREE.Vector3(),
+            shoulderOffset: new THREE.Vector3(),
+        },
+        updateVideoRect: () => { },
     };
-
-```
-
-### Start setup and release tracking resources
-
-The effect starts asynchronous setup and, on teardown, cancels the frame loop and closes MediaPipe. The measurement helpers below show how the callback interprets each result.
-
-**Code** - [usePoseTracking.ts](../frontend/features/user-dashboard/AR/hooks/usePoseTracking.ts#L160)
-
-```ts
-    void setup();
-
-    return () => {
-      isMounted = false;
-      cancelAnimationFrame(animationFrameId);
-      poseLandmarker?.close();
-    };
-  }, [runtime, webcamRef, poseDebugRef, setStatus, frameRequest]);
 }
 ```
 
-## Live measurements and smoothing
+### lib/objectFit.js — Finds the displayed video bounds
 
-### Calculate 3D distances and visible arm length
+**Code** - `features/try-on/lib/objectFit.js`
 
-The distance and midpoint helpers work in 3D. The arm helper uses them to sum the two visible arm segments, while the next helper measures the shoulders separately.
-
-**Code** - [bodyFit.ts](../frontend/features/user-dashboard/AR/lib/bodyFit.ts#L625)
-
-```ts
-const distance = (a: Point3, b: Point3) =>
-  Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-
-const midpoint = (a: Point3, b: Point3): Point3 => ({
-  x: (a.x + b.x) / 2,
-  y: (a.y + b.y) / 2,
-  z: (a.z + b.z) / 2,
-});
-
-/** One arm's shoulder -> elbow -> wrist length, or null when a joint is hidden. */
-function armLength(
-  shoulder: MeasuredPoint | undefined,
-  elbow: MeasuredPoint | undefined,
-  wrist: MeasuredPoint | undefined,
-): number | null {
-  if (!shoulder || !elbow || !wrist) return null;
-  if (
-    (shoulder.visibility ?? 1) < MEASURE_VIS_MIN ||
-    (elbow.visibility ?? 1) < MEASURE_VIS_MIN ||
-    (wrist.visibility ?? 1) < MEASURE_VIS_MIN
-  ) {
-    return null;
-  }
-
-  const length = distance(shoulder, elbow) + distance(elbow, wrist);
-  return length >= 0.2 && length <= 1.2 ? length : null;
-}
-
-```
-
-### Measure the shoulder span
-
-The shoulder helper checks visibility and rejects a collapsed pair of joints. The full-body helper uses that width after filtering points against the image frame.
-
-**Code** - [bodyFit.ts](../frontend/features/user-dashboard/AR/lib/bodyFit.ts#L653)
-
-```ts
-/**
- * Shoulder width alone — enough for the size estimate. Rejects joints the
- * tracker is not confident about (occluded or off-frame shoulders).
- */
-export function measureShoulders(world: MeasuredPoint[] | undefined): number | null {
-  if (!world) return null;
-
-  const leftShoulder = world[11];
-  const rightShoulder = world[12];
-  if (!leftShoulder || !rightShoulder) return null;
-  if (
-    (leftShoulder.visibility ?? 1) < MEASURE_VIS_MIN ||
-    (rightShoulder.visibility ?? 1) < MEASURE_VIS_MIN
-  ) {
-    return null;
-  }
-
-  const shoulderWidth = distance(leftShoulder, rightShoulder);
-  // Reject a collapsed joint pair without imposing an adult shoulder-size range.
-  if (!Number.isFinite(shoulderWidth) || shoulderWidth < 0.05) return null;
-
-  return shoulderWidth;
-}
-
-```
-
-### Filter image landmarks before measuring the body
-
-The image landmarks mark cropped or low-confidence world points as unusable. With valid shoulders, the remaining landmarks can supply torso and sleeve lengths.
-
-**Code** - [bodyFit.ts](../frontend/features/user-dashboard/AR/lib/bodyFit.ts#L677)
-
-```ts
-/**
- * Full body dimensions. Always returns the shoulder width when it is usable;
- * the torso entry is `null` while the hips are out of frame or the tracker is
- * not confident about them, so a cropped upper body still yields a size
- * estimate.
- */
-export function measureBody(
-  world: MeasuredPoint[] | undefined,
-  image?: MeasuredPoint[],
-): BodyMeasurements | null {
-  if (image && world) {
-    world = world.map((point, index) => {
-      const pixel = image[index];
-      const inFrame = pixel && pixel.x >= 0 && pixel.x <= 1 && pixel.y >= 0 && pixel.y <= 1;
-      return inFrame && (pixel.visibility ?? 0) >= MEASURE_VIS_MIN ? point : {...point, visibility: 0};
-    });
-  }
-  const shoulderWidth = measureShoulders(world);
-  if (shoulderWidth === null || !world) return null;
-
-```
-
-### Measure torso and sleeve length
-
-The torso uses the distance between shoulder and hip midpoints. Sleeve length averages valid arm measurements before the smoothing helpers process the live values.
-
-**Code** - [bodyFit.ts](../frontend/features/user-dashboard/AR/lib/bodyFit.ts#L697)
-
-```ts
-  const leftShoulder = world[11];
-  const rightShoulder = world[12];
-  const leftHip = world[23];
-  const rightHip = world[24];
-
-  let torsoLength: number | null = null;
-
-  if (
-    leftShoulder &&
-    rightShoulder &&
-    leftHip &&
-    rightHip &&
-    (leftHip.visibility ?? 1) >= MEASURE_VIS_MIN &&
-    (rightHip.visibility ?? 1) >= MEASURE_VIS_MIN
-  ) {
-    const shoulderMid = midpoint(leftShoulder, rightShoulder);
-    const hipMid = midpoint(leftHip, rightHip);
-    const candidateTorso = distance(shoulderMid, hipMid);
-
-    // Sanity checks: a torso is never shorter than half the shoulders are
-    // wide, and shoulder/hip lines must be clearly separated vertically (the
-    // y axis points differently in image vs world landmarks, so compare
-    // magnitudes only).
-    if (
-      candidateTorso >= shoulderWidth * 0.4 &&
-      Math.abs(hipMid.y - shoulderMid.y) >= 0.1
-    ) {
-      torsoLength = candidateTorso;
-    }
-  }
-
-  const armLengths = [
-    armLength(world[11], world[13], world[15]),
-    armLength(world[12], world[14], world[16]),
-  ].filter((value): value is number => value !== null);
-  const sleeveLength = armLengths.length
-    ? armLengths.reduce((sum, value) => sum + value, 0) / armLengths.length
-    : null;
-
-  return {shoulderWidth, torsoLength, sleeveLength};
-}
-
-```
-
-### Filter outliers and smooth live measurements
-
-A rolling median rejects isolated spikes and the moving average reduces jitter over time. The smoothed dimensions help place the garment once image points are mapped into the displayed video.
-
-**Code** - [bodyFit.ts](../frontend/features/user-dashboard/AR/lib/bodyFit.ts#L739)
-
-```ts
-/**
- * Pushes a value into a bounded rolling window and returns the window's
- * median. One frame of motion blur or a limb crossing a joint cannot skew the
- * median, so it runs before the EMA as an outlier filter.
- */
-export function medianWindow(window: number[], value: number, maxLen = 5): number {
-  window.push(value);
-  if (window.length > maxLen) window.splice(0, window.length - maxLen);
-  const sorted = [...window].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-/** Exponential moving average used to stop measurements from jittering. */
-export function ema(previous: number | null, next: number, alpha = 0.15): number {
-  if (previous === null || !Number.isFinite(previous)) return next;
-  return previous + alpha * (next - previous);
-}
-```
-
-**Code** - [fitFeedback.ts](../frontend/features/user-dashboard/AR/lib/fitFeedback.ts)
-
-```ts
-import {POSE_HOLD_MS} from "../config";
-import type {ARRuntime} from "../types";
-import {ema, medianWindow, type BodyMeasurements} from "./bodyFit";
-
-/** Feeds one frame of measurements through a median pre-filter then the EMA. */
-export function smoothBody(
-  runtime: Pick<ARRuntime, "body" | "windows" | "lastMeasuredAt">,
-  measured: BodyMeasurements | null,
-  emaAlpha: number,
-  now: number,
-): void {
-  const values = {shoulder: measured?.shoulderWidth, torso: measured?.torsoLength, sleeve: measured?.sleeveLength};
-  for (const key of ["shoulder", "torso", "sleeve"] as const) {
-    // Expire each measurement on its own when its landmarks disappear.
-    if (now - runtime.lastMeasuredAt[key] > POSE_HOLD_MS) {
-      runtime.body[key] = null;
-      runtime.windows[key].length = 0;
-    }
-    const value = values[key];
-    if (value != null && Number.isFinite(value)) {
-      runtime.body[key] = ema(runtime.body[key], medianWindow(runtime.windows[key], value), emaAlpha);
-      runtime.lastMeasuredAt[key] = now;
-    }
-  }
-}
-```
-
-**Code** - [math.ts](../frontend/features/user-dashboard/AR/utils/math.ts)
-
-```ts
-/** Wraps an angle to (-pi, pi] so pose deltas take the short way round. */
-export const shortestAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-
-/**
- * Fraction of the remaining gap an exponential ease closes in `dtMs` with time
- * constant `tauMs`. Frame-rate independent smoothing.
- */
-export const smoothAlpha = (dtMs: number, tauMs: number) => 1 - Math.exp(-dtMs / tauMs);
-```
-
-## Landmark projection and overlay targets
-
-### Define the displayed video rectangle
-
-`VideoFitRect` describes the drawn image size and its offsets inside the container. The next helper calculates those values from the video and container dimensions.
-
-**Code** - [objectFit.ts](../frontend/features/user-dashboard/AR/lib/objectFit.ts#L1)
-
-```ts
+```js
 /**
  * Object-fit aware mapping between the camera stream's intrinsic pixels and the
  * on-screen container box. Shared by the AR render loop (which maps MediaPipe
  * landmarks onto the canvas) and the calibration guides (which map dragged
  * container pixels back to the video frame), so the two can never drift apart.
  */
-
-export type VideoFit = "cover" | "contain";
-
-export type VideoFitRect = {
-  /** placement of the drawn video inside the container, in CSS px */
-  offsetX: number;
-  offsetY: number;
-  /** size of the drawn video, in CSS px */
-  drawW: number;
-  drawH: number;
-  fit: VideoFit;
-};
-
-```
-
-### Calculate the letterboxed video bounds
-
-`computeVideoFit` fits the entire image inside the preview and centers it. `landmarkToWorld` uses those bounds to project the visible shoulder points into the scene.
-
-**Code** - [objectFit.ts](../frontend/features/user-dashboard/AR/lib/objectFit.ts#L20)
-
-```ts
 /**
  * Letterbox fit: always show the whole camera frame (contain) so the entire
  * body stays visible in both the full-screen mobile view and the desktop modal,
  * regardless of the container's shape. Returns null until the container and the
  * stream both have real dimensions.
  */
-export function computeVideoFit(
-  containerW: number,
-  containerH: number,
-  videoW: number,
-  videoH: number,
-): VideoFitRect | null {
-  if (!containerW || !containerH || !videoW || !videoH) return null;
-
-  const fit: VideoFit = "contain";
-  const scale = Math.min(containerW / videoW, containerH / videoH);
-  const drawW = videoW * scale;
-  const drawH = videoH * scale;
-
-  return {
-    offsetX: (containerW - drawW) / 2,
-    offsetY: (containerH - drawH) / 2,
-    drawW,
-    drawH,
-    fit,
-  };
+export function computeVideoFit(containerW, containerH, videoW, videoH) {
+    if (!containerW || !containerH || !videoW || !videoH)
+        return null;
+    const fit = "contain";
+    const scale = Math.min(containerW / videoW, containerH / videoH);
+    const drawW = videoW * scale;
+    const drawH = videoH * scale;
+    return {
+        offsetX: (containerW - drawW) / 2,
+        offsetY: (containerH - drawH) / 2,
+        drawW,
+        drawH,
+        fit,
+    };
 }
 ```
 
-**Code** - [anchors.ts](../frontend/features/user-dashboard/AR/utils/anchors.ts)
+### utils/anchors.js — Projects image landmarks into the 3D scene
 
-```ts
-import type * as THREE from "three";
-import type {ARVideoRect} from "../types";
+**Code** - `features/try-on/utils/anchors.js`
 
+```js
 /**
  * Maps a MediaPipe landmark (x, y in 0-1 of the camera stream) onto the anchor
  * plane, writing into `out` so no vectors are allocated per frame. The landmark
  * is placed through the video's on-screen (object-fit) rect, then flipped to
  * match the mirrored x and MediaPipe's downward y.
  */
-export function landmarkToWorld(
-  landmark: {x: number; y: number},
-  camera: THREE.PerspectiveCamera,
-  depth: number,
-  videoRect: ARVideoRect | null,
-  out: THREE.Vector3,
-): THREE.Vector3 {
-  let nx = landmark.x;
-  let ny = landmark.y;
-  if (videoRect) {
-    nx = (videoRect.offsetX + landmark.x * videoRect.drawW) / videoRect.w;
-    ny = (videoRect.offsetY + landmark.y * videoRect.drawH) / videoRect.h;
-  }
-  out.set(-(nx * 2 - 1), -(ny * 2 - 1), 0.5);
-  // Trace a ray from the Three.js camera through the video point.
-  out.unproject(camera);
-  out.sub(camera.position).normalize();
-  out.multiplyScalar((depth - camera.position.z) / out.z);
-  return out.add(camera.position);
-}
-```
-
-### Read visible shoulders and estimate body yaw
-
-The tracker identifies visible image shoulders and estimates yaw from the 3D shoulders and hips. The following logic decides which estimate to trust when they disagree.
-
-**Code** - [overlayTargets.ts](../frontend/features/user-dashboard/AR/lib/overlayTargets.ts#L1)
-
-```ts
-import {
-  ANCHOR_DEPTH,
-  GARMENT_Y_OFFSET,
-  HIP_VIS_MIN,
-  MAX_GARMENT_DISTANCE_M,
-  MIN_GARMENT_DISTANCE_M,
-  POSE_HOLD_MS,
-  PROFILE_VIS_MIN,
-  SHOULDER_VIS_MIN,
-  YAW_SIGN,
-} from "../config";
-import type {ARRuntime} from "../types";
-import {landmarkToWorld} from "../utils/anchors";
-import {shortestAngle} from "../utils/math";
-import {trackSleeve, type Landmark} from "./poseMath";
-import {measureShoulders} from "./bodyFit";
-
-export function updateOverlayTargets(
-  runtime: ARRuntime,
-  pose: Landmark[],
-  worldLandmarks: Landmark[],
-  now: number,
-  setStatus: (message: string) => void,
-): void {
-  const {camera, videoRect, rig, scratch, targets, body, seeds, refs} = runtime;
-  const left = visibleInFrame(pose[11], SHOULDER_VIS_MIN) ? pose[11] : null;
-  const right = visibleInFrame(pose[12], SHOULDER_VIS_MIN) ? pose[12] : null;
-  const visibleShoulder = left ?? right;
-  const leftWorld = worldLandmarks[11];
-  const rightWorld = worldLandmarks[12];
-  const shoulderYaw = estimateYaw(leftWorld, rightWorld, SHOULDER_VIS_MIN);
-  const hipYaw = estimateYaw(worldLandmarks[23], worldLandmarks[24], HIP_VIS_MIN);
-
-```
-
-### Resolve torso rotation and record a calibration sample
-
-Shoulder yaw leads when reliable, with the hips available as a fallback. The tracker also records roll and a shoulder sample before placing the garment anchor.
-
-**Code** - [overlayTargets.ts](../frontend/features/user-dashboard/AR/lib/overlayTargets.ts#L34)
-
-```ts
-  // Prefer the chest when the wearer twists at the waist. Hips can carry the turn at profile.
-  let yaw = shoulderYaw ?? hipYaw;
-  if (shoulderYaw !== null && hipYaw !== null) {
-    const hipDelta = shortestAngle(hipYaw - shoulderYaw);
-    if (Math.abs(hipDelta) < Math.PI / 4) yaw = shoulderYaw + hipDelta * 0.25;
-  }
-  if (yaw === null && targets.hasShoulderAnchor && visibleShoulder) {
-    const profile = estimateYaw(leftWorld, rightWorld, PROFILE_VIS_MIN);
-    if (profile !== null && Math.abs(Math.cos(profile)) < 0.5 &&
-      Math.abs(shortestAngle(profile - targets.yaw)) < Math.PI / 4) {
-      yaw = profile;
+export function landmarkToWorld(landmark, camera, depth, videoRect, out) {
+    let nx = landmark.x;
+    let ny = landmark.y;
+    if (videoRect) {
+        nx = (videoRect.offsetX + landmark.x * videoRect.drawW) / videoRect.w;
+        ny = (videoRect.offsetY + landmark.y * videoRect.drawH) / videoRect.h;
     }
-  }
-  // Swapped landmark labels can briefly make the garment appear to face backward.
-  if (yaw !== null && targets.hasShoulderAnchor && Math.abs(shortestAngle(yaw - targets.yaw)) > Math.PI / 2) {
-    yaw = null;
-  }
-
-  if (yaw !== null) {
-    targets.yaw = yaw;
-    targets.lastOrientationAt = now;
-  }
-  if (shoulderYaw !== null) {
-    targets.roll = Math.atan2(leftWorld.y - rightWorld.y,
-      Math.hypot(leftWorld.x - rightWorld.x, leftWorld.z - rightWorld.z));
-  }
-
-  const cosYaw = Math.abs(Math.cos(targets.yaw));
-  refs.calibrationSample.current = {
-    capturedAt: now,
-    shoulderM: measureShoulders(worldLandmarks),
-    shoulderFrac: left && right ? Math.abs(left.x - right.x) : null,
-    cosYaw: shoulderYaw === null ? 0 : Math.abs(Math.cos(shoulderYaw)),
-  };
-
+    out.set(-(nx * 2 - 1), -(ny * 2 - 1), 0.5);
+    out.unproject(camera);
+    out.sub(camera.position).normalize();
+    out.multiplyScalar((depth - camera.position.z) / out.z);
+    return out.add(camera.position);
+}
 ```
 
-### Place or recover the shoulder anchor
+### lib/poseMath.js — Converts tracked arm motion into sleeve rotations
 
-Two visible shoulders give a direct midpoint. If one disappears briefly, the tracker uses body width and the last depth to recover the center before checking whether tracking can continue.
+**Code** - `features/try-on/lib/poseMath.js`
 
-**Code** - [overlayTargets.ts](../frontend/features/user-dashboard/AR/lib/overlayTargets.ts#L69)
-
-```ts
-  if (targets.lastOrientationAt === null || now - targets.lastOrientationAt > POSE_HOLD_MS) {
-    targets.hasShoulderAnchor = false;
-  } else if (left && right) {
-    landmarkToWorld(left, camera, ANCHOR_DEPTH, videoRect, scratch.leftShoulderWorld);
-    landmarkToWorld(right, camera, ANCHOR_DEPTH, videoRect, scratch.rightShoulderWorld);
-    const distance = estimateDistance(runtime, pose, cosYaw);
-    targets.shoulderAnchor.addVectors(scratch.leftShoulderWorld, scratch.rightShoulderWorld)
-      .multiplyScalar(0.5);
-    placeAtDistance(runtime, distance);
-    targets.lastAnchorAt = now;
-    targets.hasShoulderAnchor = true;
-  } else if (visibleShoulder && body.shoulder && targets.hasShoulderAnchor) {
-    // Recover the center from the visible joint using the wearer's span and last reliable depth.
-    const halfSpan = body.shoulder * refs.calibrationFactor.current * (left ? -0.5 : 0.5);
-    const horizontalSpan = halfSpan * Math.cos(targets.roll);
-    scratch.shoulderOffset.set(
-      horizontalSpan * Math.cos(targets.yaw),
-      halfSpan * Math.sin(targets.roll),
-      horizontalSpan * Math.sin(targets.yaw * YAW_SIGN),
-    );
-    const distance = camera.position.z - targets.shoulderAnchor.z;
-    landmarkToWorld(visibleShoulder, camera, ANCHOR_DEPTH, videoRect, targets.shoulderAnchor);
-    placeAtDistance(runtime, distance - scratch.shoulderOffset.z);
-    targets.shoulderAnchor.sub(scratch.shoulderOffset);
-    targets.lastAnchorAt = now;
-  } else if (targets.lastAnchorAt === null || now - targets.lastAnchorAt > POSE_HOLD_MS) {
-    targets.hasShoulderAnchor = false;
-  }
-
-```
-
-### Reset lost tracking and update sleeve targets
-
-A lost anchor clears the render seeds and disables sleeve targets. With a valid anchor, visible arm landmarks update the sleeves using the landmark checks defined below.
-
-**Code** - [overlayTargets.ts](../frontend/features/user-dashboard/AR/lib/overlayTargets.ts#L98)
-
-```ts
-  if (!targets.hasShoulderAnchor) {
-    seeds.position = false;
-    seeds.orientation = false;
-    seeds.arms = false;
-    targets.leftSleeve.tracked = false;
-    targets.rightSleeve.tracked = false;
-    setStatus(pose.length ? "Keep your upper body in view." : "Waiting for pose...");
-    return;
-  }
-
-  if (rig.sleeves) {
-    trackSleeve(targets.leftSleeve, leftWorld, worldLandmarks[13], worldLandmarks[15], refs.calibrationFactor.current);
-    trackSleeve(targets.rightSleeve, rightWorld, worldLandmarks[14], worldLandmarks[16], refs.calibrationFactor.current);
-  }
-  setStatus("");
+```js
+import { Quaternion, Vector3 } from "three";
+import { LIMB_VIS_MIN } from "../config";
+export function captureSleeveRig(arm, forearm) {
+    // The upper-arm axis runs from the shoulder to the elbow. Blender bones point along local Y.
+    const armAxis = arm.worldToLocal(forearm.getWorldPosition(new Vector3())).normalize();
+    return {
+        restLength: arm.getWorldPosition(new Vector3()).distanceTo(forearm.getWorldPosition(new Vector3())),
+        restElbowOffset: forearm.position.clone(),
+        upperArm: captureRestPose(arm, armAxis),
+        forearm: captureRestPose(forearm, new Vector3(0, 1, 0)),
+        elbowFolds: [],
+    };
 }
-
-```
-
-### Validate landmarks and project onto the camera ray
-
-These helpers reject off-frame or unstable landmarks and move an anchor along its camera ray. The distance calculation below supplies the target depth.
-
-**Code** - [overlayTargets.ts](../frontend/features/user-dashboard/AR/lib/overlayTargets.ts#L115)
-
-```ts
-function isVisible(landmark: Landmark | undefined, minimum: number): landmark is Landmark {
-  return Boolean(landmark && (landmark.visibility ?? 0) >= minimum);
+function captureRestPose(bone, axis) {
+    const restRotation = bone.quaternion.clone();
+    return { bone, restRotation, restDirection: axis.applyQuaternion(restRotation) };
 }
-
-function visibleInFrame(landmark: Landmark | undefined, minimum: number): landmark is Landmark {
-  return isVisible(landmark, minimum) && landmark.x >= 0 && landmark.x <= 1 &&
-    landmark.y >= 0 && landmark.y <= 1;
+export function trackSleeve(target, shoulder, elbow, wrist, calibrationFactor) {
+    target.tracked = false;
+    target.forearmTracked = false;
+    if (!shoulder || !elbow ||
+        (shoulder.visibility ?? 0) < LIMB_VIS_MIN ||
+        (elbow.visibility ?? 0) < LIMB_VIS_MIN)
+        return;
+    // Mirrored video flips X; Three.js uses up and toward the camera for +Y and +Z.
+    const upperX = shoulder.x - elbow.x;
+    const upperY = shoulder.y - elbow.y;
+    const upperZ = shoulder.z - elbow.z;
+    const length = Math.hypot(upperX, upperY, upperZ) * calibrationFactor;
+    if (!Number.isFinite(length) || length <= 0.01)
+        return;
+    target.upperLength = length;
+    target.upperArm.set(upperX, upperY, upperZ).normalize();
+    target.tracked = true;
+    if (!wrist || (wrist.visibility ?? 0) < LIMB_VIS_MIN)
+        return;
+    const forearmX = elbow.x - wrist.x;
+    const forearmY = elbow.y - wrist.y;
+    const forearmZ = elbow.z - wrist.z;
+    const forearmLength = Math.hypot(forearmX, forearmY, forearmZ);
+    if (!Number.isFinite(forearmLength) || forearmLength <= 0.01)
+        return;
+    target.forearm.set(forearmX, forearmY, forearmZ).normalize();
+    target.forearmTracked = true;
 }
-
-function estimateYaw(left: Landmark | undefined, right: Landmark | undefined, minimum: number): number | null {
-  if (!isVisible(left, minimum) || !isVisible(right, minimum)) return null;
-  const dx = left.x - right.x;
-  const dz = left.z - right.z;
-  // A collapsed axis gives an unstable direction when one joint is hidden.
-  return Math.hypot(dx, dz) >= 0.1 ? YAW_SIGN * Math.atan2(dz, dx) : null;
+export function createSleevePoseScratch() {
+    return { parentRotation: new Quaternion(), rotation: new Quaternion(), direction: new Vector3() };
 }
-
-function placeAtDistance({camera, targets}: ARRuntime, distance: number): void {
-  const referenceDistance = camera.position.z - ANCHOR_DEPTH;
-  targets.shoulderAnchor.sub(camera.position).multiplyScalar(distance / referenceDistance).add(camera.position);
-  targets.shoulderAnchor.y += GARMENT_Y_OFFSET;
-}
-
-```
-
-### Estimate garment distance from the body span
-
-The tracker compares a calibrated body span with its projected span to estimate depth. These tracking results can be inspected in the optional debug canvas.
-
-**Code** - [overlayTargets.ts](../frontend/features/user-dashboard/AR/lib/overlayTargets.ts#L138)
-
-```ts
-function estimateDistance(runtime: ARRuntime, pose: Landmark[], cosYaw: number): number {
-  const {camera, videoRect, scratch, body, refs, targets} = runtime;
-  const referenceDistance = camera.position.z - ANCHOR_DEPTH;
-  let projectedSpan = scratch.leftShoulderWorld.distanceTo(scratch.rightShoulderWorld);
-  let measuredSpan = body.shoulder && cosYaw >= 0.35 ? body.shoulder * cosYaw : 0;
-
-  const leftHip = pose[23];
-  const rightHip = pose[24];
-  if (body.torso && visibleInFrame(leftHip, HIP_VIS_MIN) && visibleInFrame(rightHip, HIP_VIS_MIN)) {
-    landmarkToWorld(leftHip, camera, ANCHOR_DEPTH, videoRect, scratch.leftHipWorld);
-    landmarkToWorld(rightHip, camera, ANCHOR_DEPTH, videoRect, scratch.rightHipWorld);
-    const shoulderMid = scratch.anchorA.addVectors(scratch.leftShoulderWorld, scratch.rightShoulderWorld).multiplyScalar(0.5);
-    const hipMid = scratch.anchorB.addVectors(scratch.leftHipWorld, scratch.rightHipWorld).multiplyScalar(0.5);
-    const torsoSpan = shoulderMid.distanceTo(hipMid);
-    if (torsoSpan > 0.01) {
-      projectedSpan = torsoSpan;
-      measuredSpan = body.torso;
+export function poseSleeve(sleeve, target, weight, scratch) {
+    if (!target.tracked)
+        return;
+    aimBone(sleeve.upperArm, target.upperArm, weight, scratch);
+    const elbow = sleeve.forearm.bone;
+    if (elbow.parent === sleeve.upperArm.bone && sleeve.restLength > 0) {
+        // Bound travel relative to the rig's rest pose to limit distortion from depth noise.
+        const ratio = Math.max(0.85, Math.min(1.15, target.upperLength / sleeve.restLength));
+        scratch.direction.copy(sleeve.restElbowOffset).multiplyScalar(ratio);
+        elbow.position.lerp(scratch.direction, weight);
     }
-  }
-
-  // Use camera distance to match apparent size while preserving model scale.
-  const distance = referenceDistance * measuredSpan * refs.calibrationFactor.current / projectedSpan;
-  if (!Number.isFinite(distance) || distance <= 0) {
-    return targets.hasShoulderAnchor ? camera.position.z - targets.shoulderAnchor.z : referenceDistance;
-  }
-  return Math.min(MAX_GARMENT_DISTANCE_M, Math.max(MIN_GARMENT_DISTANCE_M, distance));
+    if (!target.forearmTracked)
+        return;
+    aimBone(sleeve.forearm, target.forearm, weight, scratch);
+    // Straight arms relax the cloth. A right-angle bend fully gathers the sleeve.
+    const fold = Math.min(1, Math.max(0, 1 - target.upperArm.dot(target.forearm)));
+    for (const { weights, index } of sleeve.elbowFolds) {
+        weights[index] += (fold - weights[index]) * weight;
+    }
+}
+function aimBone(sleeveBone, worldDirection, weight, { parentRotation, rotation, direction }) {
+    const { bone, restDirection, restRotation } = sleeveBone;
+    if (!bone.parent || restDirection.lengthSq() === 0)
+        return;
+    // Convert to parent space, then rotate from the authored direction toward the tracked one.
+    bone.parent.getWorldQuaternion(parentRotation).invert();
+    direction.copy(worldDirection).applyQuaternion(parentRotation).normalize();
+    rotation.setFromUnitVectors(restDirection, direction).multiply(restRotation);
+    bone.quaternion.slerp(rotation, weight);
 }
 ```
 
-### Size and clear the debug canvas
+### lib/modelRig.js — Connects garment bones to tracking targets
 
-The debug canvas matches the on-screen size and pixel ratio, then clears the previous overlay. With a valid video rectangle and pose, it can draw the new landmarks.
+**Code** - `features/try-on/lib/modelRig.js`
 
-**Code** - [poseDebug.ts](../frontend/features/user-dashboard/AR/lib/poseDebug.ts#L1)
-
-```ts
-import {DrawingUtils, PoseLandmarker} from "@mediapipe/tasks-vision";
-import {BONE_DEBUG_COLOR, POSE_DEBUG_COLOR, SHOW_ALIGNMENT_DEBUG} from "../config";
-import type {ARVideoRect} from "../types";
-import {adjustedSleeveIn, M_TO_IN} from "./bodyFit";
-
-type Landmark = {x: number; y: number; z?: number; visibility?: number};
-
-export type PoseDebugReadout = {
-  shoulderM: number | null;
-  torsoM: number | null;
-  sleeveM: number | null;
-};
-
-const PAD = 10;
-
-const inches = (metres: number | null, convert = (m: number) => m * M_TO_IN) =>
-  metres === null || !Number.isFinite(metres) ? "awaiting view" : `${convert(metres).toFixed(1)} in`;
-
-/** Draws MediaPipe landmarks/connectors plus the live body readout on a 2D canvas. */
-export function drawPoseDebug(
-  canvas: HTMLCanvasElement,
-  videoRect: ARVideoRect | null,
-  landmarks: Landmark[],
-  readout: PoseDebugReadout,
-): void {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const cssW = canvas.clientWidth;
-  const cssH = canvas.clientHeight;
-  if (!cssW || !cssH) return;
-
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const bufferW = Math.round(cssW * dpr);
-  const bufferH = Math.round(cssH * dpr);
-  if (canvas.width !== bufferW || canvas.height !== bufferH) {
-    canvas.width = bufferW;
-    canvas.height = bufferH;
-  }
-
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, bufferW, bufferH);
-  if (!videoRect || landmarks.length === 0) return;
-
+```js
+import * as THREE from "three";
+import { captureSleeveRig } from "./poseMath";
+/** A rig with every bone unresolved, used before the model loads. */
+export function createEmptyRig() {
+    return {
+        shirt: null,
+        boneDebug: null,
+        viewMaterials: [],
+        rightArm: null,
+        leftArm: null,
+        rightElbow: null,
+        leftElbow: null,
+        rootJoint: null,
+        leftShoulderBone: null,
+        rightShoulderBone: null,
+        sleeves: null,
+    };
+}
+/**
+ * Resolves the bones a garment rig exposes. Bone names are normalised
+ * because three.js strips reserved characters
+ * ('.', '/', ':', '[]') from glTF node names, so "arm.l" arrives as "arml".
+ * Static meshes simply end up with no bones and are rendered as an overlay.
+ */
+export function bindModelRig(root, modelUrl) {
+    const rig = createEmptyRig();
+    rig.shirt = root;
+    root.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+            const materials = Array.isArray(child.material) ? child.material : [child.material];
+            for (const material of materials) {
+                const side = material.userData.arSide === 1 ? 1 : material.userData.arSide === -1 ? -1 : 0;
+                const rearCollar = material.userData.arRearCollar === true || material.name === "BarongRearCollar";
+                if ((!side && !rearCollar) || rig.viewMaterials.some((entry) => entry.material === material))
+                    continue;
+                rig.viewMaterials.push({ material, side, rearCollar, baseOpacity: material.opacity });
+                material.transparent = true;
+                material.visible = !rearCollar;
+            }
+        }
+        if (!(child instanceof THREE.Bone))
+            return;
+        const key = child.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!rig.rightArm && (key === "arml" || key.startsWith("upperarml")))
+            rig.rightArm = child;
+        if (!rig.leftArm && (key === "armr" || key.startsWith("upperarmr")))
+            rig.leftArm = child;
+        if (!rig.rightElbow && (key === "forearml" || key.startsWith("lowerarml"))) {
+            rig.rightElbow = child;
+        }
+        if (!rig.leftElbow && (key === "forearmr" || key.startsWith("lowerarmr"))) {
+            rig.leftElbow = child;
+        }
+        if (!rig.rightShoulderBone && key === "shoulderl")
+            rig.rightShoulderBone = child;
+        if (!rig.leftShoulderBone && key === "shoulderr")
+            rig.leftShoulderBone = child;
+        if (!rig.rootJoint &&
+            (key.includes("rootjoint") || key.endsWith("spine3") || key === "neutralbone")) {
+            rig.rootJoint = child;
+        }
+    });
+    // Rigs without dedicated shoulder bones fall back to the upper-arm joints.
+    if (!rig.rightShoulderBone)
+        rig.rightShoulderBone = rig.rightArm;
+    if (!rig.leftShoulderBone)
+        rig.leftShoulderBone = rig.leftArm;
+    if (rig.rightArm && rig.rightElbow && rig.leftArm && rig.leftElbow) {
+        rig.sleeves = {
+            right: captureSleeveRig(rig.rightArm, rig.rightElbow),
+            left: captureSleeveRig(rig.leftArm, rig.leftElbow),
+        };
+        const sleeves = rig.sleeves;
+        root.traverse((mesh) => {
+            if (!(mesh instanceof THREE.Mesh) || !mesh.morphTargetInfluences)
+                return;
+            const weights = mesh.morphTargetInfluences;
+            const left = mesh.morphTargetDictionary?.ElbowFoldLeft;
+            const right = mesh.morphTargetDictionary?.ElbowFoldRight;
+            if (left !== undefined)
+                sleeves.left.elbowFolds.push({ weights, index: left });
+            if (right !== undefined)
+                sleeves.right.elbowFolds.push({ weights, index: right });
+        });
+    }
+    if (!rig.rootJoint && !rig.sleeves) {
+        console.warn(`"${modelUrl}" has no compatible rig; using a static overlay.`);
+    }
+    return rig;
+}
+/** Positive yaw turns the model's positive X side away from the camera. */
+export function updateGarmentVisibility(materials, yaw) {
+    if (!materials.length)
+        return;
+    const turn = Math.sin(yaw);
+    const facing = Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw)));
+    const collarOpacity = THREE.MathUtils.smoothstep(facing, Math.PI / 4, Math.PI / 2);
+    for (const { material, side, rearCollar, baseOpacity } of materials) {
+        // Fade the far side from 45° to 75°, then restore it on the way to the back.
+        const sideOpacity = 1 - THREE.MathUtils.smoothstep(side * turn, Math.SQRT1_2, Math.sin(75 * Math.PI / 180));
+        const opacity = baseOpacity * sideOpacity * (rearCollar ? collarOpacity : 1);
+        material.visible = opacity > 0;
+        material.opacity = opacity;
+    }
+}
+/** Adds the lights the garment is rendered under. */
+export function addSceneLights(scene) {
+    scene.add(new THREE.AmbientLight(0xffffff, 2));
+    const dir = new THREE.DirectionalLight(0xffffff, 2);
+    dir.position.set(5, 5, 5);
+    scene.add(dir);
+}
 ```
 
-### Draw pose landmarks and connections
+### lib/overlayTargets.js — Updates garment position, depth, and orientation
 
-The debug drawing maps the pose through the same displayed video rectangle as the garment. The measurement panel below adds the current shoulder, torso, and sleeve readings.
+**Code** - `features/try-on/lib/overlayTargets.js`
 
-**Code** - [poseDebug.ts](../frontend/features/user-dashboard/AR/lib/poseDebug.ts#L45)
-
-```ts
-  if (SHOW_ALIGNMENT_DEBUG) {
-    const mapped = landmarks.map((point) => ({
-      x: 1 - (videoRect.offsetX + point.x * videoRect.drawW) / videoRect.w,
-      y: (videoRect.offsetY + point.y * videoRect.drawH) / videoRect.h,
-      z: point.z ?? 0,
-      visibility: point.visibility ?? 1,
-    }));
-    const drawing = new DrawingUtils(ctx);
-    drawing.drawConnectors(mapped, PoseLandmarker.POSE_CONNECTIONS, {
-      color: POSE_DEBUG_COLOR,
-      lineWidth: dpr,
-    });
-    drawing.drawLandmarks(mapped, {
-      color: POSE_DEBUG_COLOR,
-      fillColor: "transparent",
-      lineWidth: 1.5 * dpr,
-      radius: 5 * dpr,
-    });
-  }
-
+```js
+import { ANCHOR_DEPTH, GARMENT_Y_OFFSET, HIP_VIS_MIN, MAX_GARMENT_DISTANCE_M, MIN_GARMENT_DISTANCE_M, POSE_HOLD_MS, PROFILE_VIS_MIN, SHOULDER_VIS_MIN, YAW_SIGN, } from "../config";
+import { landmarkToWorld } from "../utils/anchors";
+import { shortestAngle } from "../utils/math";
+import { trackSleeve } from "./poseMath";
+import { measureShoulders } from "./bodyFit";
+export function updateOverlayTargets(runtime, pose, worldLandmarks, now, setStatus) {
+    const { camera, videoRect, rig, scratch, targets, body, seeds, refs } = runtime;
+    const left = visibleInFrame(pose[11], SHOULDER_VIS_MIN) ? pose[11] : null;
+    const right = visibleInFrame(pose[12], SHOULDER_VIS_MIN) ? pose[12] : null;
+    const visibleShoulder = left ?? right;
+    const leftWorld = worldLandmarks[11];
+    const rightWorld = worldLandmarks[12];
+    const shoulderYaw = estimateYaw(leftWorld, rightWorld, SHOULDER_VIS_MIN);
+    const hipYaw = estimateYaw(worldLandmarks[23], worldLandmarks[24], HIP_VIS_MIN);
+    // Prefer the chest when the wearer twists at the waist. Hips can carry the turn at profile.
+    let yaw = shoulderYaw ?? hipYaw;
+    if (shoulderYaw !== null && hipYaw !== null) {
+        const hipDelta = shortestAngle(hipYaw - shoulderYaw);
+        if (Math.abs(hipDelta) < Math.PI / 4)
+            yaw = shoulderYaw + hipDelta * 0.25;
+    }
+    if (yaw === null && targets.hasShoulderAnchor && visibleShoulder) {
+        const profile = estimateYaw(leftWorld, rightWorld, PROFILE_VIS_MIN);
+        if (profile !== null && Math.abs(Math.cos(profile)) < 0.5 &&
+            Math.abs(shortestAngle(profile - targets.yaw)) < Math.PI / 4) {
+            yaw = profile;
+        }
+    }
+    // Swapped landmark labels can briefly make the garment appear to face backward.
+    if (yaw !== null && targets.hasShoulderAnchor && Math.abs(shortestAngle(yaw - targets.yaw)) > Math.PI / 2) {
+        yaw = null;
+    }
+    if (yaw !== null) {
+        targets.yaw = yaw;
+        targets.lastOrientationAt = now;
+    }
+    if (shoulderYaw !== null) {
+        targets.roll = Math.atan2(leftWorld.y - rightWorld.y, Math.hypot(leftWorld.x - rightWorld.x, leftWorld.z - rightWorld.z));
+    }
+    const cosYaw = Math.abs(Math.cos(targets.yaw));
+    refs.calibrationSample.current = {
+        capturedAt: now,
+        shoulderM: measureShoulders(worldLandmarks),
+        shoulderFrac: left && right ? Math.abs(left.x - right.x) : null,
+        cosYaw: shoulderYaw === null ? 0 : Math.abs(Math.cos(shoulderYaw)),
+    };
+    if (targets.lastOrientationAt === null || now - targets.lastOrientationAt > POSE_HOLD_MS) {
+        targets.hasShoulderAnchor = false;
+    }
+    else if (left && right) {
+        landmarkToWorld(left, camera, ANCHOR_DEPTH, videoRect, scratch.leftShoulderWorld);
+        landmarkToWorld(right, camera, ANCHOR_DEPTH, videoRect, scratch.rightShoulderWorld);
+        const distance = estimateDistance(runtime, pose, cosYaw);
+        targets.shoulderAnchor.addVectors(scratch.leftShoulderWorld, scratch.rightShoulderWorld)
+            .multiplyScalar(0.5);
+        placeAtDistance(runtime, distance);
+        targets.lastAnchorAt = now;
+        targets.hasShoulderAnchor = true;
+    }
+    else if (visibleShoulder && body.shoulder && targets.hasShoulderAnchor) {
+        // Recover the center from the visible joint using the wearer's span and last reliable depth.
+        const halfSpan = body.shoulder * refs.calibrationFactor.current * (left ? -0.5 : 0.5);
+        const horizontalSpan = halfSpan * Math.cos(targets.roll);
+        scratch.shoulderOffset.set(horizontalSpan * Math.cos(targets.yaw), halfSpan * Math.sin(targets.roll), horizontalSpan * Math.sin(targets.yaw * YAW_SIGN));
+        const distance = camera.position.z - targets.shoulderAnchor.z;
+        landmarkToWorld(visibleShoulder, camera, ANCHOR_DEPTH, videoRect, targets.shoulderAnchor);
+        placeAtDistance(runtime, distance - scratch.shoulderOffset.z);
+        targets.shoulderAnchor.sub(scratch.shoulderOffset);
+        targets.lastAnchorAt = now;
+    }
+    else if (targets.lastAnchorAt === null || now - targets.lastAnchorAt > POSE_HOLD_MS) {
+        targets.hasShoulderAnchor = false;
+    }
+    if (!targets.hasShoulderAnchor) {
+        seeds.position = false;
+        seeds.orientation = false;
+        seeds.arms = false;
+        targets.leftSleeve.tracked = false;
+        targets.rightSleeve.tracked = false;
+        setStatus(pose.length ? "Keep your upper body in view." : "Waiting for pose...");
+        return;
+    }
+    if (rig.sleeves) {
+        trackSleeve(targets.leftSleeve, leftWorld, worldLandmarks[13], worldLandmarks[15], refs.calibrationFactor.current);
+        trackSleeve(targets.rightSleeve, rightWorld, worldLandmarks[14], worldLandmarks[16], refs.calibrationFactor.current);
+    }
+    setStatus("");
+}
+function isVisible(landmark, minimum) {
+    return Boolean(landmark && (landmark.visibility ?? 0) >= minimum);
+}
+function visibleInFrame(landmark, minimum) {
+    return isVisible(landmark, minimum) && landmark.x >= 0 && landmark.x <= 1 &&
+        landmark.y >= 0 && landmark.y <= 1;
+}
+function estimateYaw(left, right, minimum) {
+    if (!isVisible(left, minimum) || !isVisible(right, minimum))
+        return null;
+    const dx = left.x - right.x;
+    const dz = left.z - right.z;
+    // A collapsed axis gives an unstable direction when one joint is hidden.
+    return Math.hypot(dx, dz) >= 0.1 ? YAW_SIGN * Math.atan2(dz, dx) : null;
+}
+function placeAtDistance({ camera, targets }, distance) {
+    const referenceDistance = camera.position.z - ANCHOR_DEPTH;
+    targets.shoulderAnchor.sub(camera.position).multiplyScalar(distance / referenceDistance).add(camera.position);
+    targets.shoulderAnchor.y += GARMENT_Y_OFFSET;
+}
+function estimateDistance(runtime, pose, cosYaw) {
+    const { camera, videoRect, scratch, body, refs, targets } = runtime;
+    const referenceDistance = camera.position.z - ANCHOR_DEPTH;
+    let projectedSpan = scratch.leftShoulderWorld.distanceTo(scratch.rightShoulderWorld);
+    let measuredSpan = body.shoulder && cosYaw >= 0.35 ? body.shoulder * cosYaw : 0;
+    const leftHip = pose[23];
+    const rightHip = pose[24];
+    if (body.torso && visibleInFrame(leftHip, HIP_VIS_MIN) && visibleInFrame(rightHip, HIP_VIS_MIN)) {
+        landmarkToWorld(leftHip, camera, ANCHOR_DEPTH, videoRect, scratch.leftHipWorld);
+        landmarkToWorld(rightHip, camera, ANCHOR_DEPTH, videoRect, scratch.rightHipWorld);
+        const shoulderMid = scratch.anchorA.addVectors(scratch.leftShoulderWorld, scratch.rightShoulderWorld).multiplyScalar(0.5);
+        const hipMid = scratch.anchorB.addVectors(scratch.leftHipWorld, scratch.rightHipWorld).multiplyScalar(0.5);
+        const torsoSpan = shoulderMid.distanceTo(hipMid);
+        if (torsoSpan > 0.01) {
+            projectedSpan = torsoSpan;
+            measuredSpan = body.torso;
+        }
+    }
+    const distance = referenceDistance * measuredSpan * refs.calibrationFactor.current / projectedSpan;
+    if (!Number.isFinite(distance) || distance <= 0) {
+        return targets.hasShoulderAnchor ? camera.position.z - targets.shoulderAnchor.z : referenceDistance;
+    }
+    return Math.min(MAX_GARMENT_DISTANCE_M, Math.max(MIN_GARMENT_DISTANCE_M, distance));
+}
 ```
 
-### Draw the live measurement readout
+### hooks/useRenderer.js — Smooths and renders the garment over the video
 
-The panel displays the live measurement values as a diagnostic. Step 4 takes the pose targets from this tracker and applies them to the garment mesh.
+**Code** - `features/try-on/hooks/useRenderer.js`
 
-**Code** - [poseDebug.ts](../frontend/features/user-dashboard/AR/lib/poseDebug.ts#L65)
+```js
+/* eslint-disable react-hooks/immutability */
+import { useEffect } from "react";
+import * as THREE from "three";
+import { ARM_TAU_MS, ENABLE_IDLE_TEST, POSITION_TAU_MS, ROLL_TAU_MS, SHOW_GARMENT, YAW_TAU_MS, } from "../config";
+import { computeVideoFit } from "../lib/objectFit";
+import { updateGarmentVisibility } from "../lib/modelRig";
+import { createSleevePoseScratch, poseSleeve } from "../lib/poseMath";
+import { shortestAngle, smoothAlpha } from "../utils/math";
+/**
+ * Owns the Three.js scene, renderer, resize/DPR handling and the render loop.
+ * The loop only eases toward the targets the pose tracker writes, so it can run
+ * at display refresh rate independently of the (throttled) inference.
+ */
+export function useRenderer(runtime, containerRef, webcamRef) {
+    useEffect(() => {
+        const container = containerRef.current;
+        const { scene, camera, clock } = runtime;
+        const sleeveScratch = createSleevePoseScratch();
+        const renderer = new THREE.WebGLRenderer({
+            alpha: true,
+            powerPreference: "high-performance",
+        });
+        // Recompute the video's on-screen rect (object-fit aware) and keep the
+        // video element's CSS fit in lockstep with the landmark mapping.
+        const updateVideoRect = () => {
+            if (!container)
+                return;
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            const video = webcamRef.current?.video;
+            const vw = video?.videoWidth ?? 0;
+            const vh = video?.videoHeight ?? 0;
+            const fit = computeVideoFit(w, h, vw, vh);
+            if (!fit) {
+                runtime.videoRect = null;
+                return;
+            }
+            runtime.videoRect = { ...fit, w, h };
+            if (video)
+                video.style.objectFit = fit.fit;
+        };
+        runtime.updateVideoRect = updateVideoRect;
+        const resize = () => {
+            if (!container)
+                return;
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            if (!w || !h)
+                return;
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setSize(w, h, false);
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            updateVideoRect();
+            // Snap (rather than ease) the garment onto the new framing.
+            runtime.seeds.position = false;
+        };
+        // The canvas is a replaced element: without an explicit CSS box it keeps
+        // its drawing-buffer size, so at devicePixelRatio != 1 the overlay drifts
+        // from the webcam. Pin its CSS box to the container (the buffer stays
+        // w*dpr for sharpness).
+        renderer.domElement.style.position = "absolute";
+        renderer.domElement.style.inset = "0";
+        renderer.domElement.style.width = "100%";
+        renderer.domElement.style.height = "100%";
+        renderer.domElement.style.display = "block";
+        renderer.domElement.style.zIndex = "25";
+        renderer.domElement.style.pointerEvents = "none";
+        container?.appendChild(renderer.domElement);
+        resize();
+        const resizeObserver = new ResizeObserver(resize);
+        if (container)
+            resizeObserver.observe(container);
+        window.addEventListener("resize", resize);
+        window.addEventListener("orientationchange", resize);
+        window.visualViewport?.addEventListener("resize", resize);
+        // A pixel-ratio change (monitor switch, browser zoom) may not fire a resize.
+        let dprMedia = null;
+        const handleDprChange = () => {
+            resize();
+            watchDpr();
+        };
+        function watchDpr() {
+            dprMedia?.removeEventListener("change", handleDprChange);
+            dprMedia = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+            dprMedia.addEventListener("change", handleDprChange);
+        }
+        watchDpr();
+        renderer.render(scene, camera);
+        let animationFrameId = 0;
+        let lastFrameAt = 0;
+        const animate = () => {
+            animationFrameId = requestAnimationFrame(animate);
+            const now = performance.now();
+            const dt = lastFrameAt ? now - lastFrameAt : 1000 / 60;
+            lastFrameAt = now;
+            const { rig, targets, applied, seeds, scratch } = runtime;
+            const shirt = rig.shirt;
+            if (shirt)
+                shirt.visible = SHOW_GARMENT && (ENABLE_IDLE_TEST || targets.hasShoulderAnchor);
+            if (rig.boneDebug)
+                rig.boneDebug.visible = Boolean(shirt?.visible);
+            // Diagnostic idle animation, independent of the pose tracker.
+            if (ENABLE_IDLE_TEST && shirt) {
+                const t = clock.getElapsedTime();
+                const swing = Math.sin(t * 2);
+                const bend = Math.max(0, Math.sin(t * 3));
+                if (rig.rightArm)
+                    rig.rightArm.rotation.z = swing * 0.6;
+                if (rig.leftArm)
+                    rig.leftArm.rotation.z = -swing * 0.6;
+                if (rig.rightElbow)
+                    rig.rightElbow.rotation.z = bend * 1.1;
+                if (rig.leftElbow)
+                    rig.leftElbow.rotation.z = -bend * 1.1;
+                if (rig.rootJoint)
+                    rig.rootJoint.rotation.z = Math.sin(t) * 0.3;
+            }
+            if (shirt?.visible && !ENABLE_IDLE_TEST) {
+                if (!seeds.orientation) {
+                    applied.yaw = targets.yaw;
+                    applied.roll = targets.roll;
+                    seeds.orientation = true;
+                }
+                else {
+                    applied.yaw += shortestAngle(targets.yaw - applied.yaw) * smoothAlpha(dt, YAW_TAU_MS);
+                    applied.roll += (targets.roll - applied.roll) * smoothAlpha(dt, ROLL_TAU_MS);
+                }
+                shirt.rotation.set(0, applied.yaw, applied.roll);
+                updateGarmentVisibility(rig.viewMaterials, applied.yaw);
+                if (rig.sleeves && (targets.leftSleeve.tracked || targets.rightSleeve.tracked)) {
+                    const weight = seeds.arms ? smoothAlpha(dt, ARM_TAU_MS) : 1;
+                    poseSleeve(rig.sleeves.left, targets.leftSleeve, weight, sleeveScratch);
+                    poseSleeve(rig.sleeves.right, targets.rightSleeve, weight, sleeveScratch);
+                    seeds.arms = true;
+                }
+            }
+            if (shirt && targets.hasShoulderAnchor) {
+                if (!seeds.position) {
+                    applied.shoulderAnchor.copy(targets.shoulderAnchor);
+                    seeds.position = true;
+                }
+                else {
+                    applied.shoulderAnchor.lerp(targets.shoulderAnchor, smoothAlpha(dt, POSITION_TAU_MS));
+                }
+                // Align after posing so turning cannot move the shoulder anchor.
+                if (rig.leftShoulderBone && rig.rightShoulderBone) {
+                    rig.leftShoulderBone.getWorldPosition(scratch.anchorA);
+                    rig.rightShoulderBone.getWorldPosition(scratch.anchorB);
+                    scratch.anchorMid.addVectors(scratch.anchorA, scratch.anchorB).multiplyScalar(0.5);
+                    shirt.position.add(scratch.anchorA.subVectors(applied.shoulderAnchor, scratch.anchorMid));
+                }
+                else {
+                    shirt.position.copy(applied.shoulderAnchor);
+                }
+            }
+            renderer.render(scene, camera);
+        };
+        animate();
+        return () => {
+            cancelAnimationFrame(animationFrameId);
+            resizeObserver.disconnect();
+            window.removeEventListener("resize", resize);
+            window.removeEventListener("orientationchange", resize);
+            window.visualViewport?.removeEventListener("resize", resize);
+            dprMedia?.removeEventListener("change", handleDprChange);
+            if (container && container.contains(renderer.domElement)) {
+                container.removeChild(renderer.domElement);
+            }
+            renderer.dispose();
+        };
+    }, [runtime, containerRef, webcamRef]);
+}
+```
 
-```ts
-  const lines = [
-    {label: `Shoulder width · ${inches(readout.shoulderM)}`, color: "#ffffff"},
-    {label: `Torso length · ${inches(readout.torsoM)}`, color: "#ffffff"},
-    {label: `Sleeve length · ${inches(readout.sleeveM, adjustedSleeveIn)}`, color: "#ffffff"},
-  ];
-  if (SHOW_ALIGNMENT_DEBUG) {
-    lines.push({label: "MediaPipe landmarks", color: POSE_DEBUG_COLOR});
-    lines.push({label: "Model bones", color: BONE_DEBUG_COLOR});
-  }
+### hooks/useGarmentModel.js — Loads and removes the GLB model
 
-  const fontSize = 14 * dpr;
-  ctx.font = `600 ${fontSize}px ui-sans-serif, system-ui, sans-serif`;
-  const lineHeight = fontSize * 1.4;
-  const panelW = Math.max(...lines.map(({label}) => ctx.measureText(label).width)) + PAD * 2 * dpr;
-  const panelH = lines.length * lineHeight + PAD * 2 * dpr;
-  const panelX = bufferW - panelW - PAD * dpr;
-  const panelY = PAD * dpr + 48 * dpr;
+**Code** - `features/try-on/hooks/useGarmentModel.js`
 
-  ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
-  ctx.beginPath();
-  ctx.roundRect(panelX, panelY, panelW, panelH, 8 * dpr);
-  ctx.fill();
-
-  ctx.textBaseline = "top";
-  lines.forEach(({label, color}, index) => {
-    ctx.fillStyle = color;
-    ctx.fillText(label, panelX + PAD * dpr, panelY + PAD * dpr + index * lineHeight);
-  });
+```js
+import { useEffect } from "react";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { bindModelRig, createEmptyRig } from "../lib/modelRig";
+export function useGarmentModel(runtime, url, setStatus) {
+    useEffect(() => {
+        let active = true;
+        new GLTFLoader().load(url, ({ scene }) => {
+            if (!active)
+                return;
+            scene.position.set(0, 0, 0);
+            scene.rotation.set(0, 0, 0);
+            scene.scale.set(1, 1, 1);
+            scene.visible = false;
+            runtime.rig = bindModelRig(scene, url);
+            runtime.scene.add(scene);
+        }, undefined, () => {
+            if (active)
+                setStatus("Unable to load the garment model.");
+        });
+        return () => {
+            active = false;
+            runtime.rig.shirt?.removeFromParent();
+            runtime.rig = createEmptyRig();
+        };
+    }, [runtime, url, setStatus]);
 }
 ```
 
