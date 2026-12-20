@@ -2,7 +2,7 @@ import {HTTPError} from "../utils/HttpError.js";
 import {changeDamageCase, getDamageCase, getDamageCases, getDamageTransaction, type DamageCase} from "../repositories/DamageRepository.js";
 import {inputObject} from "./damageInspection.service.js";
 import {finalizeRentalPenalty} from "./rentalPenalty.service.js";
-import {getPaymongoLiveSecret, PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
+import {getPaymongoTestSecret, PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
 
 type ProviderPayment = {id: string; amount: number; currency: string};
 
@@ -134,11 +134,8 @@ function sessionInfo(resource: unknown) {
 
 const checkoutPath = "/checkout_sessions";
 
-async function paymongo(path: string, method: "GET" | "POST", body?: unknown, key?: string, legacySession = false) {
-  const secret = legacySession ? process.env.PAYMONGO_TEST_SECRET_KEY : getPaymongoLiveSecret();
-  if (!secret || (legacySession && !secret.startsWith("sk_test_"))) {
-    throw new HTTPError("PayMongo checkout key is not configured.", 503);
-  }
+async function paymongo(path: string, method: "GET" | "POST", body?: unknown, key?: string) {
+  const secret = getPaymongoTestSecret();
   const response = await fetch(`https://api.paymongo.com${path}`, {
     method,
     headers: {
@@ -156,7 +153,7 @@ async function paymongo(path: string, method: "GET" | "POST", body?: unknown, ke
 async function recordPaymongoSettlement(entry: DamageCase, sessionId: string, payment: ProviderPayment) {
   if (entry.settlement?.providerPaymentId === payment.id) return syncReceipt(entry);
   const cents = paymentAmount(entry);
-  const expectedCharge = entry.onlinePayment?.providerChargeCents;
+  const expectedCharge = entry.onlinePayment?.providerChargeCents ?? cents;
   if (!cents || !expectedCharge || payment.currency !== "PHP" || payment.amount !== expectedCharge) {
     throw new HTTPError("The PayMongo payment does not match the case balance.", 409);
   }
@@ -257,11 +254,9 @@ async function stopOnlineCheckout(entry: DamageCase) {
   if (!claimed) throw new HTTPError("The payment status changed. Refresh the case.", 409);
 
   const path = `/v1${checkoutPath}/${encodeURIComponent(sessionId)}`;
-  const legacySession = !entry.onlinePayment?.providerChargeCents;
-  const expiration = await paymongo(`${path}/expire`, "POST", undefined, undefined, legacySession);
-  const result = expiration.ok ? expiration : await paymongo(path, "GET", undefined, undefined, legacySession);
+  const expiration = await paymongo(`${path}/expire`, "POST");
+  const result = expiration.ok ? expiration : await paymongo(path, "GET");
   if (result.session.paid) {
-    if (legacySession) throw new HTTPError("This test checkout was already paid. Review it before collecting a live payment.", 409);
     await recordPaymongoSettlement(entry, sessionId, result.session.paid);
     throw new HTTPError("PayMongo has already received the payment.", 409);
   }

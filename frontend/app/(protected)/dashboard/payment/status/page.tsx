@@ -607,7 +607,7 @@ function PendingPaymentPanel({
             <img src={qrImageUrl} alt="QR Ph payment code" className="aspect-square w-full" />
           </div>
           <div className="space-y-1 text-sm text-foreground">
-            <p>Scan with your bank or wallet app.</p>
+            <p>Test QR code. Scanning and paying may charge your account.</p>
             <p role="status" className="text-muted-foreground">Waiting for payment confirmation</p>
           </div>
         </>

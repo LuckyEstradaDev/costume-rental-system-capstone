@@ -9,7 +9,7 @@ import {sendErrorResponse} from "../utils/sendErrorResponse.js";
 import type {ITokenRequest} from "../interfaces/ITokenReq.js";
 import {markReservationPayment} from "../services/reservation.service.js";
 import {handleDamageCheckoutPaid} from "../services/damagePayment.service.js";
-import {getPaymongoLiveSecret, PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
+import {getPaymongoTestSecret, PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
 import {
   getRemainingBalance,
   hasReservationExpired,
@@ -94,7 +94,7 @@ export async function Payment(req: ITokenRequest, res: Response) {
       throw new HTTPError("Payment is unavailable.", 409);
     }
 
-    const secretKey = getPaymongoLiveSecret();
+    const secretKey = getPaymongoTestSecret();
 
     const response = await fetch(
       "https://api.paymongo.com/v1/payment_intents",
@@ -139,7 +139,7 @@ export async function Payment(req: ITokenRequest, res: Response) {
       );
     }
 
-    return res.status(201).json({...intent, paymongoMode: "live"});
+    return res.status(201).json({...intent, paymongoMode: "test"});
   } catch (error) {
     return sendErrorResponse(res, error, "Paymongo API call error.");
   }
@@ -178,11 +178,11 @@ export async function webhookHandler(req: Request, res: Response) {
     const intentId = resource?.attributes?.payment_intent_id;
 
     if (eventType === "checkout_session.payment.paid") {
-      if (event.data?.attributes?.livemode === true) {
+      if (event.data?.attributes?.livemode === false) {
         await handleDamageCheckoutPaid(resource);
       }
     } else if (
-      event.data?.attributes?.livemode === true && intentId &&
+      event.data?.attributes?.livemode === false && intentId &&
       (eventType === "payment.paid" || eventType === "payment.failed")
     ) {
       const isPaid = eventType === "payment.paid";
@@ -198,9 +198,9 @@ export async function webhookHandler(req: Request, res: Response) {
         console.log("No pending payment matched intent", intentId);
       } else if (isPaid && (
         resource?.attributes?.currency !== "PHP" ||
-        resource?.attributes?.amount !== PAYMONGO_CHARGE_CENTS ||
-        resource.attributes.amount !== (matchesReservationIntent(payment, intentId)
-          ? payment.reservation?.providerChargeCents : payment.providerChargeCents)
+        resource?.attributes?.amount !== (matchesReservationIntent(payment, intentId)
+          ? payment.reservation?.providerChargeCents ?? Math.round(Number(payment.reservation?.amount ?? 0) * 100)
+          : payment.providerChargeCents ?? Math.round(Number(payment.totalAmount ?? 0) * 100))
       )) {
         throw new HTTPError("PayMongo payment amount does not match the expected charge.", 409);
       } else if (matchesReservationIntent(payment, intentId)) {
@@ -250,7 +250,7 @@ function verifyWebhook(
 
   const expectedBuffer = Buffer.from(expected, "hex");
 
-  return [parts.li].some((candidate) => {
+  return [parts.te].some((candidate) => {
     if (!candidate) return false;
     const candidateBuffer = Buffer.from(candidate, "hex");
     return (
