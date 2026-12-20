@@ -146,8 +146,17 @@ export async function Payment(req: ITokenRequest, res: Response) {
 }
 
 export async function webhookHandler(req: Request, res: Response) {
+  return handleWebhook(req, res, false);
+}
+
+export async function liveWebhookHandler(req: Request, res: Response) {
+  return handleWebhook(req, res, true);
+}
+
+async function handleWebhook(req: Request, res: Response, liveMode: boolean) {
   const signatureHeader = req.headers["paymongo-signature"];
   console.info("PayMongo webhook received", {
+    mode: liveMode ? "live" : "test",
     hasSignature: typeof signatureHeader === "string",
   });
   res.once("finish", () => {
@@ -158,31 +167,35 @@ export async function webhookHandler(req: Request, res: Response) {
 
     const rawBody = req.body as Buffer;
 
-    if (!process.env.WEBHOOK_SECRET) {
-      throw new HTTPError("Missing webhook secret key.", 500);
+    const secret = liveMode
+      ? process.env.WEBHOOK_LIVE_SECRET
+      : process.env.WEBHOOK_TEST_SECRET || process.env.WEBHOOK_SECRET;
+    if (!secret) {
+      throw new HTTPError(`Missing PayMongo ${liveMode ? "live" : "test"} webhook secret.`, 500);
     }
 
     if (!signatureHeader || typeof signatureHeader !== "string") {
       throw new HTTPError("Missing PayMongo signature header.", 400);
     }
 
-    if (!verifyWebhook(rawBody, process.env.WEBHOOK_SECRET, signatureHeader)) {
+    if (!verifyWebhook(rawBody, secret, signatureHeader, liveMode)) {
       throw new HTTPError("Invalid Paymongo signature.", 400);
     }
 
     const event = JSON.parse(rawBody.toString("utf8"));
 
+    if (event.data?.attributes?.livemode !== liveMode) {
+      throw new HTTPError("PayMongo webhook mode does not match this endpoint.", 400);
+    }
     const eventType = event.data?.attributes?.type;
-    console.info("PayMongo webhook signature verified", {eventType});
+    console.info("PayMongo webhook signature verified", {eventType, liveMode});
     const resource = event.data?.attributes?.data;
     const intentId = resource?.attributes?.payment_intent_id;
 
     if (eventType === "checkout_session.payment.paid") {
-      if (event.data?.attributes?.livemode === false) {
-        await handleDamageCheckoutPaid(resource);
-      }
+      await handleDamageCheckoutPaid(resource);
     } else if (
-      event.data?.attributes?.livemode === false && intentId &&
+      intentId &&
       (eventType === "payment.paid" || eventType === "payment.failed")
     ) {
       const isPaid = eventType === "payment.paid";
@@ -231,6 +244,7 @@ function verifyWebhook(
   rawBody: Buffer,
   secret: string,
   signatureHeader: string,
+  liveMode: boolean,
 ): boolean {
   const parts = Object.fromEntries(
     signatureHeader.split(",").map((pair) => {
@@ -250,12 +264,9 @@ function verifyWebhook(
 
   const expectedBuffer = Buffer.from(expected, "hex");
 
-  return [parts.te].some((candidate) => {
-    if (!candidate) return false;
-    const candidateBuffer = Buffer.from(candidate, "hex");
-    return (
-      candidateBuffer.length === expectedBuffer.length &&
-      crypto.timingSafeEqual(expectedBuffer, candidateBuffer)
-    );
-  });
+  const candidate = liveMode ? parts.li : parts.te;
+  if (!candidate) return false;
+  const candidateBuffer = Buffer.from(candidate, "hex");
+  return candidateBuffer.length === expectedBuffer.length &&
+    crypto.timingSafeEqual(expectedBuffer, candidateBuffer);
 }
