@@ -7,6 +7,7 @@ import {
 import {PaymentRepository} from "../repositories/PaymentRepository.js";
 
 const payments = new PaymentRepository();
+const QUICKPAY_CHARGE_CENTS = 10000;
 
 type Checkout = {
   id: string;
@@ -45,12 +46,12 @@ async function getOrderPayment(reference: string, userId: string) {
 
 export async function getQuickPayStatus(reference: string, userId: string) {
   const {order, payment} = await getOrderPayment(reference, userId);
-  const amount = Math.round(Number(payment.totalAmount) * 100);
+  const amount = payment.quickPay?.amount ?? QUICKPAY_CHARGE_CENTS;
   const settings = config();
   return {
     amount, status: payment.quickPay?.testPaidAt ? "paid" : payment.status,
     available: Boolean(settings && order.status !== "cancelled" && payment.status === "pending" && !payment.quickPay?.testPaidAt &&
-      !payment.paymentIntentId && amount >= 10000 && amount <= 5000000 && amount % 100 === 0 &&
+      !payment.paymentIntentId &&
       (payment.quickPay?.livemode === undefined || payment.quickPay.livemode === settings.livemode)),
     started: Boolean(payment.quickPay?.reference),
     livemode: payment.quickPay?.livemode ?? settings?.livemode ?? false,
@@ -75,28 +76,25 @@ export async function startQuickPayCheckout(reference: string, userId: string) {
   const settings = config();
   if (!settings) throw new HTTPError("QuickPay is unavailable.", 503);
   const {order, payment} = await getOrderPayment(reference, userId);
-  const amount = Math.round(Number(payment.totalAmount) * 100);
   if (order.status === "cancelled" || payment.status !== "pending" || payment.paymentIntentId) {
     throw new HTTPError("QuickPay is unavailable for this order.", 409);
   }
-  if (!Number.isSafeInteger(amount) || amount < 10000 || amount > 5000000 || amount % 100 !== 0) {
-    throw new HTTPError("QuickPay requires a whole-peso total between ₱100 and ₱50,000.", 409);
-  }
   let attempt = payment.quickPay;
   if (attempt?.testPaidAt) return {status: "paid" as const};
-  if (attempt?.reference && (attempt.livemode !== settings.livemode || attempt.amount !== amount)) {
+  if (attempt?.reference && attempt.livemode !== settings.livemode) {
     throw new HTTPError("The existing checkout does not match this payment.", 409);
   }
   const existing = attempt?.checkoutId
     ? await requestCheckout(settings.key, `/${encodeURIComponent(attempt.checkoutId)}`)
     : null;
   if (!attempt?.reference || existing?.status === "expired") {
-    const claimed = await claimQuickPayAttempt(String(payment._id), randomUUID(), amount,
+    const claimed = await claimQuickPayAttempt(String(payment._id), randomUUID(), QUICKPAY_CHARGE_CENTS,
       settings.livemode, attempt?.reference ?? undefined);
     if (!claimed?.quickPay?.reference) throw new HTTPError("The payment changed. Try again.", 409);
     attempt = claimed.quickPay;
   }
-  if (!attempt.reference) throw new HTTPError("QuickPay is unavailable for this order.", 409);
+  if (!attempt.reference || !attempt.amount) throw new HTTPError("QuickPay is unavailable for this order.", 409);
+  const amount = attempt.amount;
   const returnUrl = new URL("/dashboard/payment/quickpay", settings.clientUrl);
   returnUrl.searchParams.set("order_id", reference);
   const checkout = existing && existing.status !== "expired" ? existing : await requestCheckout(settings.key, "", {
@@ -149,5 +147,5 @@ async function confirmQuickPayCheckout(checkout: Checkout, livemode: boolean) {
   }
   const paidAt = checkout.paid_at ? new Date(checkout.paid_at) : new Date();
   if (!Number.isFinite(paidAt.getTime())) throw new HTTPError("Invalid QuickPay payment date.", 400);
-  await settleQuickPayPayment(checkout.reference, checkout.id, paidAt, livemode);
+  await settleQuickPayPayment(checkout.reference, checkout.id, checkout.amount, paidAt, livemode);
 }

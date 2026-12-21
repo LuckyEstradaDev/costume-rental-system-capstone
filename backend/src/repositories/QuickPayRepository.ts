@@ -23,14 +23,15 @@ export const claimQuickPayAttempt = (
 export const saveQuickPayCheckout = (reference: string, checkoutId: string) =>
   PaymentModel.updateOne({"quickPay.reference": reference}, {$set: {"quickPay.checkoutId": checkoutId}});
 
-export const settleQuickPayPayment = (reference: string, checkoutId: string, paidAt: Date, livemode: boolean) =>
+export const settleQuickPayPayment = (reference: string, checkoutId: string, amount: number, paidAt: Date, livemode: boolean) =>
   PaymentModel.updateOne({
     "quickPay.reference": reference,
     "quickPay.checkoutId": {$in: [null, checkoutId]},
     "quickPay.livemode": livemode,
+    "quickPay.amount": amount,
     status: {$in: ["pending", "cancelled"]},
     ...(livemode ? {} : {"quickPay.testPaidAt": null}),
   }, {$set: {
     "quickPay.checkoutId": checkoutId,
-    ...(livemode ? {status: "paid", paidAt} : {"quickPay.testPaidAt": paidAt}),
+    ...(livemode ? {status: "paid", paidAt, totalAmount: amount / 100} : {"quickPay.testPaidAt": paidAt}),
   }});

@@ -41,7 +41,7 @@ export function QuickPayCheckout({reference}: {reference: string}) {
         {payment?.status === "paid" && <p role="status">{payment.livemode ? "Payment confirmed." : "Test payment confirmed."}</p>}
         {payment?.status !== "paid" && payment?.available && (
           <>
-            <p>Amount due: <strong>{formatCurrency(payment.amount / 100)}</strong></p>
+            <p>Full QuickPay payment: <strong>{formatCurrency(payment.amount / 100)}</strong></p>
             {!payment.livemode && <p className="text-sm text-muted-foreground">Test mode. No money is charged.</p>}
             {payment.started && <p className="text-sm text-muted-foreground" role="status">Checking for payment confirmation.</p>}
             <Button onClick={() => checkout.mutate()} disabled={checkout.isPending}>

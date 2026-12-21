@@ -141,7 +141,7 @@ export default function OrderDetailsPage() {
   const showActionBar = canPayNow || canCancel;
   const canUseQuickPay = needsOnlinePayment && order?.type === "purchase" &&
     !order.damagePenaltyRentId && !order.payment?.paymentIntentId &&
-    usesQuickPayForPurchase(order.totalAmount, isReservation);
+    usesQuickPayForPurchase(isReservation);
 
   // The package a package order belongs to is resolved from the package list.
   const {data: packages = []} = usePackages();
@@ -245,6 +245,8 @@ export default function OrderDetailsPage() {
                 Pay {formatCurrency(remainingBalance)} online to complete
                 this reservation.
               </>
+            ) : canUseQuickPay ? (
+              "Open QuickPay to see the full payment amount and complete your order."
             ) : (
               <>
                 This {formatCurrency(order.totalAmount)} transaction is

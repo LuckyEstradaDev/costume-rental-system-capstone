@@ -100,7 +100,7 @@ export function PackageCheckoutForm({
 
       if (continueToPayment && orderReferenceID) {
         const useQuickPay = isOnlinePayment &&
-          usesQuickPayForPurchase(data.data.totalAmount, formState.reserveOutfit);
+          usesQuickPayForPurchase(formState.reserveOutfit);
         router.push(paymentPath(orderReferenceID, useQuickPay));
         return;
       }

@@ -1,6 +1,6 @@
-export function usesQuickPayForPurchase(amount: number, hasReservation: boolean) {
+export function usesQuickPayForPurchase(hasReservation: boolean) {
   return process.env.NEXT_PUBLIC_QUICKPAY_ENABLED === "true" &&
-    !hasReservation && Number.isInteger(amount) && amount >= 100 && amount <= 50000;
+    !hasReservation;
 }
 
 export function paymentPath(reference: string, useQuickPay: boolean) {
