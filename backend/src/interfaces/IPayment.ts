@@ -20,6 +20,8 @@ export interface IReservation {
   refundableUntil?: Date;
   paymentIntentId?: string;
   providerChargeCents?: number;
+  demoSimulationAllowed?: boolean;
+  simulatedPayment?: boolean;
   stockDeducted?: boolean;
 }
 
@@ -37,5 +39,7 @@ export interface IPayment {
   refundedAmount?: number;
   paymentIntentId?: string;
   providerChargeCents?: number;
+  demoSimulationAllowed?: boolean;
+  simulatedPayment?: boolean;
   reservation?: IReservation;
 }

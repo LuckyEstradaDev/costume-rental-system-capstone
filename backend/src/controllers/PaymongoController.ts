@@ -9,7 +9,8 @@ import {sendErrorResponse} from "../utils/sendErrorResponse.js";
 import type {ITokenRequest} from "../interfaces/ITokenReq.js";
 import {markReservationPayment} from "../services/reservation.service.js";
 import {handleDamageCheckoutPaid} from "../services/damagePayment.service.js";
-import {getPaymongoTestSecret, PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
+import {simulateQrphPayment} from "../services/paymongoDemo.service.js";
+import {getPaymongoTestSecret, isPaymongoDemoSimulationEnabled, PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
 import {
   getRemainingBalance,
   hasReservationExpired,
@@ -130,33 +131,39 @@ export async function Payment(req: ITokenRequest, res: Response) {
       );
     }
 
+    const demoSimulationEnabled = isPaymongoDemoSimulationEnabled();
     if (targetPayment?._id) {
       await PaymentModel.findByIdAndUpdate(
         targetPayment._id,
         isReservationPayment
-          ? {$set: {"reservation.paymentIntentId": intent.data.id, "reservation.providerChargeCents": PAYMONGO_CHARGE_CENTS, "reservation.method": "qrph"}}
-          : {$set: {paymentIntentId: intent.data.id, providerChargeCents: PAYMONGO_CHARGE_CENTS, method: "qrph", status: "pending"}},
+          ? {$set: {"reservation.paymentIntentId": intent.data.id, "reservation.providerChargeCents": PAYMONGO_CHARGE_CENTS, "reservation.demoSimulationAllowed": demoSimulationEnabled, "reservation.method": "qrph"}}
+          : {$set: {paymentIntentId: intent.data.id, providerChargeCents: PAYMONGO_CHARGE_CENTS, demoSimulationAllowed: demoSimulationEnabled, method: "qrph", status: "pending"}},
       );
     }
 
-    return res.status(201).json({...intent, paymongoMode: "test"});
+    return res.status(201).json({...intent, paymongoMode: "test", demoSimulationEnabled});
   } catch (error) {
     return sendErrorResponse(res, error, "Paymongo API call error.");
   }
 }
 
+export async function simulatePayment(req: ITokenRequest, res: Response) {
+  try {
+    const {orderId, intentId} = req.params;
+    if (typeof orderId !== "string" || typeof intentId !== "string" || !req.user?._id) {
+      throw new HTTPError("Invalid payment request.", 400);
+    }
+    await simulateQrphPayment(orderId, intentId, String(req.user._id));
+    return res.sendStatus(204);
+  } catch (error) {
+    return sendErrorResponse(res, error, "Unable to simulate payment.");
+  }
+}
+
 export async function webhookHandler(req: Request, res: Response) {
-  return handleWebhook(req, res, false);
-}
-
-export async function liveWebhookHandler(req: Request, res: Response) {
-  return handleWebhook(req, res, true);
-}
-
-async function handleWebhook(req: Request, res: Response, liveMode: boolean) {
   const signatureHeader = req.headers["paymongo-signature"];
   console.info("PayMongo webhook received", {
-    mode: liveMode ? "live" : "test",
+    mode: "test",
     hasSignature: typeof signatureHeader === "string",
   });
   res.once("finish", () => {
@@ -167,28 +174,26 @@ async function handleWebhook(req: Request, res: Response, liveMode: boolean) {
 
     const rawBody = req.body as Buffer;
 
-    const secret = liveMode
-      ? process.env.WEBHOOK_LIVE_SECRET
-      : process.env.WEBHOOK_TEST_SECRET || process.env.WEBHOOK_SECRET;
+    const secret = process.env.WEBHOOK_TEST_SECRET || process.env.WEBHOOK_SECRET;
     if (!secret) {
-      throw new HTTPError(`Missing PayMongo ${liveMode ? "live" : "test"} webhook secret.`, 500);
+      throw new HTTPError("Missing PayMongo test webhook secret.", 500);
     }
 
     if (!signatureHeader || typeof signatureHeader !== "string") {
       throw new HTTPError("Missing PayMongo signature header.", 400);
     }
 
-    if (!verifyWebhook(rawBody, secret, signatureHeader, liveMode)) {
+    if (!verifyWebhook(rawBody, secret, signatureHeader)) {
       throw new HTTPError("Invalid Paymongo signature.", 400);
     }
 
     const event = JSON.parse(rawBody.toString("utf8"));
 
-    if (event.data?.attributes?.livemode !== liveMode) {
+    if (event.data?.attributes?.livemode !== false) {
       throw new HTTPError("PayMongo webhook mode does not match this endpoint.", 400);
     }
     const eventType = event.data?.attributes?.type;
-    console.info("PayMongo webhook signature verified", {eventType, liveMode});
+    console.info("PayMongo test webhook signature verified", {eventType});
     const resource = event.data?.attributes?.data;
     const intentId = resource?.attributes?.payment_intent_id;
 
@@ -244,7 +249,6 @@ function verifyWebhook(
   rawBody: Buffer,
   secret: string,
   signatureHeader: string,
-  liveMode: boolean,
 ): boolean {
   const parts = Object.fromEntries(
     signatureHeader.split(",").map((pair) => {
@@ -264,7 +268,7 @@ function verifyWebhook(
 
   const expectedBuffer = Buffer.from(expected, "hex");
 
-  const candidate = liveMode ? parts.li : parts.te;
+  const candidate = parts.te;
   if (!candidate) return false;
   const candidateBuffer = Buffer.from(candidate, "hex");
   return candidateBuffer.length === expectedBuffer.length &&

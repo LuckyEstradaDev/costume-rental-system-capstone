@@ -41,6 +41,8 @@ const reservationSchema = new mongoose.Schema(
       type: String,
     },
     providerChargeCents: Number,
+    demoSimulationAllowed: Boolean,
+    simulatedPayment: Boolean,
     stockDeducted: {
       type: Boolean,
       default: false,
@@ -93,6 +95,8 @@ export const paymentSchema = new mongoose.Schema(
       type: String,
     },
     providerChargeCents: Number,
+    demoSimulationAllowed: Boolean,
+    simulatedPayment: Boolean,
     reservation: {
       type: reservationSchema,
       default: undefined,

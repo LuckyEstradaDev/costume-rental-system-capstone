@@ -17,6 +17,7 @@ export interface IReservation {
   paidAt?: Date | string;
   refundableUntil?: Date | string;
   paymentIntentId?: string;
+  simulatedPayment?: boolean;
   stockDeducted?: boolean;
 }
 
@@ -33,5 +34,6 @@ export interface IPayment {
   refundedAt?: Date | string;
   updatedAt?: Date | string;
   paymentIntentId?: string;
+  simulatedPayment?: boolean;
   reservation?: IReservation;
 }

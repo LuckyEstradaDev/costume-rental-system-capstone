@@ -22,7 +22,7 @@ import {PaymentMethodDisplay} from "@/features/user-dashboard/payment/components
 import {fetchOrderByIdService} from "@/features/user-dashboard/orders/services/orderService";
 import type {IOrder} from "@/features/user-dashboard/buy/types/IOrder";
 import type {IRent} from "@/features/user-dashboard/rent/types/IRent";
-import {qrphPaymentService} from "@/features/user-dashboard/payment/types/services/PaymentService";
+import {qrphPaymentService, simulateQrphPaymentService} from "@/features/user-dashboard/payment/types/services/PaymentService";
 import {
   PaymentProvider,
 } from "@/features/user-dashboard/payment/hooks/usePayment";
@@ -308,11 +308,11 @@ function PaymentStatusContent() {
 
     return (
       <Shell stage="reservation-confirmation">
-        <ReservationPaymentConfirmation>
+        <ReservationPaymentConfirmation simulated={reservation?.simulatedPayment === true}>
           <AlertCard
             Icon={CheckCircle2}
             ring={VARIANT_PRESENTATION.success.ring}
-            title="Reservation confirmed"
+            title={reservation?.simulatedPayment ? "Simulated reservation confirmed" : "Reservation confirmed"}
             description={
               payAtPickup
                 ? `Your reservation fee is paid. Please pay the remaining ${formatCurrency(remainingBalance)} in cash at pickup before collecting your order.`
@@ -345,6 +345,7 @@ function PaymentStatusContent() {
     return (
       <Shell>
         <PendingPaymentPanel
+          key={`${orderReference}-${isBalancePayment ? "balance" : isReservation ? "reservation" : "full"}`}
           order={order}
           orderReference={orderReference}
           isReservation={isReservation}
@@ -405,6 +406,7 @@ function PaymentStatusContent() {
 
           {variant === "pending" && activeMethod !== "cash" ? (
             <PendingPaymentPanel
+              key={`${orderReference}-${isBalancePayment ? "balance" : isReservation ? "reservation" : "full"}`}
               order={order}
               orderReference={orderReference}
               isReservation={isReservation}
@@ -423,7 +425,7 @@ function PaymentStatusContent() {
   );
 }
 
-function ReservationPaymentConfirmation({children}: {children: React.ReactNode}) {
+function ReservationPaymentConfirmation({children, simulated}: {children: React.ReactNode; simulated: boolean}) {
   const reduceMotion = useReducedMotion();
   const [showBalancePrompt, setShowBalancePrompt] = useState(false);
 
@@ -445,7 +447,7 @@ function ReservationPaymentConfirmation({children}: {children: React.ReactNode})
           <div className="flex flex-col items-center gap-6 text-center" role="status">
             <CheckCircle2 className="size-20 text-primary" strokeWidth={1.5} aria-hidden />
             <p className="text-3xl font-semibold tracking-tight text-primary sm:text-4xl">
-              Payment successful
+              {simulated ? "Simulated payment successful" : "Payment successful"}
             </p>
           </div>
         )}
@@ -479,7 +481,8 @@ function PaymentSuccess({order}: {order: IOrder | IRent}) {
         animate={{opacity: 1, y: 0}}
         transition={{duration: 0.35, delay: 0.2}}
       >
-        Payment successful
+        {order.payment?.simulatedPayment || order.payment?.reservation?.simulatedPayment
+          ? "Simulated payment successful" : "Payment successful"}
       </motion.h1>
     </div>
   );
@@ -508,7 +511,8 @@ function PendingPaymentPanel({
   const [isProcessing, setIsProcessing] = useState(false);
   const [stageIndex, setStageIndex] = useState(0);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
-  const [testUrl, setTestUrl] = useState<string | null>(null);
+  const [demoIntentId, setDemoIntentId] = useState<string | null>(null);
+  const [isSimulating, setIsSimulating] = useState(false);
   const onRefreshRef = useRef(onRefresh);
 
   onRefreshRef.current = onRefresh;
@@ -523,7 +527,7 @@ function PendingPaymentPanel({
     : isReservation ? reservationAmount : order.totalAmount;
 
   useEffect(() => {
-    if (!qrImageUrl && !testUrl) {
+    if (!qrImageUrl && !demoIntentId) {
       return;
     }
 
@@ -532,7 +536,7 @@ function PendingPaymentPanel({
     }, 5000);
 
     return () => clearInterval(timer);
-  }, [qrImageUrl, testUrl]);
+  }, [qrImageUrl, demoIntentId]);
 
   useEffect(() => {
     if (!isProcessing) {
@@ -561,7 +565,7 @@ function PendingPaymentPanel({
       if (!order._id) return;
       const payment = await qrphPaymentService(order._id, orderReference);
       setQrImageUrl(payment.qrImageUrl);
-      setTestUrl(payment.testUrl);
+      setDemoIntentId(payment.demoSimulationEnabled ? payment.intentId : null);
       await onRefresh();
     } catch (error) {
       notify({
@@ -578,6 +582,23 @@ function PendingPaymentPanel({
       const remaining = Math.max(0, PROCESSING_MIN_DURATION_MS - elapsed);
       await new Promise((resolve) => setTimeout(resolve, remaining));
       setIsProcessing(false);
+    }
+  };
+
+  const handleSimulation = async () => {
+    if (!order._id || !demoIntentId || isSimulating) return;
+    setIsSimulating(true);
+    try {
+      await simulateQrphPaymentService(order._id, demoIntentId);
+      await onRefresh();
+    } catch (error) {
+      notify({
+        title: "Simulation failed",
+        description: error instanceof Error ? error.message : "Unable to simulate payment.",
+        variant: "error",
+      });
+    } finally {
+      setIsSimulating(false);
     }
   };
 
@@ -602,7 +623,7 @@ function PendingPaymentPanel({
           {formatCurrency(amount)}
         </p>
       </div>
-      {qrImageUrl || testUrl ? (
+      {qrImageUrl || demoIntentId ? (
         <>
           {qrImageUrl && (
             <div className="w-full max-w-60 rounded-md bg-white p-3">
@@ -610,13 +631,13 @@ function PendingPaymentPanel({
               <img src={qrImageUrl} alt="QR Ph payment code" className="aspect-square w-full" />
             </div>
           )}
-          {testUrl && (
-            <Button asChild size="lg">
-              <a href={testUrl} target="_blank" rel="noopener noreferrer">Simulate payment</a>
+          {demoIntentId && (
+            <Button type="button" size="lg" loading={isSimulating} onClick={() => void handleSimulation()}>
+              Simulate Payment
             </Button>
           )}
           <div className="space-y-1 text-sm text-foreground">
-            <p>{testUrl ? "Simulate the payment through PayMongo. No real money is required." : "PayMongo has not provided a simulation link."}</p>
+            {demoIntentId && <p>Demonstration only. Simulated payments do not confirm receipt of real money.</p>}
             {qrImageUrl && <p>Scanning and paying the test QR code may charge your account.</p>}
             <p role="status" className="text-muted-foreground">Waiting for payment confirmation</p>
           </div>

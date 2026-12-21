@@ -3,7 +3,6 @@ import {api} from "@/lib/axios";
 import {PaymentDetailsPanelValues} from "../../components/PaymentDetailsPanel";
 import { attachResponseHelper } from "../../helpers/attachResponseHelper";
 import {getPaymongoAuthorization} from "../../helpers/paymongoAuthorization";
-import {getQrphTestUrl} from "../../helpers/qrphTestUrl";
 
 export async function cardPaymentService(
   orderId: string,
@@ -83,12 +82,15 @@ export async function cardPaymentService(
 export async function qrphPaymentService(
   orderId: string,
   orderReferenceId?: string,
-): Promise<{qrImageUrl: string | null; testUrl: string | null}> {
+): Promise<{qrImageUrl: string | null; intentId: string; demoSimulationEnabled: boolean}> {
   const {data} = await api.post(`/api/paymongo/intents/${orderId}`);
   const authorization = getPaymongoAuthorization(data.paymongoMode);
 
   const clientKey = data.data.attributes.client_key;
   const paymentIntentId = data.data.id;
+  if (typeof paymentIntentId !== "string" || typeof clientKey !== "string") {
+    throw new Error("PayMongo did not return a valid payment intent.");
+  }
 
   const response = await fetch("https://api.paymongo.com/v1/payment_methods", {
     method: "POST",
@@ -131,7 +133,12 @@ export async function qrphPaymentService(
   const qrImageUrl: unknown = intent.data.attributes.next_action?.code?.image_url;
   return {
     qrImageUrl: typeof qrImageUrl === "string" ? qrImageUrl : null,
-    testUrl: getQrphTestUrl(intent) ?? getQrphTestUrl(paymentMethod) ?? getQrphTestUrl(data),
+    intentId: paymentIntentId,
+    demoSimulationEnabled: data.demoSimulationEnabled === true,
   };
+}
+
+export async function simulateQrphPaymentService(orderId: string, intentId: string) {
+  await api.post(`/api/paymongo/intents/${encodeURIComponent(orderId)}/${encodeURIComponent(intentId)}/simulate`);
 }
 
