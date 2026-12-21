@@ -95,6 +95,10 @@ export async function Payment(req: ITokenRequest, res: Response) {
       throw new HTTPError("Payment is unavailable.", 409);
     }
 
+    if (targetPayment.quickPay?.reference) {
+      throw new HTTPError("Resume this payment through QuickPay.", 409);
+    }
+
     const secretKey = getPaymongoTestSecret();
 
     const response = await fetch(
@@ -133,12 +137,13 @@ export async function Payment(req: ITokenRequest, res: Response) {
 
     const demoSimulationEnabled = isPaymongoDemoSimulationEnabled();
     if (targetPayment?._id) {
-      await PaymentModel.findByIdAndUpdate(
-        targetPayment._id,
+      const updatedPayment = await PaymentModel.findOneAndUpdate(
+        {_id: targetPayment._id, "quickPay.reference": null},
         isReservationPayment
           ? {$set: {"reservation.paymentIntentId": intent.data.id, "reservation.providerChargeCents": PAYMONGO_CHARGE_CENTS, "reservation.demoSimulationAllowed": demoSimulationEnabled, "reservation.method": "qrph"}}
           : {$set: {paymentIntentId: intent.data.id, providerChargeCents: PAYMONGO_CHARGE_CENTS, demoSimulationAllowed: demoSimulationEnabled, method: "qrph", status: "pending"}},
       );
+      if (!updatedPayment) throw new HTTPError("The payment changed. Try again.", 409);
     }
 
     return res.status(201).json({...intent, paymongoMode: "test", demoSimulationEnabled});

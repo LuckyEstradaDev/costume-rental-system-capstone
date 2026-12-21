@@ -51,6 +51,14 @@ const reservationSchema = new mongoose.Schema(
   {_id: false},
 );
 
+const quickPaySchema = new Schema({
+  reference: {type: String, required: true},
+  amount: {type: Number, required: true},
+  livemode: {type: Boolean, required: true},
+  checkoutId: String,
+  testPaidAt: Date,
+}, {_id: false});
+
 export const paymentSchema = new mongoose.Schema(
   {
     referenceID: {
@@ -97,6 +105,7 @@ export const paymentSchema = new mongoose.Schema(
     providerChargeCents: Number,
     demoSimulationAllowed: Boolean,
     simulatedPayment: Boolean,
+    quickPay: {type: quickPaySchema, default: undefined},
     reservation: {
       type: reservationSchema,
       default: undefined,

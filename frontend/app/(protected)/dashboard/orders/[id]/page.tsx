@@ -138,6 +138,9 @@ export default function OrderDetailsPage() {
     ? order.items.findIndex((_, index) => canExchangeUnit(order, index))
     : -1;
   const showActionBar = canPayNow || canCancel;
+  const canUseQuickPay = process.env.NEXT_PUBLIC_QUICKPAY_ENABLED === "true" &&
+    needsOnlinePayment && order?.type === "purchase" && !order.damagePenaltyRentId &&
+    Number.isInteger(Number(order.totalAmount)) && order.totalAmount >= 100 && order.totalAmount <= 50000;
 
   // The package a package order belongs to is resolved from the package list.
   const {data: packages = []} = usePackages();
@@ -249,6 +252,13 @@ export default function OrderDetailsPage() {
               </>
             )}
           </p>
+          {canUseQuickPay && (
+            <Button asChild className="mt-3">
+              <Link href={`/dashboard/payment/quickpay?order_id=${encodeURIComponent(order.referenceID ?? orderId)}`}>
+                Pay with QuickPay
+              </Link>
+            </Button>
+          )}
         </section>
       )}
 
