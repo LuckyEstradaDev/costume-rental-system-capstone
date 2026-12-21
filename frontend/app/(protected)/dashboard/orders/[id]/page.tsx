@@ -270,6 +270,7 @@ export default function OrderDetailsPage() {
           return review.orderID === order._id;
         })}
         onReviewSaved={() => {
+          void queryClient.invalidateQueries({queryKey: ["outfit-ratings"]});
           void queryClient.invalidateQueries({
             queryKey: ["user-reviews", user?._id],
           });

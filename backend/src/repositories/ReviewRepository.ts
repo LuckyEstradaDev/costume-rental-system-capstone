@@ -21,6 +21,13 @@ export class ReviewRepository {
     return await ReviewModel.findByIdAndDelete(reviewID);
   }
 
+  async getOutfitRatings() {
+    return ReviewModel.aggregate<{outfitID: string; average: number; count: number}>([
+      {$group: {_id: "$outfitID", average: {$avg: "$stars"}, count: {$sum: 1}}},
+      {$project: {_id: 0, outfitID: {$toString: "$_id"}, average: 1, count: 1}},
+    ]);
+  }
+
   async getReviewsByOutfitId(outfitID: string) {
     const reviews = await ReviewModel.find({outfitID}).lean();
     return this.addProfilePictures(reviews.map((review) => review.commentHidden
