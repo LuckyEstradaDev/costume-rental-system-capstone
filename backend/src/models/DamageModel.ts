@@ -12,15 +12,6 @@ const rentalPenaltySchema = new Schema({
   finalizedAt: Date,
   handedOverAt: Date,
   handedOverBy: Schema.Types.ObjectId,
-  corrections: [new Schema({
-    staff: Schema.Types.ObjectId,
-    at: Date,
-    reason: String,
-    previousLateFeeCents: Number,
-    previousLateFeeReason: String,
-    previousWaivedUnits: [String],
-    previousDepositAppliedCents: Number,
-  }, {_id: false})],
 }, {_id: false});
 
 export const damageSchema = new Schema({
@@ -45,7 +36,6 @@ export const damageSchema = new Schema({
   afterPhotos: [String],
   filedBy: {type: Schema.Types.ObjectId, required: true},
   condition: {type: String, enum: ["processing", "held", "repairing", "repaired", "retired", "purchased"], default: "processing", required: true},
-  resolvedBy: Schema.Types.ObjectId,
   resolvedAt: Date,
   feeReason: String,
   feeCents: {type: Number, required: true},

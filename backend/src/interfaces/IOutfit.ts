@@ -25,8 +25,6 @@ export type Variant = {
 
         outfitLength?: number;
       };
-      width_cm: number;
-      height_cm: number;
     },
   ];
 };

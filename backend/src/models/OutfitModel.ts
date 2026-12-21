@@ -21,7 +21,6 @@ export const outfitSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    damageSequence: {type: Number, select: false},
     damageStockMovements: {type: [String], default: undefined, select: false},
     fabricType: {
       type: String,
@@ -93,8 +92,6 @@ export const outfitSchema = new mongoose.Schema(
               },
             },
 
-            width_cm: {type: Number, required: false},
-            height_cm: {type: Number, required: false},
           },
         ],
       },
@@ -116,6 +113,13 @@ export const outfitSchema = new mongoose.Schema(
     timestamps: true,
   },
 );
+
+outfitSchema.set("toJSON", {
+  transform(_document: unknown, result: object) {
+    // Keep the retired counter out of API responses for older outfits.
+    Reflect.deleteProperty(result, "damageSequence");
+  },
+});
 
 outfitSchema.pre("validate", function () {
   if (!this.referenceID) {
