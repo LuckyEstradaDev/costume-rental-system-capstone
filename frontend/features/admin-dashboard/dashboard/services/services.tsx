@@ -4,11 +4,11 @@ import {api} from "@/lib/axios";
 
 type DashboardOutfit = {name: string; quantity: number};
 
-export type DashboardOrder = Pick<IOrder, "_id" | "status" | "createdAt"> & {
+export type DashboardOrder = Pick<IOrder, "_id" | "referenceID" | "status" | "createdAt"> & {
   items: DashboardOutfit[];
   exchanges?: Pick<NonNullable<IOrder["exchanges"]>[number], "status" | "reviewedAt" | "settlementCents">[];
 };
-export type DashboardRent = Pick<IRent, "_id" | "status" | "createdAt"> & {items: DashboardOutfit[]};
+export type DashboardRent = Pick<IRent, "_id" | "referenceID" | "status" | "createdAt"> & {items: DashboardOutfit[]};
 
 export interface RentsResponse {
   activeRents: IRent[];
@@ -40,6 +40,7 @@ export interface PaymentItem {
   method?: string;
   referenceID?: string;
   orderID?: string;
+  orderReferenceID?: string;
   user?: {
     firstName: string;
     lastName: string;

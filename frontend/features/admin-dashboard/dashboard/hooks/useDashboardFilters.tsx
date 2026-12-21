@@ -2,6 +2,7 @@
 
 import {useCallback, useMemo, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
+import {normalizeReference} from "@/lib/reference-path";
 import {useAuth} from "@/features/auth/hooks/useAuth";
 import {
   getAllActiveRentsService,
@@ -123,7 +124,23 @@ export function useDashboardFilters() {
   const rents = (isOwner ? ownerQuery.data?.rents : rentsQuery.data?.allRents) ?? EMPTY_RENTS;
   const orders = (isOwner ? ownerQuery.data?.orders : ordersQuery.data?.allOrders) ?? EMPTY_ORDERS;
   const payments = (isOwner ? ownerQuery.data?.payments : paymentsQuery.data) ?? EMPTY_PAYMENTS;
-  const events = useMemo(() => revenueEvents(payments, orders), [payments, orders]);
+  const transactionReferences = useMemo(() => {
+    const references = new Map<string, string>();
+    for (const transaction of [...orders, ...rents]) {
+      const reference = normalizeReference(transaction.referenceID);
+      if (reference) references.set(String(transaction._id), reference);
+    }
+    return references;
+  }, [orders, rents]);
+  const getPaymentReference = useCallback(
+    (payment: PaymentItem) => transactionReferences.get(String(payment.orderID))
+      ?? (normalizeReference(payment.orderReferenceID) || undefined),
+    [transactionReferences],
+  );
+  const events = useMemo(
+    () => revenueEvents(payments, orders, getPaymentReference),
+    [payments, orders, getPaymentReference],
+  );
   const userCounts = isOwner ? ownerQuery.data?.users : usersQuery.data?.data;
   const userAggregate = userCounts?.aggregate ?? EMPTY_AGGREGATE;
   const totalCustomers = userCounts?.count ?? 0;
@@ -207,17 +224,17 @@ export function useDashboardFilters() {
     [range, controls.granularity],
   );
 
-  const revenueNet: SeriesPoint[] = useMemo(
+  const revenueNet = useMemo(
     () => revenueSeries(events, range, granularity),
     [events, range, granularity],
   );
-  const ordersSeries: SeriesPoint[] = useMemo(
-    () => countSeries(collected.orders, range, granularity, paymentDate),
-    [collected.orders, range, granularity],
+  const ordersSeries = useMemo(
+    () => countSeries(collected.orders, range, granularity, getPaymentReference),
+    [collected.orders, range, granularity, getPaymentReference],
   );
-  const rentsSeries: SeriesPoint[] = useMemo(
-    () => countSeries(collected.rents, range, granularity, paymentDate),
-    [collected.rents, range, granularity],
+  const rentsSeries = useMemo(
+    () => countSeries(collected.rents, range, granularity, getPaymentReference),
+    [collected.rents, range, granularity, getPaymentReference],
   );
   const usersSeries: SeriesPoint[] = useMemo(
     () => userSeries(userAggregate, range, granularity),
@@ -330,6 +347,7 @@ export function useDashboardFilters() {
       rents: rentsSeries,
       users: usersSeries,
     },
+    getPaymentReference,
     metrics: {
       incompleteRefunds: payments.filter(p => p.status === "refunded" && (!p.refundedAt || isWithinRange(p.refundedAt, range)) &&
         (!p.refundedAt || (p.refundedAmount == null && !(p.reservation?.paidAt && p.reservation.status === "refunded")))).length,

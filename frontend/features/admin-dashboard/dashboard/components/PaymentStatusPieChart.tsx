@@ -5,6 +5,7 @@ import {EmptyState} from "@/components/ui/empty-state";
 import {useMemo} from "react";
 import {Chart as ChartJS, ArcElement, Tooltip, Legend} from "chart.js";
 import {Pie} from "react-chartjs-2";
+import {ChartReferenceTooltip} from "./ChartReferenceTooltip";
 import {formatStatusLabel} from "@/lib/formatters";
 import type {PaymentItem} from "../services/services";
 import {
@@ -17,22 +18,27 @@ ChartJS.register(ArcElement, Tooltip, Legend);
 
 export default function PaymentStatusPieChart({
   payments,
+  getPaymentReference,
 }: {
   payments: PaymentItem[];
+  getPaymentReference: (payment: PaymentItem) => string | undefined;
 }) {
-  const data = useMemo(() => {
-    const counts = payments.reduce<Record<string, number>>((acc, payment) => {
-      acc[payment.status] = (acc[payment.status] ?? 0) + 1;
-      return acc;
-    }, {});
+  const {data, references} = useMemo(() => {
+    const groups = new Map<string, {count: number; references: Set<string>}>();
+    for (const payment of payments) {
+      const group = groups.get(payment.status) ?? {count: 0, references: new Set<string>()};
+      group.count += 1;
+      const reference = getPaymentReference(payment);
+      if (reference) group.references.add(reference);
+      groups.set(payment.status, group);
+    }
+    const entries = [...groups].sort((a, b) => b[1].count - a[1].count);
 
-    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-
-    return {
+    const data = {
       labels: entries.map(([status]) => formatStatusLabel(status === "refunded" ? "reversed" : status)),
       datasets: [
         {
-          data: entries.map(([, count]) => count),
+          data: entries.map(([, group]) => group.count),
           backgroundColor: entries.map(
             ([status], i) =>
               PAYMENT_STATUS_COLORS[status] ??
@@ -43,7 +49,8 @@ export default function PaymentStatusPieChart({
         },
       ],
     };
-  }, [payments]);
+    return {data, references: [entries.map(([, group]) => [...group.references])]};
+  }, [payments, getPaymentReference]);
 
   if (payments.length === 0) {
     return (
@@ -52,13 +59,14 @@ export default function PaymentStatusPieChart({
   }
 
   return (
-    <div className="w-full">
-      <Pie
+    <ChartReferenceTooltip references={references}>
+      {(tooltip) => <Pie
         data={data}
         options={{
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
+            tooltip,
             legend: {
               position: "top" as const,
               labels: {usePointStyle: true, pointStyle: "circle"},
@@ -66,7 +74,7 @@ export default function PaymentStatusPieChart({
             title: {display: false},
           },
         }}
-      />
-    </div>
+      />}
+    </ChartReferenceTooltip>
   );
 }

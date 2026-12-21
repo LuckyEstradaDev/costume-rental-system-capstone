@@ -95,6 +95,7 @@ export default function AdminDashboardPage() {
     deltas,
     currentState,
     filtered,
+    getPaymentReference,
     isLoading,
     isDefault,
     actions,
@@ -231,7 +232,7 @@ export default function AdminDashboardPage() {
             dotClassName="bg-accent"
           >
             <div className="h-64">
-              <PaymentStatusPieChart payments={filtered.payments} />
+              <PaymentStatusPieChart payments={filtered.payments} getPaymentReference={getPaymentReference} />
             </div>
           </ChartCard>
         </div>
