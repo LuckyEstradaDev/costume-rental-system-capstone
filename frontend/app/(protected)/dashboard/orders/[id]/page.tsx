@@ -29,6 +29,7 @@ import {isOrderReference, normalizeReference} from "@/lib/reference-path";
 import {EmptyState} from "@/components/ui/empty-state";
 import type {UserOrderDetails} from "@/features/user-dashboard/orders/services/orderService";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
+import {paymentPath, usesQuickPayForPurchase} from "@/features/user-dashboard/payment/helpers/purchasePaymentPath";
 import {ONLINE_PAYMENT_METHODS} from "@/features/user-dashboard/payment/types/IPaymongo";
 import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages";
 import {useNotification} from "@/components/ui/alert";
@@ -138,9 +139,9 @@ export default function OrderDetailsPage() {
     ? order.items.findIndex((_, index) => canExchangeUnit(order, index))
     : -1;
   const showActionBar = canPayNow || canCancel;
-  const canUseQuickPay = process.env.NEXT_PUBLIC_QUICKPAY_ENABLED === "true" &&
-    needsOnlinePayment && order?.type === "purchase" && !order.damagePenaltyRentId &&
-    Number.isInteger(Number(order.totalAmount)) && order.totalAmount >= 100 && order.totalAmount <= 50000;
+  const canUseQuickPay = needsOnlinePayment && order?.type === "purchase" &&
+    !order.damagePenaltyRentId && !order.payment?.paymentIntentId &&
+    usesQuickPayForPurchase(order.totalAmount, isReservation);
 
   // The package a package order belongs to is resolved from the package list.
   const {data: packages = []} = usePackages();
@@ -252,13 +253,7 @@ export default function OrderDetailsPage() {
               </>
             )}
           </p>
-          {canUseQuickPay && (
-            <Button asChild className="mt-3">
-              <Link href={`/dashboard/payment/quickpay?order_id=${encodeURIComponent(order.referenceID ?? orderId)}`}>
-                Pay with QuickPay
-              </Link>
-            </Button>
-          )}
+
         </section>
       )}
 
@@ -325,9 +320,9 @@ export default function OrderDetailsPage() {
                 type="button"
                 size="lg"
                 className="h-11 flex-1 gap-2 px-3 text-[0.95rem] sm:flex-none sm:px-5"
-                onClick={() => router.push(`/dashboard/payment/status?order_id=${encodeURIComponent(order.referenceID ?? orderId)}`)}
+                onClick={() => router.push(paymentPath(order.referenceID ?? orderId, canUseQuickPay))}
               >
-                Pay now
+                {canUseQuickPay ? "Pay with QuickPay" : "Pay now"}
               </Button>
             )}
           </div>

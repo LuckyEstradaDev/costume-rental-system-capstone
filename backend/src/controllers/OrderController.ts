@@ -20,6 +20,7 @@ export const createOrderController = async (req: Request, res: Response) => {
       data: {
         orderID: order._id.toString(),
         referenceID: order.referenceID,
+        totalAmount: order.totalAmount,
       },
     });
   } catch (error) {
@@ -41,6 +42,7 @@ export const createPackageOrderController = async (
       data: {
         orderID: order._id.toString(),
         referenceID: order.referenceID,
+        totalAmount: order.totalAmount,
       },
     });
   } catch (error) {
