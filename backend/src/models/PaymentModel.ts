@@ -56,6 +56,7 @@ const quickPaySchema = new Schema({
   amount: {type: Number, required: true},
   livemode: {type: Boolean, required: true},
   checkoutId: String,
+  channel: {type: String, enum: ["qrph"]},
   testPaidAt: Date,
 }, {_id: false});
 

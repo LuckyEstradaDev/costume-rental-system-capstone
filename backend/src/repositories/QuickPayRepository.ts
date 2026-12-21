@@ -18,7 +18,7 @@ export const claimQuickPayAttempt = (
 ) => PaymentModel.findOneAndUpdate({
   _id: paymentId, status: "pending", paymentIntentId: null,
   "quickPay.reference": previousReference ?? null,
-}, {$set: {quickPay: {reference, amount, livemode}}}, {new: true}).lean();
+}, {$set: {quickPay: {reference, amount, livemode, channel: "qrph"}}}, {new: true}).lean();
 
 export const saveQuickPayCheckout = (reference: string, checkoutId: string) =>
   PaymentModel.updateOne({"quickPay.reference": reference}, {$set: {"quickPay.checkoutId": checkoutId}});

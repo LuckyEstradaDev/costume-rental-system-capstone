@@ -16,7 +16,8 @@ type Checkout = {
   currency: string;
   status: string;
   livemode: boolean;
-  url?: string;
+  expires_at?: string;
+  qr?: {channel?: string; image?: string};
   paid_at?: string | null;
 };
 
@@ -97,14 +98,19 @@ export async function startQuickPayCheckout(reference: string, userId: string) {
   const amount = attempt.amount;
   const returnUrl = new URL("/dashboard/payment/quickpay", settings.clientUrl);
   returnUrl.searchParams.set("order_id", reference);
-  const checkout = existing && existing.status !== "expired" ? existing : await requestCheckout(settings.key, "", {
-    method: "POST",
-    headers: {"Content-Type": "application/json", "Idempotency-Key": attempt.reference},
-    body: JSON.stringify({
-      amount, currency: "PHP", reference: attempt.reference, description: `Order ${reference}`,
-      success_url: returnUrl.toString(), cancel_url: returnUrl.toString(),
-    }),
-  });
+  const isQrPh = attempt.channel === "qrph";
+  const checkout = existing && existing.status !== "expired" &&
+    (existing.status !== "open" || !isQrPh || existing.qr?.image)
+    ? existing
+    : await requestCheckout(settings.key, "", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "Idempotency-Key": attempt.reference},
+        body: JSON.stringify({
+          amount, currency: "PHP", reference: attempt.reference, description: `Order ${reference}`,
+          success_url: returnUrl.toString(), cancel_url: returnUrl.toString(),
+          ...(isQrPh ? {channel: "qrph"} : {}),
+        }),
+      });
   if (checkout.reference !== attempt.reference || checkout.amount !== amount ||
       checkout.currency !== "PHP" || checkout.livemode !== settings.livemode || !checkout.id) {
     throw new HTTPError("QuickPay returned an unexpected checkout.", 502);
@@ -114,10 +120,29 @@ export async function startQuickPayCheckout(reference: string, userId: string) {
     await confirmQuickPayCheckout(checkout, settings.livemode);
     return {status: "paid" as const};
   }
-  if (checkout.status !== "open" || !checkout.url) throw new HTTPError("QuickPay checkout is unavailable.", 409);
-  const url = new URL(checkout.url);
-  if (url.origin !== "https://quickpayph.com") throw new HTTPError("QuickPay returned an invalid checkout.", 502);
-  return {status: "open" as const, url: url.toString()};
+  if (checkout.status !== "open") throw new HTTPError("QuickPay checkout is unavailable.", 409);
+  if (!isQrPh) {
+    throw new HTTPError("This order has an earlier QuickPay checkout. Try again after it expires.", 409);
+  }
+
+  if (checkout.qr?.channel && checkout.qr.channel !== "qrph") {
+    throw new HTTPError("QuickPay returned a different payment method.", 502);
+  }
+  const qrImage = getQrImage(checkout.qr?.image);
+  if (settings.livemode && !qrImage) {
+    throw new HTTPError("QuickPay did not return a QR Ph image. Try again.", 502);
+  }
+  return {
+    status: "open" as const, amount, checkoutId: checkout.id, qrImage, expiresAt: checkout.expires_at ?? null,
+  };
+}
+
+function getQrImage(image: string | undefined) {
+  if (!image || typeof image !== "string") return null;
+  if (/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$/.test(image)) return image;
+  if (/^iVBOR[A-Za-z0-9+/]+=*$/.test(image)) return `data:image/png;base64,${image}`;
+  if (/^https:\/\//i.test(image)) return image;
+  return null;
 }
 
 export async function confirmQuickPayWebhook(checkout: Checkout) {
