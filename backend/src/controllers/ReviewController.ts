@@ -4,6 +4,7 @@ import {
   moderateReviewService,
   deleteReviewService,
   getAllReviewsService,
+  getOutfitRatingsService,
   getReviewsByOutfitIdService,
   getReviewsByUserIdService,
   updateReviewService,
@@ -62,6 +63,15 @@ export const getAllReviewsController = async (req: Request, res: Response) => {
     return res.status(200).json(reviews);
   } catch (error) {
     return sendErrorResponse(res, error, "Failed to fetch reviews.");
+  }
+};
+
+export const getOutfitRatingsController = async (_req: Request, res: Response) => {
+  try {
+    const ratings = await getOutfitRatingsService();
+    return res.status(200).json(ratings);
+  } catch (error) {
+    return sendErrorResponse(res, error, "Failed to fetch outfit ratings.");
   }
 };
 

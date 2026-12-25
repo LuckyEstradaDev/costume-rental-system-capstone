@@ -118,7 +118,7 @@ export function PaymentTypeSelector({
                 Online payment
               </span>
               <span className="mt-0.5 block text-base text-muted-foreground leading-relaxed">
-                Choose QR Ph, GCash, or Maya
+                Pay using QR Ph
               </span>
             </span>
           </label>

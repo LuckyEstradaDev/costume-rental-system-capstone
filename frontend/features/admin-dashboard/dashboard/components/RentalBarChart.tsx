@@ -14,6 +14,8 @@ import {
   Legend,
   ChartData,
 } from "chart.js";
+import {normalizeReference} from "@/lib/reference-path";
+import {ChartReferenceTooltip} from "./ChartReferenceTooltip";
 import type {ScriptableContext} from "chart.js";
 import type {DashboardOrder, DashboardRent} from "../services/services";
 import {
@@ -57,59 +59,30 @@ const barChartOptions = {
   },
 };
 
-/** Sum item quantities by outfit name across a set of transactions. */
-const tallyOutfits = (
-  transactions: Array<{items: {name: string; quantity: number}[]}>,
-): Record<string, number> =>
-  transactions.reduce<Record<string, number>>((acc, transaction) => {
+type OutfitTotal = {name: string; value: number; references: Set<string>};
+
+function tallyOutfits(transactions: Array<DashboardOrder | DashboardRent>): OutfitTotal[] {
+  const totals = new Map<string, OutfitTotal>();
+  for (const transaction of transactions) {
+    const reference = normalizeReference(transaction.referenceID);
     for (const item of transaction.items ?? []) {
-      acc[item.name] = (acc[item.name] ?? 0) + item.quantity;
+      const outfit = totals.get(item.name) ?? {name: item.name, value: 0, references: new Set<string>()};
+      outfit.value += item.quantity;
+      if (item.quantity !== 0 && reference) outfit.references.add(reference);
+      totals.set(item.name, outfit);
     }
-    return acc;
-  }, {});
-
-/**
- * Cap the bar count and roll the tail into "Other". The previous version
- * rendered one bar per distinct outfit, which becomes unreadable fast.
- */
-const toChartData = (
-  counts: Record<string, number>,
-  label: string,
-  backgroundColor: string,
-): ChartData<"bar"> => {
-  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-
-  if (entries.length <= TOP_N) {
-    return {
-      labels: entries.map(([name]) => name),
-      datasets: [
-        {
-          label,
-          data: entries.map(([, value]) => value),
-          backgroundColor,
-          borderRadius: getBarRadius,
-        },
-      ],
-    };
   }
 
-  const head = entries.slice(0, TOP_N);
-  const tailTotal = entries
-    .slice(TOP_N)
-    .reduce((total, [, value]) => total + value, 0);
+  const ranked = [...totals.values()].sort((a, b) => b.value - a.value);
+  if (ranked.length <= TOP_N) return ranked;
 
-  return {
-    labels: [...head.map(([name]) => name), "Other"],
-    datasets: [
-      {
-        label,
-        data: [...head.map(([, value]) => value), tailTotal],
-        backgroundColor,
-        borderRadius: getBarRadius,
-      },
-    ],
-  };
-};
+  const other: OutfitTotal = {name: "Other", value: 0, references: new Set<string>()};
+  for (const outfit of ranked.slice(TOP_N)) {
+    other.value += outfit.value;
+    for (const reference of outfit.references) other.references.add(reference);
+  }
+  return [...ranked.slice(0, TOP_N), other];
+}
 
 interface OutfitBarChartProps {
   transactions: Array<DashboardOrder | DashboardRent>;
@@ -124,9 +97,18 @@ function OutfitBarChart({
   color,
   emptyLabel,
 }: OutfitBarChartProps) {
-  const {data, isEmpty} = useMemo(() => {
-    const chart = toChartData(tallyOutfits(transactions), label, color);
-    return {data: chart, isEmpty: (chart.labels ?? []).length === 0};
+  const {data, references, isEmpty} = useMemo(() => {
+    const outfits = tallyOutfits(transactions);
+    const data: ChartData<"bar"> = {
+      labels: outfits.map((outfit) => outfit.name),
+      datasets: [{
+        label,
+        data: outfits.map((outfit) => outfit.value),
+        backgroundColor: color,
+        borderRadius: getBarRadius,
+      }],
+    };
+    return {data, references: [outfits.map((outfit) => [...outfit.references])], isEmpty: outfits.length === 0};
   }, [transactions, label, color]);
 
   if (isEmpty) {
@@ -135,7 +117,15 @@ function OutfitBarChart({
     );
   }
 
-  return <Bar className="rounded-lg" options={barChartOptions} data={data} />;
+  return (
+    <ChartReferenceTooltip references={references}>
+      {(tooltip) => <Bar
+        className="rounded-lg"
+        options={{...barChartOptions, plugins: {...barChartOptions.plugins, tooltip}}}
+        data={data}
+      />}
+    </ChartReferenceTooltip>
+  );
 }
 
 export function MostRentedOutfitChart({

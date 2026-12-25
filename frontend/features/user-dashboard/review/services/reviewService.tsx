@@ -12,6 +12,13 @@ export const updateReview = async (
   return api.put(`/api/reviews/${reviewID}`, review);
 };
 
+type OutfitRating = {outfitID: string; average: number; count: number};
+
+export const getOutfitRatings = async () => {
+  const {data} = await api.get<OutfitRating[]>("/api/reviews/ratings");
+  return Object.fromEntries(data.map(({outfitID, average, count}) => [outfitID, {average, count}]));
+};
+
 export const getReviewsByOutfitId = async (outfitID: string) => {
   return api.get(`/api/reviews/${outfitID}`);
 };

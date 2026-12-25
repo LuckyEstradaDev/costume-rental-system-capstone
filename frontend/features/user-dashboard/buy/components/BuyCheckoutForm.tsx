@@ -1,6 +1,7 @@
 "use client";
 
 import {buildOrderPath} from "@/lib/reference-path";
+import {paymentPath, usesQuickPayForPurchase} from "@/features/user-dashboard/payment/helpers/purchasePaymentPath";
 import {useState, type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {useQueryClient} from "@tanstack/react-query";
@@ -104,11 +105,9 @@ export function BuyCheckoutForm({
       const orderReferenceID = data?.data?.referenceID;
 
       if (continueToPayment && orderReferenceID) {
-        router.push(
-          `/dashboard/payment/status?order_id=${encodeURIComponent(
-            orderReferenceID,
-          )}`,
-        );
+        const useQuickPay = isOnlinePayment &&
+          usesQuickPayForPurchase(formState.reserveOutfit);
+        router.push(paymentPath(orderReferenceID, useQuickPay));
         return;
       }
 

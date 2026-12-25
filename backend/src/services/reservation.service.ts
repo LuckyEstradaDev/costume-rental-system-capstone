@@ -79,6 +79,7 @@ export const markReservationPayment = async (
   paymentId: string,
   intentId: string,
   isPaid: boolean,
+  simulatedPayment = false,
 ) => {
   const payment = await PaymentModel.findById(paymentId);
 
@@ -128,11 +129,13 @@ export const markReservationPayment = async (
       _id: paymentId,
       "reservation.paymentIntentId": intentId,
       "reservation.status": {$nin: TERMINAL_RESERVATION_STATUSES},
+        ...(simulatedPayment ? {"reservation.demoSimulationAllowed": true} : {}),
     },
     {
       $set: {
         "reservation.status": "paid",
         ...(split ? {status: "paid", paidAt} : {}),
+        ...(simulatedPayment ? {"reservation.simulatedPayment": true, ...(split ? {simulatedPayment: true} : {})} : {}),
         "reservation.paidAt": paidAt,
         "reservation.refundableUntil": getReservationRefundDeadline(paidAt),
         "reservation.stockDeducted": false,
@@ -165,6 +168,7 @@ export const markReservationPayment = async (
           },
           $unset: {
             ...(split ? {paidAt: ""} : {}),
+              ...(simulatedPayment ? {"reservation.simulatedPayment": "", ...(split ? {simulatedPayment: ""} : {})} : {}),
             "reservation.paidAt": "",
             "reservation.refundableUntil": "",
           },

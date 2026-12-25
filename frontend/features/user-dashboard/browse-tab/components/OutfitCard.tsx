@@ -17,8 +17,7 @@ import {
 import {IOutfit} from "@/features/admin-dashboard/inventory-tab/types/IOutfit";
 import {getColorValue, getOutfitBranchLabel} from "@/features/admin-dashboard/inventory-tab/constants/constants";
 import {StarRating} from "@/features/user-dashboard/review/components/StarRating";
-import {getReviewsByOutfitId} from "@/features/user-dashboard/review/services/reviewService";
-import type {IReview} from "@/features/user-dashboard/review/types/IReview";
+import {getOutfitRatings} from "@/features/user-dashboard/review/services/reviewService";
 import {buildOutfitPath} from "@/lib/reference-path";
 import {getOutfitArFit} from "../utils/outfitAr";
 
@@ -35,15 +34,13 @@ export function OutfitCard({outfit, priceMode = "rent", packageSelection}: Outfi
   const price = packageSelection?.unitPrice ?? Number(priceMode === "rent" ? outfit.rentalPrice : outfit.price);
 
   const outfitId = outfit._id ?? "";
-  const {data: reviews} = useQuery<IReview[]>({
-    queryKey: ["outfit-reviews", outfitId],
-    queryFn: async () => (await getReviewsByOutfitId(outfitId)).data,
+  const {data: ratings} = useQuery({
+    queryKey: ["outfit-ratings"],
+    queryFn: getOutfitRatings,
     enabled: Boolean(outfitId),
     staleTime: 60_000,
   });
-  const average = reviews?.length
-    ? reviews.reduce((sum, review) => sum + review.stars, 0) / reviews.length
-    : null;
+  const rating = ratings?.[outfitId];
   const colors = [...new Set((outfit.variants ?? []).map(({color}) => color?.trim()).filter(Boolean))];
 
   const getStock = () => {
@@ -169,17 +166,17 @@ export function OutfitCard({outfit, priceMode = "rent", packageSelection}: Outfi
             </span>
           )}
         </div>
-        {reviews && (
+        {ratings && outfitId && (
           <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            {average === null ? (
+            {!rating ? (
               <>
                 <Star className="size-3 text-accent" aria-hidden />
                 <span>0 (0)</span>
               </>
             ) : (
               <>
-                <StarRating value={average} size="sm" />
-                <span>{average.toFixed(1)} ({reviews.length})</span>
+                <StarRating value={rating.average} size="sm" />
+                <span>{rating.average.toFixed(1)} ({rating.count})</span>
               </>
             )}
           </div>

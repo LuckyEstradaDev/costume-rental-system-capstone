@@ -1,28 +1,24 @@
 import type {MeasurementFrame} from "../lib/measurementFrame";
 
-export type MagnifierPosition = {
+export type CardCorner = {
   cornerX: 0 | 1;
   cornerY: 0 | 1;
-  left: boolean;
-  top: boolean;
 };
 
-export function CardMagnifier({frame, outline, position}: {
+export function CardMagnifier({frame, outline, corner}: {
   frame: MeasurementFrame;
   outline: {x: number; y: number; width: number; height: number};
-  position: MagnifierPosition;
+  corner: CardCorner;
 }) {
   const crop = Math.min(frame.width, frame.height) / 5;
-  const x = outline.x + outline.width * position.cornerX - crop / 2;
-  const y = outline.y + outline.height * position.cornerY - crop / 2;
+  const x = outline.x + outline.width * corner.cornerX - crop / 2;
+  const y = outline.y + outline.height * corner.cornerY - crop / 2;
 
   return (
     <svg
       aria-hidden="true"
       viewBox={`${x} ${y} ${crop} ${crop}`}
-      className="pointer-events-none absolute z-10 m-2 size-[min(28vw,28dvh,8rem)] max-h-[45%] max-w-[45%] rounded-lg border-2 border-white bg-black shadow-lg"
-      style={{left: position.left ? 0 : "auto", right: position.left ? "auto" : 0,
-        top: position.top ? 0 : "auto", bottom: position.top ? "auto" : 0}}
+      className="pointer-events-none absolute top-2 left-[max(0.5rem,env(safe-area-inset-left))] z-10 size-[min(28vw,28dvh,8rem)] max-h-[45%] max-w-[45%] rounded-lg border-2 border-white bg-black shadow-lg"
     >
       <image href={frame.image} width={frame.width} height={frame.height} />
       <rect {...outline} fill="none" stroke="#34d399" strokeWidth={2} vectorEffect="non-scaling-stroke" />

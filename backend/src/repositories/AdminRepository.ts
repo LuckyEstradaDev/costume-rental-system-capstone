@@ -6,8 +6,8 @@ import {UserModel} from "../models/UserModel.js";
 export class AdminRepository {
   async getOwnerDashboard() {
     const [orders, rents, payments, users] = await Promise.all([
-      OrderModel.find().select("status createdAt items.name items.quantity exchanges.status exchanges.reviewedAt exchanges.settlementCents").lean(),
-      RentModel.find().select("status createdAt items.name items.quantity").lean(),
+      OrderModel.find().select("referenceID status createdAt items.name items.quantity exchanges.status exchanges.reviewedAt exchanges.settlementCents").lean(),
+      RentModel.find().select("referenceID status createdAt items.name items.quantity").lean(),
       PaymentModel.find().select("-_id status orderID totalAmount createdAt paidAt refundedAt refundedAmount reservation.status reservation.paidAt reservation.amount").lean(),
       this.getUserCount(),
     ]);

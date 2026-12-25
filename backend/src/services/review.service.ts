@@ -14,6 +14,10 @@ export const updateReviewService = async (
   return reviewRepo.updateReview(reviewID, data);
 };
 
+export const getOutfitRatingsService = async () => {
+  return reviewRepo.getOutfitRatings();
+};
+
 export const getReviewsByOutfitIdService = async (outfitID: string) => {
   return reviewRepo.getReviewsByOutfitId(outfitID);
 };

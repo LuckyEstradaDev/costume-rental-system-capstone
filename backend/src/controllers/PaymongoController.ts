@@ -6,10 +6,11 @@ import {RentModel} from "../models/RentModel.js";
 import crypto from "crypto";
 import {HTTPError} from "../utils/HttpError.js";
 import {sendErrorResponse} from "../utils/sendErrorResponse.js";
-import {entityIdentifierFilter} from "../utils/entityIdentifier.js";
 import type {ITokenRequest} from "../interfaces/ITokenReq.js";
 import {markReservationPayment} from "../services/reservation.service.js";
 import {handleDamageCheckoutPaid} from "../services/damagePayment.service.js";
+import {simulateQrphPayment} from "../services/paymongoDemo.service.js";
+import {getPaymongoTestSecret, isPaymongoDemoSimulationEnabled, PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
 import {
   getRemainingBalance,
   hasReservationExpired,
@@ -76,8 +77,8 @@ export async function Payment(req: ITokenRequest, res: Response) {
       throw new HTTPError("Reservation payment window has expired.", 409);
     }
 
-    if (isBalancePayment && (targetPayment?.method ?? payment?.method) === "cash") {
-      throw new HTTPError("Remaining balance must be paid in cash.", 409);
+    if (!isReservationPayment && (targetPayment?.method ?? payment?.method) === "cash") {
+      throw new HTTPError("This payment must be paid in cash.", 409);
     }
 
     const amount = isReservationPayment
@@ -94,10 +95,11 @@ export async function Payment(req: ITokenRequest, res: Response) {
       throw new HTTPError("Payment is unavailable.", 409);
     }
 
-    const secretKey = process.env.PAYMONGO_TEST_SECRET_KEY;
-    if (!secretKey?.startsWith("sk_test_")) {
-      throw new HTTPError("PayMongo test secret key is not configured.", 500);
+    if (targetPayment.quickPay?.reference) {
+      throw new HTTPError("Resume this payment through QuickPay.", 409);
     }
+
+    const secretKey = getPaymongoTestSecret();
 
     const response = await fetch(
       "https://api.paymongo.com/v1/payment_intents",
@@ -110,9 +112,9 @@ export async function Payment(req: ITokenRequest, res: Response) {
         body: JSON.stringify({
           data: {
             attributes: {
-              amount: Math.round(amount * 100),
+              amount: PAYMONGO_CHARGE_CENTS,
               currency: "PHP",
-              payment_method_allowed: ["gcash", "paymaya", "qrph"],
+              payment_method_allowed: ["qrph"],
               description: isReservationPayment
                 ? `Reservation ${order.referenceID}`
                 : isBalancePayment
@@ -133,83 +135,40 @@ export async function Payment(req: ITokenRequest, res: Response) {
       );
     }
 
+    const demoSimulationEnabled = isPaymongoDemoSimulationEnabled();
     if (targetPayment?._id) {
-      await PaymentModel.findByIdAndUpdate(
-        targetPayment._id,
+      const updatedPayment = await PaymentModel.findOneAndUpdate(
+        {_id: targetPayment._id, "quickPay.reference": null},
         isReservationPayment
-          ? {$set: {"reservation.paymentIntentId": intent.data.id}}
-          : {$set: {paymentIntentId: intent.data.id, status: "pending"}},
+          ? {$set: {"reservation.paymentIntentId": intent.data.id, "reservation.providerChargeCents": PAYMONGO_CHARGE_CENTS, "reservation.demoSimulationAllowed": demoSimulationEnabled, "reservation.method": "qrph"}}
+          : {$set: {paymentIntentId: intent.data.id, providerChargeCents: PAYMONGO_CHARGE_CENTS, demoSimulationAllowed: demoSimulationEnabled, method: "qrph", status: "pending"}},
       );
+      if (!updatedPayment) throw new HTTPError("The payment changed. Try again.", 409);
     }
 
-    return res.status(201).json({...intent, paymongoMode: "test"});
+    return res.status(201).json({...intent, paymongoMode: "test", demoSimulationEnabled});
   } catch (error) {
     return sendErrorResponse(res, error, "Paymongo API call error.");
   }
 }
 
-export async function confirmTestWalletPayment(req: ITokenRequest, res: Response) {
-  if (process.env.NODE_ENV !== "development") {
-    return res.sendStatus(404);
-  }
-
+export async function simulatePayment(req: ITokenRequest, res: Response) {
   try {
-    const filter = entityIdentifierFilter(String(req.params.orderId));
-    const order = (await OrderModel.findOne(filter)) ?? (await RentModel.findOne(filter));
-    if (!order || String(order.userID) !== String(req.user?._id)) {
-      throw new HTTPError("Order not found.", 404);
+    const {orderId, intentId} = req.params;
+    if (typeof orderId !== "string" || typeof intentId !== "string" || !req.user?._id) {
+      throw new HTTPError("Invalid payment request.", 400);
     }
-    if (order.status === "cancelled") return res.sendStatus(204);
-
-    const {reservation, balance, composed} = await getOrderPayments(order);
-    const payment = composed;
-    if (!payment) return res.sendStatus(204);
-
-    const isReservationPayment = isReservationRequested(payment) && !isReservationPaid(payment);
-    const target = isReservationPayment ? reservation : balance;
-    if (!target || target.status !== "pending") return res.sendStatus(204);
-
-    const method = isReservationPayment ? payment.reservation?.method : target.method;
-    const intentId = isReservationPayment
-      ? payment.reservation?.paymentIntentId
-      : target.paymentIntentId;
-    if ((method !== "gcash" && method !== "paymaya") || !intentId) {
-      return res.sendStatus(204);
-    }
-
-    const secretKey = process.env.PAYMONGO_TEST_SECRET_KEY;
-    if (!secretKey?.startsWith("sk_test_")) {
-      throw new HTTPError("PayMongo test secret key is not configured.", 500);
-    }
-    const response = await fetch(
-      `https://api.paymongo.com/v1/payment_intents/${encodeURIComponent(intentId)}`,
-      {headers: {Authorization: "Basic " + btoa(secretKey + ":")}},
-    );
-    if (!response.ok) {
-      throw new HTTPError("Unable to verify the PayMongo test payment.", 502);
-    }
-    const intent = await response.json();
-    if (intent.data?.id !== intentId || intent.data.attributes?.status !== "succeeded") {
-      return res.sendStatus(204);
-    }
-
-    if (isReservationPayment && reservation?._id) {
-      await markReservationPayment(reservation._id.toString(), intentId, true);
-    } else if (target?._id) {
-      await PaymentModel.updateOne(
-        {_id: target._id, paymentIntentId: intentId, status: "pending"},
-        {$set: {status: "paid", paidAt: new Date()}},
-      );
-    }
+    await simulateQrphPayment(orderId, intentId, String(req.user._id));
     return res.sendStatus(204);
   } catch (error) {
-    return sendErrorResponse(res, error, "Unable to confirm the test wallet payment.");
+    return sendErrorResponse(res, error, "Unable to simulate payment.");
   }
 }
 
 export async function webhookHandler(req: Request, res: Response) {
   const signatureHeader = req.headers["paymongo-signature"];
   console.info("PayMongo webhook received", {
+    mode: "test",
     hasSignature: typeof signatureHeader === "string",
   });
   res.once("finish", () => {
@@ -220,29 +179,31 @@ export async function webhookHandler(req: Request, res: Response) {
 
     const rawBody = req.body as Buffer;
 
-    if (!process.env.WEBHOOK_SECRET) {
-      throw new HTTPError("Missing webhook secret key.", 500);
+    const secret = process.env.WEBHOOK_TEST_SECRET || process.env.WEBHOOK_SECRET;
+    if (!secret) {
+      throw new HTTPError("Missing PayMongo test webhook secret.", 500);
     }
 
     if (!signatureHeader || typeof signatureHeader !== "string") {
       throw new HTTPError("Missing PayMongo signature header.", 400);
     }
 
-    if (!verifyWebhook(rawBody, process.env.WEBHOOK_SECRET, signatureHeader)) {
+    if (!verifyWebhook(rawBody, secret, signatureHeader)) {
       throw new HTTPError("Invalid Paymongo signature.", 400);
     }
 
     const event = JSON.parse(rawBody.toString("utf8"));
 
+    if (event.data?.attributes?.livemode !== false) {
+      throw new HTTPError("PayMongo webhook mode does not match this endpoint.", 400);
+    }
     const eventType = event.data?.attributes?.type;
-    console.info("PayMongo webhook signature verified", {eventType});
+    console.info("PayMongo test webhook signature verified", {eventType});
     const resource = event.data?.attributes?.data;
     const intentId = resource?.attributes?.payment_intent_id;
 
     if (eventType === "checkout_session.payment.paid") {
-      if (event.data?.attributes?.livemode === false) {
-        await handleDamageCheckoutPaid(resource);
-      }
+      await handleDamageCheckoutPaid(resource);
     } else if (
       intentId &&
       (eventType === "payment.paid" || eventType === "payment.failed")
@@ -258,6 +219,13 @@ export async function webhookHandler(req: Request, res: Response) {
 
       if (!payment) {
         console.log("No pending payment matched intent", intentId);
+      } else if (isPaid && (
+        resource?.attributes?.currency !== "PHP" ||
+        resource?.attributes?.amount !== (matchesReservationIntent(payment, intentId)
+          ? payment.reservation?.providerChargeCents ?? Math.round(Number(payment.reservation?.amount ?? 0) * 100)
+          : payment.providerChargeCents ?? Math.round(Number(payment.totalAmount ?? 0) * 100))
+      )) {
+        throw new HTTPError("PayMongo payment amount does not match the expected charge.", 409);
       } else if (matchesReservationIntent(payment, intentId)) {
         await markReservationPayment(payment._id.toString(), intentId, isPaid);
       } else {
@@ -305,12 +273,9 @@ function verifyWebhook(
 
   const expectedBuffer = Buffer.from(expected, "hex");
 
-  return [parts.te, parts.li].some((candidate) => {
-    if (!candidate) return false;
-    const candidateBuffer = Buffer.from(candidate, "hex");
-    return (
-      candidateBuffer.length === expectedBuffer.length &&
-      crypto.timingSafeEqual(expectedBuffer, candidateBuffer)
-    );
-  });
+  const candidate = parts.te;
+  if (!candidate) return false;
+  const candidateBuffer = Buffer.from(candidate, "hex");
+  return candidateBuffer.length === expectedBuffer.length &&
+    crypto.timingSafeEqual(expectedBuffer, candidateBuffer);
 }

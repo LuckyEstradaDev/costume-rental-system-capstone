@@ -40,6 +40,9 @@ const reservationSchema = new mongoose.Schema(
     paymentIntentId: {
       type: String,
     },
+    providerChargeCents: Number,
+    demoSimulationAllowed: Boolean,
+    simulatedPayment: Boolean,
     stockDeducted: {
       type: Boolean,
       default: false,
@@ -47,6 +50,15 @@ const reservationSchema = new mongoose.Schema(
   },
   {_id: false},
 );
+
+const quickPaySchema = new Schema({
+  reference: {type: String, required: true},
+  amount: {type: Number, required: true},
+  livemode: {type: Boolean, required: true},
+  checkoutId: String,
+  channel: {type: String, enum: ["qrph"]},
+  testPaidAt: Date,
+}, {_id: false});
 
 export const paymentSchema = new mongoose.Schema(
   {
@@ -91,6 +103,10 @@ export const paymentSchema = new mongoose.Schema(
     paymentIntentId: {
       type: String,
     },
+    providerChargeCents: Number,
+    demoSimulationAllowed: Boolean,
+    simulatedPayment: Boolean,
+    quickPay: {type: quickPaySchema, default: undefined},
     reservation: {
       type: reservationSchema,
       default: undefined,

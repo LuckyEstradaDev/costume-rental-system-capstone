@@ -2,7 +2,7 @@
 
 import {SearchX as EmptyIcon} from "lucide-react";
 import {EmptyState} from "@/components/ui/empty-state";
-import {useState} from "react";
+import {useRef, useState} from "react";
 import {Check, ChevronDown} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
@@ -29,6 +29,8 @@ export default function ComboboxComponent({
 }: ComboboxProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [dialog, setDialog] = useState<HTMLElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const query = search.trim().toLowerCase();
   const options = items.filter(
     (item) => !filter?.includes(item) && item.toLowerCase().includes(query),
@@ -38,12 +40,16 @@ export default function ComboboxComponent({
     <Popover
       open={open}
       onOpenChange={(nextOpen) => {
+        if (nextOpen) {
+          setDialog(triggerRef.current?.closest<HTMLElement>('[data-slot="dialog-content"]') ?? null);
+        }
         setOpen(nextOpen);
         if (!nextOpen) setSearch("");
       }}
     >
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
           id={id}
           type="button"
           variant="field"
@@ -53,15 +59,21 @@ export default function ComboboxComponent({
           <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] min-w-40 max-w-[var(--radix-popover-content-available-width)] space-y-2 p-2">
+      <PopoverContent
+        align="start"
+        container={dialog}
+        collisionBoundary={dialog ?? undefined}
+        className="flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] min-w-40 max-w-[var(--radix-popover-content-available-width)] flex-col gap-2 p-2"
+      >
         <Input
+          className="shrink-0"
           type="search"
           aria-label="Search options"
           placeholder="Search options"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <div className="max-h-48 overflow-y-auto">
+        <div className="min-h-0 max-h-48 overflow-y-auto overscroll-contain">
           {options.length === 0 ? (
             <EmptyState icon={EmptyIcon} title={emptyText} className="min-h-0 py-5" />
           ) : (

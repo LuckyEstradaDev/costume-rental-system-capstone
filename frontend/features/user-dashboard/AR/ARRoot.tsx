@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback, useMemo, useRef, useState} from "react";
+import {useCallback, useMemo, useRef, useState, useSyncExternalStore} from "react";
 import {Dialog, DialogContent, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import WebCam, {type WebcamHandle} from "./components/WebCam";
 import {MeasurementCapture} from "./components/MeasurementCapture";
@@ -17,14 +17,24 @@ import type {ARProps, CalibrationSample} from "./types";
 import type {AcceptedCapture} from "./lib/measurementCapture";
 import type {FrameRequest} from "./lib/measurementFrame";
 
+const DESKTOP_QUERY = "(min-width: 64rem)";
+
+function subscribeToDesktop(change: () => void) {
+  const query = window.matchMedia(DESKTOP_QUERY);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+}
+
 export function ARRoot(props: ARProps) {
+  const isDesktop = useSyncExternalStore(subscribeToDesktop, () => window.matchMedia(DESKTOP_QUERY).matches, () => false);
+
   return (
     <Dialog open onOpenChange={(open) => { if (!open) props.onClose(false); }}>
-      <DialogContent placement="fullscreen" aria-describedby={undefined}>
-        <DialogHeader className="shrink-0 py-5 pl-5 pr-14 sm:pl-6">
+      <DialogContent placement={isDesktop ? "fullscreen" : "viewport"} aria-describedby={undefined}>
+        <DialogHeader className={isDesktop ? "shrink-0 py-5 pl-6 pr-14" : "shrink-0 pb-5 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[calc(3.5rem+env(safe-area-inset-right))] pt-[max(1.25rem,env(safe-area-inset-top))]"}>
           <DialogTitle>Virtual try-on</DialogTitle>
         </DialogHeader>
-        <ARScene {...props} />
+        <ARScene {...props} fullscreen={!isDesktop} />
       </DialogContent>
     </Dialog>
   );
@@ -34,7 +44,7 @@ export function ARRoot(props: ARProps) {
  * AR virtual try-on. Split into hooks (renderer, garment, pose, calibration)
  * and presentational components; this file only wires state and layout.
  */
-function ARScene({modelUrl, sizes, sizeMeasurements, category}: Omit<ARProps, "onClose">) {
+function ARScene({modelUrl, sizes, sizeMeasurements, category, fullscreen}: Omit<ARProps, "onClose"> & {fullscreen: boolean}) {
   const webcamRef = useRef<WebcamHandle | null>(null);
   const threeContainerRef = useRef<HTMLDivElement | null>(null);
   const poseDebugRef = useRef<HTMLCanvasElement | null>(null);
@@ -136,7 +146,7 @@ function ARScene({modelUrl, sizes, sizeMeasurements, category}: Omit<ARProps, "o
       />
 
       <div className="absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40">
-        <MeasurementCapture key={cameraSession} requestRef={frameRequest} accepted={accepted}
+        <MeasurementCapture key={cameraSession} requestRef={frameRequest} accepted={accepted} fullscreen={fullscreen}
           onMeasuringChange={setMeasuring}
           onAccept={(capture, factor) => {
             calibrationFactor.current = factor;

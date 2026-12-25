@@ -70,13 +70,28 @@ const toSeries = (
   values: number[],
 ): SeriesPoint[] => buckets.map((bucket, i) => ({label: bucket.label, value: values[i]}));
 
-export type RevenueEvent = {date: Date; cents: number; kind: "receipt" | "refund" | "exchangeReturn"};
+export interface ReferenceSeriesPoint extends SeriesPoint {
+  references: string[];
+}
 
-export function revenueEvents(payments: PaymentItem[], orders: DashboardOrder[]) {
+type PaymentReference = (payment: PaymentItem) => string | undefined;
+
+export type RevenueEvent = {
+  date: Date;
+  cents: number;
+  kind: "receipt" | "refund" | "exchangeReturn";
+  reference?: string;
+};
+
+export function revenueEvents(
+  payments: PaymentItem[],
+  orders: DashboardOrder[],
+  getReference: PaymentReference,
+) {
   const events: RevenueEvent[] = [];
-  function record(at: string | undefined, cents: number, kind: RevenueEvent["kind"]) {
+  function record(at: string | undefined, cents: number, kind: RevenueEvent["kind"], reference?: string) {
     if (at && Number.isSafeInteger(cents) && cents > 0 && Number.isFinite(Date.parse(at))) {
-      events.push({date: new Date(at), cents, kind});
+      events.push({date: new Date(at), cents, kind, reference});
     }
   }
   for (const payment of payments) {
@@ -85,18 +100,19 @@ export function revenueEvents(payments: PaymentItem[], orders: DashboardOrder[])
     const fee = reservation?.paidAt
       ? reservation.amount == null ? Math.round(total / 2) : Math.round(reservation.amount * 100)
       : 0;
-    record(reservation?.paidAt, fee, "receipt");
+    const reference = getReference(payment);
+    record(reservation?.paidAt, fee, "receipt", reference);
     if (payment.paidAt || payment.status === "paid") {
-      record(payment.paidAt ?? payment.createdAt, total - fee, "receipt");
+      record(payment.paidAt ?? payment.createdAt, total - fee, "receipt", reference);
     }
     if (payment.status === "refunded") {
       const refunded = payment.refundedAmount !== undefined ? Math.round(payment.refundedAmount * 100)
         : reservation?.status === "refunded" ? fee : 0;
-      record(payment.refundedAt, refunded, "refund");
+      record(payment.refundedAt, refunded, "refund", reference);
     }
   }
-  for (const {date, cents} of exchangeSettlements(orders)) {
-    events.push({date, cents: Math.abs(cents), kind: cents < 0 ? "exchangeReturn" : "receipt"});
+  for (const {date, cents, reference} of exchangeSettlements(orders)) {
+    events.push({date, cents: Math.abs(cents), kind: cents < 0 ? "exchangeReturn" : "receipt", reference});
   }
   return events;
 }
@@ -116,17 +132,20 @@ export function revenueTotals(events: RevenueEvent[], range: DateRange) {
 export function exchangeSettlements(orders: DashboardOrder[]) {
   return orders.flatMap(order => (order.exchanges ?? []).flatMap(entry =>
     entry.status === "exchanged" && entry.reviewedAt && typeof entry.settlementCents === "number"
-      ? [{date: new Date(entry.reviewedAt), cents: entry.settlementCents}] : []));
+      ? [{date: new Date(entry.reviewedAt), cents: entry.settlementCents, reference: order.referenceID}] : []));
 }
 
-export function revenueSeries(events: RevenueEvent[], range: DateRange, granularity: Granularity): SeriesPoint[] {
+export function revenueSeries(events: RevenueEvent[], range: DateRange, granularity: Granularity): ReferenceSeriesPoint[] {
   const {buckets, index, values} = allocateBuckets(range, granularity);
+  const references = buckets.map(() => new Set<string>());
   for (const event of events) {
     if (!isWithinRange(event.date, range)) continue;
     const position = index.get(startOfBucket(event.date, granularity).getTime());
-    if (position !== undefined) values[position] += event.kind === "receipt" ? event.cents : -event.cents;
+    if (position === undefined) continue;
+    values[position] += event.kind === "receipt" ? event.cents : -event.cents;
+    if (event.cents !== 0 && event.reference) references[position].add(event.reference);
   }
-  return toSeries(buckets, values.map(cents => cents / 100));
+  return buckets.map(({label}, i) => ({label, value: values[i] / 100, references: [...references[i]]}));
 }
 
 export interface PaidPayments {
@@ -161,24 +180,26 @@ export const splitPaidPayments = (
   return {orders, rents};
 };
 
-/** Count records per bucket. */
-export const countSeries = <T,>(
-  records: T[],
+/** Count settled payments per bucket and keep their transaction references. */
+export const countSeries = (
+  payments: PaymentItem[],
   range: DateRange,
   granularity: Granularity,
-  getDate: (record: T) => Date | null,
-): SeriesPoint[] => {
+  getReference: PaymentReference,
+): ReferenceSeriesPoint[] => {
   const {buckets, index, values} = allocateBuckets(range, granularity);
-
-  for (const record of records) {
-    const date = getDate(record);
+  const references = buckets.map(() => new Set<string>());
+  for (const payment of payments) {
+    const date = paymentDate(payment);
     if (!date) continue;
     const position = index.get(startOfBucket(date, granularity).getTime());
     if (position === undefined) continue;
     values[position] += 1;
+    const reference = getReference(payment);
+    if (reference) references[position].add(reference);
   }
 
-  return toSeries(buckets, values);
+  return buckets.map(({label}, i) => ({label, value: values[i], references: [...references[i]]}));
 };
 
 /**

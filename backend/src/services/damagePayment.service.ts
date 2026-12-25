@@ -2,6 +2,7 @@ import {HTTPError} from "../utils/HttpError.js";
 import {changeDamageCase, getDamageCase, getDamageCases, getDamageTransaction, type DamageCase} from "../repositories/DamageRepository.js";
 import {inputObject} from "./damageInspection.service.js";
 import {finalizeRentalPenalty} from "./rentalPenalty.service.js";
+import {getPaymongoTestSecret, PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
 
 type ProviderPayment = {id: string; amount: number; currency: string};
 
@@ -134,8 +135,7 @@ function sessionInfo(resource: unknown) {
 const checkoutPath = "/checkout_sessions";
 
 async function paymongo(path: string, method: "GET" | "POST", body?: unknown, key?: string) {
-  const secret = process.env.PAYMONGO_TEST_SECRET_KEY;
-  if (!secret?.startsWith("sk_test_")) throw new HTTPError("PayMongo test checkout is not configured.", 503);
+  const secret = getPaymongoTestSecret();
   const response = await fetch(`https://api.paymongo.com${path}`, {
     method,
     headers: {
@@ -153,7 +153,8 @@ async function paymongo(path: string, method: "GET" | "POST", body?: unknown, ke
 async function recordPaymongoSettlement(entry: DamageCase, sessionId: string, payment: ProviderPayment) {
   if (entry.settlement?.providerPaymentId === payment.id) return syncReceipt(entry);
   const cents = paymentAmount(entry);
-  if (!cents || payment.currency !== "PHP" || payment.amount !== cents) {
+  const expectedCharge = entry.onlinePayment?.providerChargeCents ?? cents;
+  if (!cents || !expectedCharge || payment.currency !== "PHP" || payment.amount !== expectedCharge) {
     throw new HTTPError("The PayMongo payment does not match the case balance.", 409);
   }
 
@@ -182,6 +183,12 @@ export async function startDamageCheckout(id: string, expected?: unknown, revisi
   id = String(entry._id);
   if (!entry?.transactionId) throw new HTTPError("Damage case not found.", 404);
   if (!eligibleBalance(entry)) throw new HTTPError("There is no damage balance to pay.", 409);
+  if (entry.onlinePayment?.state === "open" && !entry.onlinePayment.providerChargeCents) {
+    await stopOnlineCheckout(entry);
+    const updated = await getDamageCase(id);
+    if (!updated) throw new HTTPError("Damage case not found.", 404);
+    entry = updated;
+  }
   if (entry.onlinePayment?.state === "open" && entry.onlinePayment.checkoutUrl) {
     return {url: entry.onlinePayment.checkoutUrl};
   }
@@ -214,8 +221,8 @@ export async function startDamageCheckout(id: string, expected?: unknown, revisi
   if (entry.onlinePayment?.state !== "creating") throw new HTTPError("The payment method changed. Refresh and retry.", 409);
 
   const result = await paymongo(`/v2${checkoutPath}`, "POST", {data: {attributes: {
-    line_items: [{name: `Return penalties for ${order.referenceID}`, amount: paymentAmount(entry), quantity: 1, currency: "PHP"}],
-    payment_method_types: ["gcash", "paymaya", "qrph"],
+    line_items: [{name: `Return penalties for ${order.referenceID}`, amount: PAYMONGO_CHARGE_CENTS, quantity: 1, currency: "PHP"}],
+    payment_method_types: ["qrph"],
     reference_number: entry.referenceID,
     success_url: orderUrl,
     cancel_url: orderUrl,
@@ -226,7 +233,7 @@ export async function startDamageCheckout(id: string, expected?: unknown, revisi
   }
 
   const stored = await changeDamageCase({_id: entry._id, onlineAttempt: entry.onlineAttempt, "onlinePayment.state": "creating", "settlement.paidAt": null}, {
-    $set: {onlinePayment: {state: "open", sessionId, checkoutUrl: url}},
+    $set: {onlinePayment: {state: "open", sessionId, checkoutUrl: url, providerChargeCents: PAYMONGO_CHARGE_CENTS}},
   });
   if (stored) return {url};
   const latest = await getDamageCase(id);

@@ -1,13 +1,12 @@
 import {
   Banknote,
-  FileText,
-  IdCard,
   Landmark,
   type LucideIcon,
 } from "lucide-react";
+import type {DepositInput} from "./types/ISecurityDeposit";
 
 export type DepositTypeOption = {
-  value: "Cash" | "Government ID" | "Non-Government ID" | "Other";
+  value: DepositInput["type"];
   label: string;
   description: string;
   icon: LucideIcon;
@@ -23,19 +22,18 @@ export const TYPE_OPTIONS: DepositTypeOption[] = [
   {
     value: "Government ID",
     label: "Government ID",
-    description: "License / Passport",
+    description: "Valid, unexpired ID",
     icon: Landmark,
   },
-  {
-    value: "Non-Government ID",
-    label: "Non-Government ID",
-    description: "School / Company ID",
-    icon: IdCard,
-  },
-  {
-    value: "Other",
-    label: "Other",
-    description: "Other valid ID",
-    icon: FileText,
-  },
+];
+
+export const GOVERNMENT_ID_TYPES = [
+  "Voter's ID",
+  "National ID (PhilSys)",
+  "Postal ID (PHLPost)",
+  "Driver's License",
+  "PRC ID",
+  "Pag-IBIG Loyalty Card Plus",
+  "UMID",
+  "SSS ID",
 ];

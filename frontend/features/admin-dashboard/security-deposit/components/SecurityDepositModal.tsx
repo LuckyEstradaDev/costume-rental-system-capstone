@@ -1,4 +1,5 @@
 import {Dialog} from "@/components/ui/dialog";
+import ComboboxComponent from "@/components/Combobox";
 import {
   AdminDialogBody,
   AdminDialogContent,
@@ -12,7 +13,7 @@ import type {LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import type {DepositInput, ISecurityDeposit} from "../types/ISecurityDeposit";
 import {useState} from "react";
-import {TYPE_OPTIONS} from "../constants";
+import {GOVERNMENT_ID_TYPES, TYPE_OPTIONS} from "../constants";
 
 export default function SecurityDepositModal({
   deposit,
@@ -28,15 +29,19 @@ export default function SecurityDepositModal({
   handleSecurityDepositSubmit: (securityDepositData: DepositInput) => void;
 }) {
   const [securityDepositData, setSecurityDepositData] = useState<DepositInput>(
-    deposit?.type === "Cash" ? {type: "Cash", amount: deposit.amount} :
-      deposit ? {type: deposit.type, IDType: deposit.IDType} : {type: "Cash", amount: ""},
+    !deposit || deposit.type === "Cash"
+      ? {type: "Cash", amount: deposit?.amount ?? ""}
+      : {
+          type: "Government ID",
+          IDType: deposit.type === "Government ID" && GOVERNMENT_ID_TYPES.includes(deposit.IDType)
+            ? deposit.IDType
+            : "",
+        },
   );
 
   const handleTypeChange = (type: DepositInput["type"]) => {
     if (type === securityDepositData.type) return;
-    setSecurityDepositData(type === "Cash" ? {type, amount: ""} : {
-      type, IDType: securityDepositData.type === "Cash" ? "" : securityDepositData.IDType,
-    });
+    setSecurityDepositData(type === "Cash" ? {type, amount: ""} : {type, IDType: ""});
   };
 
   return (
@@ -95,20 +100,12 @@ export default function SecurityDepositModal({
           ) : (
             <div className="space-y-2">
               <Label htmlFor="id-type">ID type</Label>
-              <Input
+              <ComboboxComponent
                 id="id-type"
-                maxLength={160}
-                value={securityDepositData.IDType ?? ""}
-                placeholder="e.g. Passport, Driver's License"
-                onChange={(e) => {
-                  setSecurityDepositData((prev) => {
-                    if (prev.type !== "Cash") {
-                      return {...prev, IDType: e.target.value};
-                    }
-
-                    return prev;
-                  });
-                }}
+                items={GOVERNMENT_ID_TYPES}
+                value={securityDepositData.IDType}
+                placeholder="Select a government ID"
+                onChange={(IDType) => setSecurityDepositData({type: "Government ID", IDType})}
               />
             </div>
           )}

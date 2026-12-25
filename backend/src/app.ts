@@ -17,6 +17,7 @@ import PaymentRoutes from "./routes/PaymentRoutes.js";
 import PackageRoutes from "./routes/PackageRoutes.js";
 import PackageCartRoutes from "./routes/PackageCartRoutes.js";
 import PaymongoRoutes from "./routes/PaymongoRoutes.js";
+import QuickPayRoutes from "./routes/QuickPayRoutes.js";
 import OTPRoutes from "./routes/OTPRoutes.js";
 import DamageRoutes from "./routes/DamageRoutes.js";
 const app = express();
@@ -40,6 +41,7 @@ app.get("/", (req: Request, res: Response) => {
   res.send("server is running;");
 });
 
+app.use("/api/quickpay", QuickPayRoutes);
 app.use(express.json());
 app.use("/api/damage", DamageRoutes);
 app.use("/api/auth", AuthRoutes);

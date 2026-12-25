@@ -5,6 +5,7 @@ import {PaymentModel} from "../models/PaymentModel.js";
 import {RentModel} from "../models/RentModel.js";
 import {UserModel} from "../models/UserModel.js";
 import {HTTPError} from "../utils/HttpError.js";
+import {PAYMONGO_CHARGE_CENTS} from "../utils/paymongo.js";
 import {RESERVATION_WINDOW_HOURS} from "../utils/reservation.js";
 import {exchangeItemKey, exchangeReference} from "../utils/exchangeReference.js";
 
@@ -40,6 +41,11 @@ export class PaymentRepository {
     method: string,
     reservation?: IReservation,
   ) {
+    const reservationMethod = reservation?.method ?? method;
+    if (!["cash", "qrph", "online"].includes(method) ||
+      (reservation && !["cash", "qrph", "online"].includes(reservationMethod))) {
+      throw new HTTPError("Only cash and QR Ph payments are available.", 400);
+    }
     const reservationAmount = reservation?.amount ?? 0;
     if (reservation) {
       await PaymentModel.create({
@@ -77,6 +83,15 @@ export class PaymentRepository {
   async findById(id: string) {
     const payment = await PaymentModel.findById(id).lean();
     return payment;
+  }
+
+  async markSimulatedPayment(paymentId: string, intentId: string) {
+    return PaymentModel.findOneAndUpdate(
+      {_id: paymentId, paymentIntentId: intentId, method: "qrph", providerChargeCents: PAYMONGO_CHARGE_CENTS,
+        demoSimulationAllowed: true, status: {$in: ["pending", "failed"]}},
+      {$set: {status: "paid", paidAt: new Date(), simulatedPayment: true}},
+      {new: true},
+    );
   }
 
   async findPaymentsByOrderId(orderId: string) {

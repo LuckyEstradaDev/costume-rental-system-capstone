@@ -72,11 +72,12 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   overlayClassName?: string
   showCloseButton?: boolean
-  placement?: "center" | "right" | "fullscreen"
+  placement?: "center" | "right" | "fullscreen" | "viewport"
 }) {
   const reduce = useReducedMotion()
   const isRight = placement === "right"
-  const fullscreen = placement === "fullscreen"
+  const isViewport = placement === "viewport"
+  const fullscreen = placement === "fullscreen" || isViewport
 
   return (
     <DialogPortal>
@@ -96,7 +97,7 @@ function DialogContent({
             isRight
               ? cn(sidebarAnimation, "inset-y-0 right-0 max-w-[40rem] overflow-y-auto rounded-l-xl border-l border-border p-5 shadow-lg overscroll-contain sm:p-6 motion-safe:data-open:slide-in-from-right motion-safe:data-closed:slide-out-to-right motion-reduce:data-open:fade-in-0 motion-reduce:data-closed:fade-out-0")
               : fullscreen
-                ? styles.dialogLarge
+                ? isViewport ? styles.dialogViewport : styles.dialogLarge
                 : styles.dialogCentered,
             className
           )}
@@ -109,7 +110,7 @@ function DialogContent({
             <DialogPrimitive.Close data-slot="dialog-close" asChild>
               <Button
                 variant="ghost"
-                className={styles.dialogClose}
+                className={isViewport ? styles.dialogViewportClose : styles.dialogClose}
                 size="icon-sm"
               >
                 <XIcon

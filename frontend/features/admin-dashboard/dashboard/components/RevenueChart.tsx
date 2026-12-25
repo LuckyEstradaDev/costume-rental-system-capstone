@@ -1,6 +1,6 @@
 "use client";
 
-import {useMemo, useRef} from "react";
+import {useMemo} from "react";
 import {Line} from "react-chartjs-2";
 import {
   Chart as ChartJS,
@@ -12,7 +12,8 @@ import {
   Tooltip,
   Legend,
 } from "chart.js";
-import type {SeriesPoint} from "../utils/applyFilters";
+import type {ReferenceSeriesPoint} from "../utils/applyFilters";
+import {ChartReferenceTooltip} from "./ChartReferenceTooltip";
 import {AXIS_TICK_COLOR, CHART_COLORS, GRID_COLOR} from "../utils/chartPalette";
 
 ChartJS.register(
@@ -26,12 +27,11 @@ ChartJS.register(
 );
 
 interface RevenueChartProps {
-  series: SeriesPoint[];
+  series: ReferenceSeriesPoint[];
 }
 
 export default function RevenueChart({series}: RevenueChartProps) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const chartRef = useRef<any>(null);
+  const references = useMemo(() => [series.map((point) => point.references)], [series]);
 
   const data = useMemo(
     () => ({
@@ -56,8 +56,8 @@ export default function RevenueChart({series}: RevenueChartProps) {
   );
 
   return (
-    <div className="w-full">
-      <Line
+    <ChartReferenceTooltip references={references}>
+      {(tooltip) => <Line
         options={{
           responsive: true,
           maintainAspectRatio: false,
@@ -65,6 +65,7 @@ export default function RevenueChart({series}: RevenueChartProps) {
           plugins: {
             legend: {display: false},
             tooltip: {
+              ...tooltip,
               callbacks: {
                 label: (context) => {
                   const value = context.parsed.y ?? 0;
@@ -105,8 +106,7 @@ export default function RevenueChart({series}: RevenueChartProps) {
           },
         }}
         data={data}
-        ref={chartRef}
-      />
-    </div>
+      />}
+    </ChartReferenceTooltip>
   );
 }

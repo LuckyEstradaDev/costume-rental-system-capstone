@@ -29,6 +29,7 @@ import {isOrderReference, normalizeReference} from "@/lib/reference-path";
 import {EmptyState} from "@/components/ui/empty-state";
 import type {UserOrderDetails} from "@/features/user-dashboard/orders/services/orderService";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
+import {paymentPath, usesQuickPayForPurchase} from "@/features/user-dashboard/payment/helpers/purchasePaymentPath";
 import {ONLINE_PAYMENT_METHODS} from "@/features/user-dashboard/payment/types/IPaymongo";
 import {usePackages} from "@/features/admin-dashboard/packages/hooks/usePackages";
 import {useNotification} from "@/components/ui/alert";
@@ -138,6 +139,9 @@ export default function OrderDetailsPage() {
     ? order.items.findIndex((_, index) => canExchangeUnit(order, index))
     : -1;
   const showActionBar = canPayNow || canCancel;
+  const canUseQuickPay = needsOnlinePayment && order?.type === "purchase" &&
+    !order.damagePenaltyRentId && !order.payment?.paymentIntentId &&
+    usesQuickPayForPurchase(isReservation);
 
   // The package a package order belongs to is resolved from the package list.
   const {data: packages = []} = usePackages();
@@ -241,6 +245,8 @@ export default function OrderDetailsPage() {
                 Pay {formatCurrency(remainingBalance)} online to complete
                 this reservation.
               </>
+            ) : canUseQuickPay ? (
+              "Open QuickPay to see the full payment amount and complete your order."
             ) : (
               <>
                 This {formatCurrency(order.totalAmount)} transaction is
@@ -249,6 +255,7 @@ export default function OrderDetailsPage() {
               </>
             )}
           </p>
+
         </section>
       )}
 
@@ -263,6 +270,7 @@ export default function OrderDetailsPage() {
           return review.orderID === order._id;
         })}
         onReviewSaved={() => {
+          void queryClient.invalidateQueries({queryKey: ["outfit-ratings"]});
           void queryClient.invalidateQueries({
             queryKey: ["user-reviews", user?._id],
           });
@@ -315,9 +323,9 @@ export default function OrderDetailsPage() {
                 type="button"
                 size="lg"
                 className="h-11 flex-1 gap-2 px-3 text-[0.95rem] sm:flex-none sm:px-5"
-                onClick={() => router.push(`/dashboard/payment/status?order_id=${encodeURIComponent(order.referenceID ?? orderId)}`)}
+                onClick={() => router.push(paymentPath(order.referenceID ?? orderId, canUseQuickPay))}
               >
-                Pay now
+                {canUseQuickPay ? "Pay with QuickPay" : "Pay now"}
               </Button>
             )}
           </div>

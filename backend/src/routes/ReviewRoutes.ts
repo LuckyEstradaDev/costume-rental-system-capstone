@@ -6,6 +6,7 @@ import {
   moderateReviewController,
   deleteReviewController,
   getAllReviewsController,
+  getOutfitRatingsController,
   getReviewsByOutfitIdController,
   getReviewsByUserIdController,
   updateReviewController,
@@ -19,6 +20,7 @@ router.get("/moderation", authenticateIncludingOwner, requireAccountRole("admin"
 router.patch("/:reviewID/moderation", authenticateToken, requireAccountRole("admin", "staff"), moderateReviewController);
 router.get("/user/:userID", authenticateToken, getReviewsByUserIdController);
 router.put("/:reviewID", updateReviewController);
+router.get("/ratings", getOutfitRatingsController);
 router.get("/:outfitID", getReviewsByOutfitIdController);
 router.delete("/:reviewID", deleteReviewController);
 
