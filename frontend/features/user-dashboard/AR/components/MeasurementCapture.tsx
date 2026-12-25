@@ -1,5 +1,5 @@
 import {useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode} from "react";
-import Image from "next/image";
+import Image, {type StaticImageData} from "next/image";
 import {ChevronDown} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
@@ -23,6 +23,11 @@ type Props = {
 
 type MarkingPhase = "card" | "shoulders" | "torso" | "sleeve";
 type Phase = MarkingPhase | "review";
+type MarkingGuide = {
+  title: string;
+  instruction: string;
+  illustration?: {src: StaticImageData; alt: string};
+};
 type PointIndex = 0 | 1;
 type PointPair = [FramePoint | null, FramePoint | null];
 type Drag = {
@@ -41,12 +46,14 @@ function subscribeToViewport(change: () => void) {
   return () => viewport.removeEventListener("resize", change);
 }
 
-const MARKING_GUIDES = {
+const MARKING_GUIDES: Record<Exclude<MarkingPhase, "card">, MarkingGuide> = {
   shoulders: {
     title: "2. Mark your shoulders",
     instruction: "Tap the two outer shoulder points where a shirt’s shoulder seams meet your upper arms.",
-    image: shoulderGuide,
-    alt: "Crosshairs on the two outer shoulder points where the sleeves join the shirt.",
+    illustration: {
+      src: shoulderGuide,
+      alt: "Crosshairs on the two outer shoulder points where the sleeves join the shirt.",
+    },
   },
   torso: {
     title: "3. Mark your torso",
@@ -55,8 +62,10 @@ const MARKING_GUIDES = {
   sleeve: {
     title: "4. Mark your sleeve",
     instruction: "Tap the outer shoulder of your free arm, then tap the wrist where you want the cuff to end.",
-    image: sleeveGuide,
-    alt: "A line from the shoulder to a cuff crosshair at the wrist of the free arm.",
+    illustration: {
+      src: sleeveGuide,
+      alt: "A line from the shoulder to a cuff crosshair at the wrist of the free arm.",
+    },
   },
 };
 
@@ -267,8 +276,8 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
       {fullscreen && markingGuide && (
         <MobileMarkingGuide key={phase} title={markingGuide.title}>
           <p>{markingGuide.instruction}</p>
-          {"image" in markingGuide && (
-            <Image src={markingGuide.image} alt={markingGuide.alt} sizes="(max-width: 480px) 85vw, 20rem"
+          {markingGuide.illustration && (
+            <Image src={markingGuide.illustration.src} alt={markingGuide.illustration.alt} sizes="(max-width: 480px) 85vw, 20rem"
               className="mx-auto mt-2 h-auto max-h-44 w-full max-w-80 rounded-md object-contain" />
           )}
         </MobileMarkingGuide>
@@ -285,7 +294,7 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
             <h3 ref={stepTitleRef} tabIndex={-1} className="font-medium">{markingGuide.title}</h3>
             <p>{markingGuide.instruction}</p>
           </div>
-          {"image" in markingGuide && <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
+          {markingGuide.illustration && <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
             <DialogContent className="max-h-[90dvh] overflow-y-auto"
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
@@ -295,7 +304,7 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
                 <DialogTitle>{markingGuide.title}</DialogTitle>
                 <DialogDescription>{markingGuide.instruction}</DialogDescription>
               </DialogHeader>
-              <Image src={markingGuide.image} alt={markingGuide.alt} sizes="(max-width: 640px) 90vw, 350px"
+              <Image src={markingGuide.illustration.src} alt={markingGuide.illustration.alt} sizes="(max-width: 640px) 90vw, 350px"
                 className="h-auto max-h-[50dvh] w-full rounded-md object-contain" />
               <DialogFooter>
                 <Button onClick={() => setGuideOpen(false)}>Start marking</Button>
