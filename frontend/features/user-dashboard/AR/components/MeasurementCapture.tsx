@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject} from "react";
+import {useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode} from "react";
 import Image from "next/image";
 import {ChevronDown} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -7,27 +7,27 @@ import {Input} from "@/components/ui/input";
 import poseGuide from "@/public/ar-pose-guide.png";
 import shoulderGuide from "@/public/ar-shoulder-guide.png";
 import sleeveGuide from "@/public/ar-sleeve-guide.png";
-import torsoGuide from "@/public/ar-torso-guide.png";
-import {ID_CARD_ASPECT} from "../config";
 import {M_TO_IN} from "../lib/bodyFit";
-import {ID_CARD_LONG_EDGE_M, sanitizeFactor} from "../lib/calibration";
+import {ID_CARD_LONG_EDGE_M} from "../lib/calibration";
 import type {AcceptedCapture} from "../lib/measurementCapture";
-import type {FramePoint, FrameRequest, MeasurementFrame} from "../lib/measurementFrame";
-import {CardMagnifier, type CardCorner} from "./CardMagnifier";
+import type {FramePoint, MeasurementFrame} from "../lib/measurementFrame";
+import {CardMagnifier} from "./CardMagnifier";
 
 type Props = {
   fullscreen: boolean;
-  requestRef: RefObject<FrameRequest | null>;
+  captureFrame: () => MeasurementFrame | null;
   accepted: AcceptedCapture | null;
   onMeasuringChange: (measuring: boolean) => void;
-  onAccept: (capture: AcceptedCapture, previewFactor: number) => void;
+  onAccept: (capture: AcceptedCapture, cardFraction: number) => void;
 };
 
-type Handle = "card" | "cardResize" | "shoulderLeft" | "shoulderRight" | "top" | "bottom" | "box" | "cuff";
-type Box = {x: number; y: number; width: number; height: number};
-type Phase = "card" | "shoulders" | "torso" | "sleeve" | "review";
+type MarkingPhase = "card" | "shoulders" | "torso" | "sleeve";
+type Phase = MarkingPhase | "review";
+type PointIndex = 0 | 1;
+type PointPair = [FramePoint | null, FramePoint | null];
 type Drag = {
-  handle: Handle;
+  phase: MarkingPhase;
+  index: PointIndex;
   pointerId: number;
   offset: FramePoint;
 };
@@ -44,27 +44,26 @@ function subscribeToViewport(change: () => void) {
 const MARKING_GUIDES = {
   shoulders: {
     title: "2. Mark your shoulders",
-    instruction: "Line up the center of each crosshair with the point where a shirt’s shoulder seam meets your upper arm.",
+    instruction: "Tap the two outer shoulder points where a shirt’s shoulder seams meet your upper arms.",
     image: shoulderGuide,
     alt: "Crosshairs on the two outer shoulder points where the sleeves join the shirt.",
   },
   torso: {
     title: "3. Mark your torso",
-    instruction: "Move the box over your torso. Line up the top edge with your collarbones and the bottom edge with your hip joints.",
-    image: torsoGuide,
-    alt: "Torso box with its top edge at collarbone level and its bottom edge at hip level.",
+    instruction: "Tap the center of your torso at collarbone level, then tap directly below it at hip level.",
   },
   sleeve: {
     title: "4. Mark your sleeve",
-    instruction: "Tap the wrist of your free arm, where you want the cuff to end. Drag the crosshair so its center lands on that spot.",
+    instruction: "Tap the outer shoulder of your free arm, then tap the wrist where you want the cuff to end.",
     image: sleeveGuide,
     alt: "A line from the shoulder to a cuff crosshair at the wrist of the free arm.",
   },
 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const distance = (a: FramePoint, b: FramePoint) => Math.hypot(a.x - b.x, a.y - b.y);
-const midpoint = (a: FramePoint, b: FramePoint) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+function pixelSpan([first, second]: PointPair): number {
+  return first && second ? Math.hypot(first.x - second.x, first.y - second.y) : 0;
+}
 
 function MobileMarkingGuide({title, children}: {title: string; children: ReactNode}) {
   const [open, setOpen] = useState(false);
@@ -101,42 +100,28 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
   const [phase, setPhase] = useState<Phase>("card");
   const [guideOpen, setGuideOpen] = useState(false);
   const stepTitleRef = useRef<HTMLHeadingElement>(null);
-  const center = midpoint(...frame.shoulders);
-  const hip = midpoint(...frame.hips);
-  const span = frame.shoulders[1].x - frame.shoulders[0].x;
-  const cardY = (center.y * 3 + hip.y) / 4;
-  const [card, setCard] = useState(() => {
-    const width = Math.min(Math.max(2, span / 5), frame.height / ID_CARD_ASPECT, frame.width);
-    return {
-      x: clamp(center.x - width / 2, 0, frame.width - width),
-      y: clamp(cardY, 0, frame.height - width * ID_CARD_ASPECT),
-      width,
-    };
+  const [points, setPoints] = useState<Record<MarkingPhase, PointPair>>({
+    card: [null, null],
+    shoulders: [null, null],
+    torso: [null, null],
+    sleeve: [null, null],
   });
-  const [shoulderLeft, setShoulderLeft] = useState(frame.shoulders[0]);
-  const [shoulderRight, setShoulderRight] = useState(frame.shoulders[1]);
-  const [box, setBox] = useState<Box>({
-    x: frame.shoulders[0].x,
-    y: center.y,
-    width: Math.max(1, span),
-    height: Math.max(1, hip.y - center.y),
-  });
-  const [cuff, setCuff] = useState<FramePoint | null>(null);
+  const [keyboardPoint, setKeyboardPoint] = useState<FramePoint | null>(null);
+  const [magnifiedIndex, setMagnifiedIndex] = useState<PointIndex | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
-  const [magnifiedCorner, setMagnifiedCorner] = useState<CardCorner | null>(null);
-  const cuffShoulder = cuff && (cuff.x < (shoulderLeft.x + shoulderRight.x) / 2 ? shoulderLeft : shoulderRight);
-  const cardHeight = card.width * ID_CARD_ASPECT;
-  const scale = ID_CARD_LONG_EDGE_M / card.width;
-  const shoulderWidth = (shoulderRight.x - shoulderLeft.x) * scale;
-  const torsoLength = box.height * scale;
-  const sleeveLength = cuff && cuffShoulder ? distance(cuff, cuffShoulder) * scale : 0;
-  const ready = shoulderWidth > 0 && torsoLength > 0 && sleeveLength > 0 &&
-    cuff !== null && (cuff.x < shoulderLeft.x || cuff.x > shoulderRight.x);
+  const cardPixels = pixelSpan(points.card);
+  const scale = cardPixels >= 2 ? ID_CARD_LONG_EDGE_M / cardPixels : 0;
+  const shoulderWidth = pixelSpan(points.shoulders) * scale;
+  const torsoLength = pixelSpan(points.torso) * scale;
+  const sleeveLength = pixelSpan(points.sleeve) * scale;
+  const ready = shoulderWidth > 0 && torsoLength > 0 && sleeveLength > 0;
+  const activePoints = phase === "review" ? null : points[phase];
+  const magnifiedPoint = magnifiedIndex === null ? null : points.card[magnifiedIndex];
   const liveReadouts = {
     shoulders: {label: "Shoulder width", metres: shoulderWidth},
     torso: {label: "Body torso length", metres: torsoLength},
-    sleeve: {label: "Sleeve length", metres: ready ? sleeveLength : 0},
+    sleeve: {label: "Sleeve length", metres: sleeveLength},
   };
   const liveReadout = phase === "card" || phase === "review" ? null : liveReadouts[phase];
   const markingGuide = phase === "card" || phase === "review" ? null : MARKING_GUIDES[phase];
@@ -145,8 +130,9 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
   function goToStep(next: Phase) {
     drag.current = null;
     setPhase(next);
-    setGuideOpen(next !== "card" && next !== "review");
-    setMagnifiedCorner(null);
+    setGuideOpen(next === "shoulders" || next === "sleeve");
+    setMagnifiedIndex(null);
+    setKeyboardPoint(null);
   }
 
   function framePoint(event: PointerEvent<SVGElement>): FramePoint | null {
@@ -155,112 +141,95 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
     return new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
   }
 
-  function move(handle: Handle, point: FramePoint) {
-    const next = {x: clamp(point.x, 0, frame.width), y: clamp(point.y, 0, frame.height)};
-    switch (handle) {
-      case "card":
-        setCard((current) => ({
-          ...current,
-          x: clamp(next.x, 0, frame.width - current.width),
-          y: clamp(next.y, 0, frame.height - current.width * ID_CARD_ASPECT),
-        }));
-        break;
-      case "cardResize":
-        setCard((current) => {
-          const dx = next.x - current.x;
-          const dy = next.y - current.y;
-          const width = (dx + dy * ID_CARD_ASPECT) / (1 + ID_CARD_ASPECT ** 2);
-          const maxWidth = Math.min(frame.width - current.x, (frame.height - current.y) / ID_CARD_ASPECT);
-          return {...current, width: clamp(width, 2, maxWidth)};
-        });
-        break;
-      case "shoulderLeft": setShoulderLeft(next); break;
-      case "shoulderRight": setShoulderRight(next); break;
-      case "cuff": setCuff(next); break;
-      case "top":
-        setBox((current) => {
-          const bottom = current.y + current.height;
-          const y = clamp(next.y, 0, bottom - 1);
-          return {...current, y, height: bottom - y};
-        });
-        break;
-      case "bottom":
-        setBox((current) => ({...current, height: clamp(next.y - current.y, 1, frame.height - current.y)}));
-        break;
-      case "box":
-        setBox((current) => ({
-          ...current,
-          x: clamp(next.x, 0, frame.width - current.width),
-          y: clamp(next.y, 0, frame.height - current.height),
-        }));
-        break;
-    }
+  function placePoint(point: FramePoint) {
+    if (phase === "review") return;
+    setPoints((current) => {
+      const [first, second] = current[phase];
+      if (second) return current;
+      return {...current, [phase]: first ? [first, point] : [point, null]};
+    });
   }
 
-  function startDrag(event: PointerEvent<SVGElement>, handle: Handle, origin: FramePoint) {
-    if (event.button !== 0 || drag.current) return;
+  function withinFrame(point: FramePoint): FramePoint {
+    return {x: clamp(point.x, 0, frame.width), y: clamp(point.y, 0, frame.height)};
+  }
+
+  function move(phase: MarkingPhase, index: PointIndex, point: FramePoint) {
+    const next = withinFrame(point);
+    setPoints((current) => ({
+      ...current,
+      [phase]: index === 0 ? [next, current[phase][1]] : [current[phase][0], next],
+    }));
+  }
+
+  function startDrag(event: PointerEvent<SVGElement>, index: PointIndex, origin: FramePoint) {
+    if (phase === "review" || !activePoints?.[1] || event.button !== 0 || drag.current) return;
     const point = framePoint(event);
     if (!point) return;
     event.stopPropagation();
-    if (fullscreen && (handle === "card" || handle === "cardResize")) {
-      setMagnifiedCorner({
-        cornerX: handle === "cardResize" || point.x >= card.x + card.width / 2 ? 1 : 0,
-        cornerY: handle === "cardResize" || point.y >= card.y + cardHeight / 2 ? 1 : 0,
-      });
-    }
-    drag.current = {handle, pointerId: event.pointerId, offset: {x: point.x - origin.x, y: point.y - origin.y}};
+    drag.current = {phase, index, pointerId: event.pointerId, offset: {x: point.x - origin.x, y: point.y - origin.y}};
+    if (fullscreen && phase === "card") setMagnifiedIndex(index);
     svgRef.current?.setPointerCapture(event.pointerId);
   }
 
   function stopDrag(event: PointerEvent<SVGElement>) {
     if (drag.current?.pointerId !== event.pointerId) return;
     drag.current = null;
-    setMagnifiedCorner(null);
+    setMagnifiedIndex(null);
   }
 
-  function nudge(event: KeyboardEvent<SVGElement>, handle: Handle, point: FramePoint) {
+  function shiftedPoint(event: KeyboardEvent<SVGElement>, point: FramePoint): FramePoint | null {
     const step = event.shiftKey ? 10 : 1;
     switch (event.key) {
-      case "ArrowLeft": move(handle, {...point, x: point.x - step}); break;
-      case "ArrowRight": move(handle, {...point, x: point.x + step}); break;
-      case "ArrowUp": move(handle, {...point, y: point.y - step}); break;
-      case "ArrowDown": move(handle, {...point, y: point.y + step}); break;
-      default: return;
+      case "ArrowLeft": return {...point, x: point.x - step};
+      case "ArrowRight": return {...point, x: point.x + step};
+      case "ArrowUp": return {...point, y: point.y - step};
+      case "ArrowDown": return {...point, y: point.y + step};
+      default: return null;
     }
-    event.preventDefault();
   }
 
-  function marker(handle: Handle, point: FramePoint, label: string) {
-    const isBodyPoint = handle === "shoulderLeft" || handle === "shoulderRight" || handle === "cuff";
+  function markWithKeyboard(event: KeyboardEvent<SVGElement>) {
+    if (event.target !== event.currentTarget || activePoints?.[1]) return;
+    const origin = keyboardPoint ?? {x: frame.width / 2, y: frame.height / 2};
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      placePoint(origin);
+      setKeyboardPoint(null);
+      return;
+    }
+    const next = shiftedPoint(event, origin);
+    if (next) {
+      event.preventDefault();
+      setKeyboardPoint(withinFrame(next));
+    }
+  }
+
+  function marker(index: PointIndex, point: FramePoint) {
+    if (phase === "review") return null;
     const crosshairSize = radius / 2;
     const crosshair = `M ${-crosshairSize} 0 H ${crosshairSize} M 0 ${-crosshairSize} V ${crosshairSize}`;
     return (
       <g transform={`translate(${point.x} ${point.y})`} role="button" tabIndex={0}
-        aria-label={label} className="group cursor-grab"
-        onPointerDown={(event) => startDrag(event, handle, point)}
-        onKeyDown={(event) => nudge(event, handle, point)}>
-        {fullscreen && (
-          <circle r={radius} fill="transparent" stroke="transparent" strokeWidth={20} vectorEffect="non-scaling-stroke" />
-        )}
-        {isBodyPoint ? (
-          <>
-            <circle r={radius} fill="transparent" />
-            <path d={crosshair} fill="none" stroke="white" strokeOpacity={0.8}
-              strokeWidth={3} vectorEffect="non-scaling-stroke" pointerEvents="none" />
-            <path d={crosshair} fill="none" stroke="#047857" strokeWidth={1.5}
-              vectorEffect="non-scaling-stroke" pointerEvents="none" className="group-focus:stroke-blue-600" />
-          </>
-        ) : (
-          <circle r={radius} fill="white" stroke="#047857" strokeWidth={3} className="group-focus:stroke-blue-600" />
-        )}
+        aria-label={`Adjust ${phase} point ${index + 1}`} className="group cursor-grab"
+        onPointerDown={(event) => startDrag(event, index, point)}
+        onKeyDown={(event) => {
+          const next = shiftedPoint(event, point);
+          if (next) {
+            event.preventDefault();
+            move(phase, index, next);
+          }
+        }}>
+        <circle r={radius} fill="transparent" stroke="transparent" strokeWidth={fullscreen ? 16 : 0} vectorEffect="non-scaling-stroke" />
+        <path d={crosshair} fill="none" stroke="white" strokeWidth={4} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        <path d={crosshair} fill="none" stroke="#047857" strokeWidth={2} vectorEffect="non-scaling-stroke"
+          pointerEvents="none" className="group-focus:stroke-blue-600" />
       </g>
     );
   }
 
   function confirm() {
     if (!ready) return;
-    const rawShoulder = frame.shoulders[1].x - frame.shoulders[0].x;
-    const previewFactor = sanitizeFactor(rawShoulder * scale / frame.shoulderM) ?? 1;
     onAccept({
       waistInches,
       values: {
@@ -269,13 +238,13 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
         torsoIn: torsoLength * M_TO_IN,
         sleeveIn: sleeveLength * M_TO_IN,
       },
-    }, previewFactor);
+    }, cardPixels / frame.width);
   }
 
   const readout = liveReadout && (
     <p className="flex items-baseline justify-between gap-4 text-sm">
       <span>{liveReadout.label}</span>
-      <strong className="tabular-nums">
+      <strong aria-live="polite" className="tabular-nums">
         {liveReadout.metres > 0 ? `${(liveReadout.metres * M_TO_IN).toFixed(1)} in` : "Unmeasured"}
       </strong>
     </p>
@@ -283,29 +252,30 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
 
   const cardInstructions = (
     <>
-      <p>Drag the rectangle over your card and resize it with the bottom-right handle. Line up the <strong>green border directly on the card’s four outer edges</strong>, including the top, bottom, left, and right sides.</p>
-      <p>The left and right edges set the scale for every measurement. Once the border matches the card, select <strong>Confirm card</strong>.</p>
-      <p className="text-muted-foreground">If an edge is covered or the card looks tilted, select <strong>{fullscreen ? "Retake" : "Retake frame"}</strong> and hold it flat with all four corners visible.</p>
+      <p>Tap both ends of the same long edge of the card, then select <strong>Confirm card</strong>.</p>
+      <p>Drag a crosshair to fine-tune either point. With a keyboard, focus the photo, use the arrow keys, and press Enter to place a point.</p>
     </>
   );
 
   return (
     <>
       {fullscreen && phase === "card" && (
-        <MobileMarkingGuide key={phase} title="1. Match the card">
+        <MobileMarkingGuide key={phase} title="1. Mark the card">
           <div className="space-y-1">{cardInstructions}</div>
         </MobileMarkingGuide>
       )}
       {fullscreen && markingGuide && (
         <MobileMarkingGuide key={phase} title={markingGuide.title}>
           <p>{markingGuide.instruction}</p>
-          <Image src={markingGuide.image} alt={markingGuide.alt} sizes="(max-width: 480px) 85vw, 20rem"
-            className="mx-auto mt-2 h-auto max-h-44 w-full max-w-80 rounded-md object-contain" />
+          {"image" in markingGuide && (
+            <Image src={markingGuide.image} alt={markingGuide.alt} sizes="(max-width: 480px) 85vw, 20rem"
+              className="mx-auto mt-2 h-auto max-h-44 w-full max-w-80 rounded-md object-contain" />
+          )}
         </MobileMarkingGuide>
       )}
       {!fullscreen && phase === "card" && (
         <div className="space-y-1 text-sm">
-          <h3 className="font-medium">1. Match the card</h3>
+          <h3 className="font-medium">1. Mark the card</h3>
           {cardInstructions}
         </div>
       )}
@@ -314,9 +284,8 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
           <div className="space-y-1 text-sm">
             <h3 ref={stepTitleRef} tabIndex={-1} className="font-medium">{markingGuide.title}</h3>
             <p>{markingGuide.instruction}</p>
-            {phase === "shoulders" && <p>Use the arrow keys to fine-tune a selected crosshair.</p>}
           </div>
-          <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
+          {"image" in markingGuide && <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
             <DialogContent className="max-h-[90dvh] overflow-y-auto"
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
@@ -332,7 +301,7 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
                 <Button onClick={() => setGuideOpen(false)}>Start marking</Button>
               </DialogFooter>
             </DialogContent>
-          </Dialog>
+          </Dialog>}
         </>
       )}
       {phase === "review" && <p className={fullscreen ? MOBILE_HEADER : "text-sm"}>5. Review the measurements. Select <strong>{fullscreen ? "Back" : "Back to sleeve"}</strong> to make adjustments or <strong>Start try-on</strong> to continue.</p>}
@@ -340,62 +309,41 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
         <div className={fullscreen ? "relative min-h-0 flex-1 overflow-hidden bg-black" : undefined}>
           <svg ref={svgRef} viewBox={`0 0 ${frame.width} ${frame.height}`}
             className={fullscreen ? "absolute inset-0 size-full touch-none" : "block max-h-[58dvh] w-full touch-none"}
-            aria-label="Frozen camera frame"
+            aria-label="Frozen camera frame. Use arrow keys to position the cursor and Enter to place a point."
+            tabIndex={0}
+            onKeyDown={markWithKeyboard}
+            onBlur={() => setKeyboardPoint(null)}
             onPointerDown={(event) => {
-              if (phase !== "sleeve" || event.button !== 0) return;
+              if (event.button !== 0 || drag.current) return;
               const point = framePoint(event);
-              if (point && point.x >= 0 && point.y >= 0 && point.x <= frame.width && point.y <= frame.height) move("cuff", point);
+              if (point && point.x >= 0 && point.y >= 0 && point.x <= frame.width && point.y <= frame.height) {
+                setKeyboardPoint(null);
+                placePoint(point);
+              }
             }}
             onPointerMove={(event) => {
               const active = drag.current;
               if (!active || active.pointerId !== event.pointerId) return;
               const point = framePoint(event);
               if (!point) return;
-              move(active.handle, {x: point.x - active.offset.x, y: point.y - active.offset.y});
+              move(active.phase, active.index, {x: point.x - active.offset.x, y: point.y - active.offset.y});
             }}
             onPointerUp={stopDrag}
             onPointerCancel={stopDrag}
             onLostPointerCapture={stopDrag}>
             <image href={frame.image} width={frame.width} height={frame.height} />
-            {phase === "card" && (
-              <>
-                <rect x={card.x} y={card.y} width={card.width} height={cardHeight}
-                  fill="#34d399" fillOpacity={0.15} stroke="#34d399" strokeWidth={3}
-                  role="button" tabIndex={0} aria-label="Move card outline" className="cursor-move focus:stroke-blue-600"
-                  onPointerDown={(event) => startDrag(event, "card", card)}
-                  onKeyDown={(event) => nudge(event, "card", card)} />
-                {marker("cardResize", {x: card.x + card.width, y: card.y + cardHeight}, "Resize card outline")}
-              </>
+            {activePoints?.[0] && activePoints[1] && (
+              <line x1={activePoints[0].x} y1={activePoints[0].y} x2={activePoints[1].x} y2={activePoints[1].y}
+                stroke="#34d399" strokeWidth={3} vectorEffect="non-scaling-stroke" pointerEvents="none" />
             )}
-            {phase === "shoulders" && (
-              <>
-                <line x1={shoulderLeft.x} y1={shoulderLeft.y} x2={shoulderRight.x} y2={shoulderRight.y}
-                  stroke="#34d399" strokeWidth={3} pointerEvents="none" />
-                {marker("shoulderLeft", shoulderLeft, "Shoulder on the left of the image")}
-                {marker("shoulderRight", shoulderRight, "Shoulder on the right of the image")}
-              </>
-            )}
-            {phase === "torso" && (
-              <>
-                <rect x={box.x} y={box.y} width={box.width} height={box.height}
-                  fill="#34d399" fillOpacity={0.15} stroke="#34d399" strokeWidth={3}
-                  className="cursor-move" onPointerDown={(event) => startDrag(event, "box", box)} />
-                {marker("top", {x: box.x + box.width / 2, y: box.y}, "Torso box top")}
-                {marker("bottom", {x: box.x + box.width / 2, y: box.y + box.height}, "Torso box bottom")}
-              </>
-            )}
-            {phase === "sleeve" && cuff && cuffShoulder && (
-              <>
-                <circle cx={cuffShoulder.x} cy={cuffShoulder.y} r={radius / 5} fill="#34d399" pointerEvents="none" />
-                <line x1={cuffShoulder.x} y1={cuffShoulder.y} x2={cuff.x} y2={cuff.y}
-                  stroke="#34d399" strokeWidth={3} pointerEvents="none" />
-                {marker("cuff", cuff, "Sleeve cuff point")}
-              </>
+            {activePoints?.[0] && marker(0, activePoints[0])}
+            {activePoints?.[1] && marker(1, activePoints[1])}
+            {keyboardPoint && (
+              <circle cx={keyboardPoint.x} cy={keyboardPoint.y} r={radius / 2} fill="none" stroke="white"
+                strokeWidth={2} vectorEffect="non-scaling-stroke" pointerEvents="none" />
             )}
           </svg>
-          {fullscreen && phase === "card" && magnifiedCorner && (
-            <CardMagnifier frame={frame} outline={{...card, height: cardHeight}} corner={magnifiedCorner} />
-          )}
+          {fullscreen && phase === "card" && magnifiedPoint && <CardMagnifier frame={frame} point={magnifiedPoint} />}
         </div>
       )}
       {!fullscreen && readout}
@@ -408,11 +356,11 @@ function FrameEditor({frame, waistInches, fullscreen, onRetake, onAccept}: {
         {fullscreen && readout}
         <div className={fullscreen ? "flex flex-wrap items-center gap-2 [&>button:last-child]:ml-auto" : "contents"}>
           <Button variant="outline" onClick={onRetake}>{fullscreen ? "Retake" : "Retake frame"}</Button>
-          {phase === "card" && <Button onClick={() => goToStep("shoulders")}>Confirm card</Button>}
+          {phase === "card" && <Button disabled={scale === 0} onClick={() => goToStep("shoulders")}>Confirm card</Button>}
           {phase === "shoulders" && <Button type="button" variant="outline" onClick={() => goToStep("card")}>{fullscreen ? "Back" : "Back to card"}</Button>}
           {phase === "shoulders" && <Button disabled={shoulderWidth <= 0} onClick={() => goToStep("torso")}>{fullscreen ? "Continue" : "Continue to torso"}</Button>}
           {phase === "torso" && <Button type="button" variant="outline" onClick={() => goToStep("shoulders")}>{fullscreen ? "Back" : "Back to shoulders"}</Button>}
-          {phase === "torso" && <Button onClick={() => goToStep("sleeve")}>{fullscreen ? "Continue" : "Continue to sleeve"}</Button>}
+          {phase === "torso" && <Button disabled={torsoLength <= 0} onClick={() => goToStep("sleeve")}>{fullscreen ? "Continue" : "Continue to sleeve"}</Button>}
           {phase === "sleeve" && <Button type="button" variant="outline" onClick={() => goToStep("torso")}>{fullscreen ? "Back" : "Back to torso"}</Button>}
           {phase === "sleeve" && <Button disabled={!ready} onClick={() => goToStep("review")}>{fullscreen ? "Review" : "Review measurements"}</Button>}
           {phase === "review" && <Button type="button" variant="outline" onClick={() => goToStep("sleeve")}>{fullscreen ? "Back" : "Back to sleeve"}</Button>}
@@ -442,7 +390,7 @@ function Measurements({shoulder, torso, sleeve, waist}: {shoulder: number; torso
   );
 }
 
-export function MeasurementCapture({fullscreen, requestRef, accepted, onMeasuringChange, onAccept}: Props) {
+export function MeasurementCapture({fullscreen, captureFrame, accepted, onMeasuringChange, onAccept}: Props) {
   const visibleHeight = useSyncExternalStore(
     subscribeToViewport,
     () => window.visualViewport?.height ?? window.innerHeight,
@@ -460,25 +408,19 @@ export function MeasurementCapture({fullscreen, requestRef, accepted, onMeasurin
 
   useEffect(() => {
     if (countdown === null) return;
-    if (countdown > 0) {
-      const timer = window.setTimeout(() => setCountdown(countdown - 1), 1000);
-      return () => window.clearTimeout(timer);
-    }
+    const timer = window.setTimeout(() => {
+      if (countdown > 1) {
+        setCountdown(countdown - 1);
+        return;
+      }
 
-    const complete: FrameRequest = (captured) => {
+      const captured = captureFrame();
       setFrame(captured);
       setRetry(!captured);
       setCountdown(null);
-    };
-    requestRef.current = complete;
-    const timer = window.setTimeout(() => {
-      if (requestRef.current === complete) complete(null);
-    }, 2000);
-    return () => {
-      window.clearTimeout(timer);
-      if (requestRef.current === complete) requestRef.current = null;
-    };
-  }, [countdown, requestRef]);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [countdown, captureFrame]);
 
   function changeOpen(next: boolean) {
     setOpen(next);
@@ -488,7 +430,6 @@ export function MeasurementCapture({fullscreen, requestRef, accepted, onMeasurin
     setViewing(next && accepted !== null);
     onMeasuringChange(next && accepted === null);
     if (next) setWaistInput(accepted?.waistInches?.toString() ?? "");
-    if (!next) requestRef.current = null;
   }
 
   return (
@@ -504,11 +445,11 @@ export function MeasurementCapture({fullscreen, requestRef, accepted, onMeasurin
         <DialogHeader className={fullscreen ? `${MOBILE_HEADER} gap-1 bg-background` : undefined}>
           <DialogTitle>{viewing ? "Your measurements" : "Measure your body"}</DialogTitle>
           <DialogDescription aria-live="polite" className={fullscreen ? "text-sm leading-snug" : undefined}>
-            {countdown !== null ? (countdown > 0 ? `Capture in ${countdown}. Hold the card flat and keep your free arm angled down and out.` : "Capturing frame…")
-              : retry ? "Keep both shoulders, both hips, and your free wrist visible. Reposition the device and start the countdown again."
+            {countdown !== null ? `Capture in ${countdown}. Hold the card flat and keep your free arm angled down and out.`
+              : retry ? "The camera frame wasn’t available. Wait for the camera preview, then start the countdown again."
               : frame ? "Your frame is frozen. You can put the card down."
               : viewing ? "These measurements are used for garment fit."
-              : "You’ll take one photo, match the card outline, and mark your measurements on the frozen image."}
+              : "Take one photo, mark the card, and tap your measurement points on the frozen image."}
           </DialogDescription>
         </DialogHeader>
         {viewing && accepted && (
@@ -525,8 +466,8 @@ export function MeasurementCapture({fullscreen, requestRef, accepted, onMeasurin
             </DialogFooter>
           </>
         )}
-        {frame && <FrameEditor frame={frame} waistInches={waist} fullscreen={fullscreen} onRetake={() => setFrame(null)} onAccept={(capture, factor) => {
-          onAccept(capture, factor);
+        {frame && <FrameEditor frame={frame} waistInches={waist} fullscreen={fullscreen} onRetake={() => setFrame(null)} onAccept={(capture, cardFraction) => {
+          onAccept(capture, cardFraction);
           changeOpen(false);
         }} />}
         {!viewing && !frame && countdown === null && (
