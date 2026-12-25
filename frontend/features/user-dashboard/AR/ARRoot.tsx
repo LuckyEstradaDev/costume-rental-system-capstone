@@ -15,7 +15,9 @@ import {
 } from "./lib/bodyFit";
 import type {ARProps, CalibrationSample} from "./types";
 import type {AcceptedCapture} from "./lib/measurementCapture";
-import type {FrameRequest} from "./lib/measurementFrame";
+import {POSE_HOLD_MS} from "./config";
+import {computeCalibration} from "./lib/calibration";
+import {freezeMeasurementFrame} from "./lib/measurementFrame";
 
 const DESKTOP_QUERY = "(min-width: 64rem)";
 
@@ -48,10 +50,17 @@ function ARScene({modelUrl, sizes, sizeMeasurements, category, fullscreen}: Omit
   const webcamRef = useRef<WebcamHandle | null>(null);
   const threeContainerRef = useRef<HTMLDivElement | null>(null);
   const poseDebugRef = useRef<HTMLCanvasElement | null>(null);
-  const frameRequest = useRef<FrameRequest | null>(null);
   const calibrationFactor = useRef(1);
   const calibrationSample = useRef<CalibrationSample>({capturedAt: 0, shoulderM: null, shoulderFrac: null, cosYaw: 0});
+  const capturedPose = useRef<CalibrationSample | null>(null);
   const [cameraSession, setCameraSession] = useState(0);
+
+  const captureFrame = useCallback(() => {
+    const frame = freezeMeasurementFrame(webcamRef.current?.video);
+    const sample = calibrationSample.current;
+    capturedPose.current = frame && performance.now() - sample.capturedAt <= POSE_HOLD_MS ? sample : null;
+    return frame;
+  }, []);
 
   const [statusMessage, setStatusMessage] = useState("Starting camera...");
   const statusRef = useRef("");
@@ -94,7 +103,6 @@ function ARScene({modelUrl, sizes, sizeMeasurements, category, fullscreen}: Omit
     : FIT_CRITERION_KEYS;
 
   useARTracking({
-    frameRequest,
     modelUrl,
 
     containerRef: threeContainerRef,
@@ -110,7 +118,7 @@ function ARScene({modelUrl, sizes, sizeMeasurements, category, fullscreen}: Omit
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
         <div className="absolute inset-0">
           <WebCam ref={webcamRef} onStatusChange={setStatus} onCameraReady={() => {
-            frameRequest.current = null;
+            capturedPose.current = null;
             beginMeasurement();
             setCameraSession((session) => session + 1);
           }} />
@@ -146,10 +154,14 @@ function ARScene({modelUrl, sizes, sizeMeasurements, category, fullscreen}: Omit
       />
 
       <div className="absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40">
-        <MeasurementCapture key={cameraSession} requestRef={frameRequest} accepted={accepted} fullscreen={fullscreen}
+        <MeasurementCapture key={cameraSession} captureFrame={captureFrame} accepted={accepted} fullscreen={fullscreen}
           onMeasuringChange={setMeasuring}
-          onAccept={(capture, factor) => {
-            calibrationFactor.current = factor;
+          onAccept={(capture, cardFraction) => {
+            const pose = capturedPose.current;
+            const overlayCalibration = pose?.shoulderFrac && pose.shoulderM
+              ? computeCalibration({refFrac: cardFraction, shoulderFrac: pose.shoulderFrac, mediapipeShoulderM: pose.shoulderM})
+              : null;
+            calibrationFactor.current = overlayCalibration?.factor ?? 1;
             setPickedSize(null);
             setDismissedWarning(null);
             setAccepted(capture);

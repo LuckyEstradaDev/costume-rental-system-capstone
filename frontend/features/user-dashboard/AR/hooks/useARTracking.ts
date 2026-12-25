@@ -7,10 +7,8 @@ import type {WebcamHandle} from "../components/WebCam";
 import {useGarmentModel} from "./useGarmentModel";
 import {usePoseTracking} from "./usePoseTracking";
 import {useRenderer} from "./useRenderer";
-import type {FrameRequest} from "../lib/measurementFrame";
 
 type Options = {
-  frameRequest: RefObject<FrameRequest | null>;
   modelUrl: string;
   containerRef: RefObject<HTMLDivElement | null>;
   webcamRef: RefObject<WebcamHandle | null>;
@@ -46,5 +44,5 @@ export function useARTracking(options: Options): void {
 
   useRenderer(runtime, containerRef, webcamRef);
   useGarmentModel(runtime, modelUrl, setStatus);
-  usePoseTracking(runtime, webcamRef, poseDebugRef, setStatus, options.frameRequest);
+  usePoseTracking(runtime, webcamRef, poseDebugRef, setStatus);
 }
