@@ -2,7 +2,8 @@ import type {MetadataRoute} from "next";
 import {buildOutfitPath, buildPackagePath} from "@/lib/reference-path";
 import {SITE_URL} from "@/lib/site-url";
 
-export const revalidate = 3600;
+// Generate the sitemap on request so builds can run without the catalog API.
+export const revalidate = 0;
 
 async function getCatalogEntries(
   endpoint: string,
